@@ -187,7 +187,13 @@ namespace BlueCrystal.Combat
                     yield return new WaitForSeconds(ActionDelay);
                 }
 
-                foreach (var c in all) if (c.IsAlive && !c.IsDowned) c.TickConditions();
+                foreach (var c in all) if (c.IsAlive && !c.IsDowned)
+                {
+                    c.TickConditions();
+                    // Tick cooldowns for player characters
+                    if (c.IsPlayerCharacter)
+                        foreach (var ab in c.Recharges) ab.TickCooldown();
+                }
                 round++;
                 yield return new WaitForSeconds(RoundDelay);
             }
@@ -235,8 +241,8 @@ namespace BlueCrystal.Combat
                 }
             }
 
-            // Pick best ability
-            var ability = actor.Recharges.FirstOrDefault(a=>a.IsAvailable)
+            // Pick best ability — prefer CD abilities if available and not on cooldown
+            var ability = actor.Recharges.FirstOrDefault(a => a.IsAvailable && !a.IsOnCooldown)
                        ?? actor.AtWills.FirstOrDefault();
             if (ability == null) yield break;
 
@@ -295,9 +301,11 @@ namespace BlueCrystal.Combat
 
             // Get AI behaviour from def
             var def = DefDatabase<EnemyDef>.GetNamedSilent(
-                actor.Name.Contains("Soldier") ? "Instar_Soldier_Standard" :
-                actor.Name.Contains("Scout")   ? "Instar_Scout_Standard" :
-                actor.Name.Contains("Minion")  ? "Instar_Scout_Minion" :
+                actor.Name.Contains("Champion") ? "Instar_Soldier_T3_Elite" :
+                actor.Name.Contains("Spitter")  ? "Instar_Spitter_T3_Standard" :
+                actor.Name.Contains("Soldier")  ? "Instar_Soldier_T3_Standard" :
+                actor.Name.Contains("Scout")    ? "Instar_Scout_Standard" :
+                actor.Name.Contains("Minion")   ? "Instar_Scout_Minion" :
                 "Instar_Scout_Standard");
 
             string behaviourKey = def?.aiBehaviour ?? "Aggressive";
@@ -367,26 +375,48 @@ namespace BlueCrystal.Combat
                                    CombatAbility ability, List<Combatant> allies,
                                    bool hasFlanking = false)
         {
-            int d20      = Random.Range(1,21);
-            int atkStat  = GetStat(attacker, ability.AttackStat);
-            int def      = GetDefense(target, ability.TargetDefense);
-            int bonus    = (attacker.IsPlayerCharacter ? 1 : 0)
-                         + (hasFlanking ? 2 : 0); // Combat Superiority +2
-            int total    = d20 + atkStat + bonus;
-            bool hit     = total >= def;
+            // Self-utility abilities (Unstoppable, Fold Space, etc.) — no attack roll
+            if (ability.IsSelfUtility)
+            {
+                yield return StartCoroutine(ApplySelfUtility(attacker, ability));
+                yield break;
+            }
+
+            // Pick best attack stat (synergy abilities have two options)
+            string atkStat = ability.AttackStat;
+            if (!string.IsNullOrEmpty(ability.AttackStat2))
+                atkStat = GetStat(attacker, ability.AttackStat) >= GetStat(attacker, ability.AttackStat2)
+                    ? ability.AttackStat : ability.AttackStat2;
+
+            // Pick weakest target defense
+            string defName = ability.TargetDefense;
+            if (!string.IsNullOrEmpty(ability.TargetDefense2))
+                defName = GetDefense(target, ability.TargetDefense) <= GetDefense(target, ability.TargetDefense2)
+                    ? ability.TargetDefense : ability.TargetDefense2;
+
+            int d20     = Random.Range(1, 21);
+            int atkVal  = GetStat(attacker, atkStat);
+            int def     = GetDefense(target, defName);
+            int bonus   = (attacker.IsPlayerCharacter ? 1 : 0)
+                        + (hasFlanking ? 2 : 0);
+            int total   = d20 + atkVal + bonus;
+            bool hit    = total >= def;
 
             if (hasFlanking) _ui.LogStatus($"    [FLANKING] +2 to hit!");
 
-            // Minion fixed damage
+            // Minion fixed damage path
             if (attacker.IsMinion && ability.FixedDamage > 0)
             {
                 if (hit)
                 {
-                    _ui.LogHit(attacker.Name,target.Name,ability.Name,d20,atkStat,bonus,total,def,ability.TargetDefense,false);
+                    _ui.LogHit(attacker.Name, target.Name, ability.Name,
+                               d20, atkVal, bonus, total, def, defName, false);
                     if (target.IsMinion) { target.CurrentPD=0; target.LifePoints=0; _ui.LogDeath(target.Name,true); _grid.Remove(target); }
                     else ApplyDamage(target, ability.FixedDamage, ability.DamageType, false);
                 }
-                else _ui.LogMiss(attacker.Name,target.Name,ability.Name,d20,atkStat,bonus,total,def,ability.TargetDefense);
+                else
+                    _ui.LogMiss(attacker.Name, target.Name, ability.Name,
+                                d20, atkVal, bonus, total, def, defName);
                 yield break;
             }
 
@@ -394,48 +424,169 @@ namespace BlueCrystal.Combat
 
             if (hit)
             {
-                _ui.LogHit(attacker.Name,target.Name,ability.Name,d20,atkStat,bonus,total,def,ability.TargetDefense,isCrit);
+                _ui.LogHit(attacker.Name, target.Name, ability.Name,
+                           d20, atkVal, bonus, total, def, defName, isCrit);
+
+                // Area effect — hit all enemies in burst
+                var targets = new List<Combatant> { target };
+                if (ability.BurstRadius > 0)
+                {
+                    var burstTargets = _grid.GetCloseBurst(attacker, ability.BurstRadius)
+                        .Where(c => c != target && c.IsAlive &&
+                               (attacker.IsPlayerCharacter ? !c.IsPlayerCharacter : c.IsPlayerCharacter))
+                        .ToList();
+                    targets.AddRange(burstTargets);
+                    if (burstTargets.Count > 0)
+                        _ui.LogStatus($"    [BURST {ability.BurstRadius}] Also hitting {burstTargets.Count} additional target(s)!");
+                }
 
                 // Cleave — check for second adjacent target
                 if (ability.Name.Contains("Cleaving") || ability.Name.Contains("Cleave"))
                 {
                     var adjacent = _grid.GetAdjacentTo(attacker)
-                        .Where(c => c != target && c.IsAlive &&
-                               (attacker.IsPlayerCharacter ? !c.IsPlayerCharacter : c.IsPlayerCharacter))
+                        .Where(c => c != target && c.IsAlive && !c.IsPlayerCharacter)
                         .FirstOrDefault();
-                    if (adjacent != null)
+                    if (adjacent != null && !targets.Contains(adjacent))
                     {
+                        targets.Add(adjacent);
                         _ui.LogStatus($"    [CLEAVE] Also hitting {adjacent.Name}!");
-                        int dmg2 = RollDamage(attacker, ability);
-                        if (attacker.IsPlayerCharacter) dmg2 += 2;
-                        ApplyDamage(adjacent, dmg2, ability.DamageType, false);
                     }
                 }
 
-                int dmg = RollDamage(attacker, ability);
-                if (isCrit) dmg *= 2;
-                if (attacker.IsPlayerCharacter) dmg += 2;
-                ApplyDamage(target, dmg, ability.DamageType, isCrit);
-
-                if (!string.IsNullOrEmpty(ability.ConditionApplied) && target.IsAlive)
-                { target.AddCondition(ability.ConditionApplied,1); _ui.LogCondition(target.Name,ability.ConditionApplied); }
-
-                if (!string.IsNullOrEmpty(ability.ForcedMovement))
+                // Apply damage + effects to all targets
+                foreach (var t in targets)
                 {
-                    var parts = ability.ForcedMovement.Split(new char[0]);
-                    string moveType = parts[0];
-                    int spaces = parts.Length > 1 ? int.Parse(new string(parts[parts.Length-1].Where(char.IsDigit).ToArray())) : 1;
-                    var src = _grid.GetPosition(attacker);
-                    int moved = _grid.ForcedMove(target, src, moveType, spaces);
-                    if (moved > 0) _ui.LogStatus($"    {target.Name} pushed {moved} spaces.");
+                    if (!t.IsAlive) continue;
+                    int dmg = RollDamage(attacker, ability);
+                    if (isCrit && t == target) dmg *= 2;
+                    if (attacker.IsPlayerCharacter) dmg += 2; // tree damage bonus
+                    ApplyDamage(t, dmg, ability.DamageType, isCrit && t == target);
+
+                    if (!string.IsNullOrEmpty(ability.ConditionApplied) && t.IsAlive)
+                    {
+                        // MoxiePenalty stores 1+INT as its value so GetDefense can subtract it
+                        int condValue = ability.ConditionApplied == "MoxiePenalty"
+                            ? 1 + GetStat(attacker, "INT")
+                            : 0;
+                        t.AddCondition(ability.ConditionApplied, 1, condValue);
+                        string displayName = ability.ConditionApplied == "MoxiePenalty"
+                            ? $"Moxie Penalty -{condValue}"
+                            : ability.ConditionApplied;
+                        _ui.LogCondition(t.Name, displayName);
+                    }
+
+                    if (!string.IsNullOrEmpty(ability.OngoingDamageStat) && t.IsAlive)
+                    {
+                        int ongoingAmt = GetStat(attacker, ability.OngoingDamageStat);
+                        _ui.LogStatus($"    {t.Name} gains ongoing {ongoingAmt} {ability.OngoingDamageType} dmg (save ends).");
+                        t.AddCondition($"Ongoing_{ability.OngoingDamageType}_{ongoingAmt}", 2);
+                    }
+
+                    if (!string.IsNullOrEmpty(ability.ForcedMovement) && t.IsAlive)
+                    {
+                        var parts  = ability.ForcedMovement.Split(new char[0]);
+                        string mt  = parts[0];
+                        int spaces = parts.Length > 1
+                            ? int.Parse(new string(System.Linq.Enumerable.Where(
+                                parts[parts.Length-1], char.IsDigit).ToArray()))
+                            : 1;
+                        var src = _grid.GetPosition(attacker);
+                        int moved = _grid.ForcedMove(t, src, mt, spaces);
+                        if (moved > 0) _ui.LogStatus($"    {t.Name} {mt.ToLower()}ed {moved} space(s).");
+                    }
                 }
 
-                if (ability.GrantsRally && target.IsPlayerCharacter && target.Rallies > 0)
-                { target.Rallies--; int h=target.RallyValue; target.CurrentPD=Mathf.Min(target.CurrentPD+h,target.MaxPD); _ui.LogRally(target.Name,h); }
+                // Self effects on hit
+                if (!string.IsNullOrEmpty(ability.SelfHealStat))
+                {
+                    int healAmt = GetStat(attacker, ability.SelfHealStat);
+                    attacker.CurrentPD = Mathf.Min(attacker.CurrentPD + healAmt, attacker.MaxPD);
+                    _ui.LogStatus($"    {attacker.Name} heals {healAmt} PD from {ability.Name}.");
+                    _ui.UpdateCombatant(attacker);
+                }
+
+                if (!string.IsNullOrEmpty(ability.ShieldingStat))
+                {
+                    int shieldAmt = GetStat(attacker, ability.ShieldingStat) + RollDie("2d6");
+                    // Shielding doesn't stack — replace if higher
+                    if (shieldAmt > attacker.Shielding)
+                    {
+                        attacker.Shielding = shieldAmt;
+                        _ui.LogStatus($"    {attacker.Name} gains {shieldAmt} Shielding.");
+                        _ui.UpdateCombatant(attacker);
+                    }
+                }
+
+                if (ability.GrantsRally && attacker.Rallies > 0)
+                {
+                    attacker.Rallies--;
+                    int h = attacker.RallyValue;
+                    attacker.CurrentPD = Mathf.Min(attacker.CurrentPD + h, attacker.MaxPD);
+                    _ui.LogRally(attacker.Name, h);
+                    _ui.UpdateCombatant(attacker);
+                }
+
+                // Regen while on cooldown
+                if (!string.IsNullOrEmpty(ability.RegenStat) && ability.RegenStat != "")
+                    _ui.LogStatus($"    {attacker.Name} gains Regen {GetStat(attacker, ability.RegenStat)} while {ability.Name} is on cooldown.");
             }
             else
-                _ui.LogMiss(attacker.Name,target.Name,ability.Name,d20,atkStat,bonus,total,def,ability.TargetDefense);
+            {
+                _ui.LogMiss(attacker.Name, target.Name, ability.Name,
+                            d20, atkVal, bonus, total, def, defName);
 
+                // Miss damage (Crushing tree passive — on miss deal POW)
+                if (ability.MissDamage > 0 || (ability.Name.Contains("Unavoidable") && attacker.IsPlayerCharacter))
+                {
+                    int missDmg = GetStat(attacker, "POW");
+                    if (missDmg > 0)
+                    {
+                        ApplyDamage(target, missDmg, ability.DamageType, false);
+                        _ui.LogStatus($"    [CRUSHING PASSIVE] Miss still deals {missDmg} dmg.");
+                    }
+                }
+            }
+
+            // Tick cooldown after use
+            ability.Use();
+
+            yield return null;
+        }
+
+        IEnumerator ApplySelfUtility(Combatant actor, CombatAbility ability)
+        {
+            _ui.LogStatus($"  {actor.Name} uses {ability.Name}.");
+
+            if (!string.IsNullOrEmpty(ability.ShieldingStat))
+            {
+                int shieldAmt = GetStat(actor, ability.ShieldingStat) + RollDie("2d6");
+                if (shieldAmt > actor.Shielding)
+                {
+                    actor.Shielding = shieldAmt;
+                    _ui.LogStatus($"    Gains {shieldAmt} Shielding.");
+                    _ui.UpdateCombatant(actor);
+                }
+            }
+
+            if (ability.GrantsRally && actor.Rallies > 0)
+            {
+                actor.Rallies--;
+                int h = actor.RallyValue;
+                actor.CurrentPD = Mathf.Min(actor.CurrentPD + h, actor.MaxPD);
+                _ui.LogRally(actor.Name, h);
+                _ui.UpdateCombatant(actor);
+            }
+
+            // Triage: restore rally value PD without consuming a rally
+            if (ability.Name.Contains("Triage"))
+            {
+                int h = actor.RallyValue;
+                actor.CurrentPD = Mathf.Min(actor.CurrentPD + h, actor.MaxPD);
+                _ui.LogStatus($"    Triage restores {h} PD (no Rally consumed).");
+                _ui.UpdateCombatant(actor);
+            }
+
+            ability.Use();
             yield return null;
         }
 
@@ -475,13 +626,40 @@ namespace BlueCrystal.Combat
                (!string.IsNullOrEmpty(ab.Description) && ab.Description.Contains("spaces")));
 
         int RollDamage(Combatant a, CombatAbility ab)
-        { int t=0; for(int i=0;i<ab.WeaponDieCount;i++) t+=RollDie(ab.WeaponDie); if(!string.IsNullOrEmpty(ab.DamageStat)) t+=GetStat(a,ab.DamageStat); return Mathf.Max(1,t); }
+        {
+            int t = 0;
+            for (int i = 0; i < ab.WeaponDieCount; i++) t += RollDie(ab.WeaponDie);
+            if (!string.IsNullOrEmpty(ab.DamageStat))  t += GetStat(a, ab.DamageStat);
+            if (!string.IsNullOrEmpty(ab.DamageStat2)) t += GetStat(a, ab.DamageStat2);
+            if (!string.IsNullOrEmpty(ab.BonusDice))   t += RollDie(ab.BonusDice);
+            return Mathf.Max(1, t);
+        }
 
         int RollDie(string die)
         { if(string.IsNullOrEmpty(die))return 0; int count=1; string dt=die; if(die.Contains("d")){var pts=die.Split('d');if(pts.Length==2){count=pts[0].Length>0?int.Parse(pts[0]):1;dt="d"+pts[1];}} int sides=dt switch{"d4"=>4,"d6"=>6,"d8"=>8,"d10"=>10,"d12"=>12,_=>6}; int t=0; for(int i=0;i<count;i++) t+=Random.Range(1,sides+1); return t; }
 
         int GetStat(Combatant c,string s)=>s switch{"POW"=>c.POW,"AGI"=>c.AGI,"STA"=>c.STA,"INT"=>c.INT,"CUN"=>c.CUN,"PER"=>c.PER,_=>1};
-        int GetDefense(Combatant c,string d)=>d switch{"AD"=>c.AD,"Reflex"=>c.Reflex,"Moxie"=>c.Moxie,"Metal"=>c.Metal,_=>c.AD};
+
+        int GetDefense(Combatant c, string d)
+        {
+            int baseVal = d switch
+            {
+                "AD"     => c.AD,
+                "Reflex" => c.Reflex,
+                "Moxie"  => c.Moxie,
+                "Metal"  => c.Metal,
+                _        => c.AD
+            };
+
+            // Apply MoxiePenalty condition — Darkness of the Void debuff
+            if (d == "Moxie")
+            {
+                var penalty = c.Conditions.FirstOrDefault(x => x.Name == "MoxiePenalty");
+                if (penalty != null) baseVal -= penalty.Value;
+            }
+
+            return baseVal;
+        }
 
         string ExtractDie(string f){foreach(var d in new[]{"2d6","2d4","d12","d10","d8","d6","d4"})if(f.Contains(d))return d;return "d6";}
         string ExtractStat(string f){foreach(var s in new[]{"POW","AGI","STA","INT","CUN","PER"})if(f.Contains(s))return s;return "POW";}
@@ -489,43 +667,28 @@ namespace BlueCrystal.Combat
 
         // ── Builders ──────────────────────────────────────────────────────────
 
-        List<Combatant> BuildParty() => new List<Combatant>{BuildVorn(),BuildGrukka(),BuildMosskin(),BuildSkarrix()};
-
-        Combatant BuildVorn()
-        { var c=new Combatant{Name="Vorn  (Lycopex/2H)",IsPlayerCharacter=true,POW=1,AGI=4,STA=1,INT=1,CUN=2,PER=3}; c.AD=10+c.AGI+3;c.Reflex=10+Mathf.Max(c.AGI,c.INT);c.Moxie=10+Mathf.Max(c.CUN,c.PER);c.Metal=10+Mathf.Max(c.POW,c.STA);c.MaxPD=c.CurrentPD=10+c.STA;c.LifePoints=c.STA;c.Rallies=Mathf.Max(c.STA,2);c.RallyValue=(c.MaxPD/4)+c.STA+1;c.Speed=7;
-          c.AtWills.Add(new CombatAbility{Name="Cleaving Strike",AttackStat="POW",TargetDefense="AD",WeaponDieCount=1,WeaponDie="d12",DamageStat="POW",DamageType="Slashing"});
-          c.AtWills.Add(new CombatAbility{Name="Bite (Racial)",AttackStat="PER",TargetDefense="AD",WeaponDieCount=1,WeaponDie="d10",DamageStat="AGI",DamageType="Piercing"}); return c; }
-
-        Combatant BuildGrukka()
-        { var c=new Combatant{Name="Grukka (Actolia/Crush)",IsPlayerCharacter=true,POW=4,AGI=2,STA=3,INT=1,CUN=1,PER=1}; c.AD=10+c.AGI+4;c.Reflex=10+Mathf.Max(c.AGI,c.INT);c.Moxie=10+Mathf.Max(c.CUN,c.PER);c.Metal=10+Mathf.Max(c.POW,c.STA)+1;c.MaxPD=c.CurrentPD=10+c.STA;c.LifePoints=c.STA;c.Rallies=Mathf.Max(c.STA,2);c.RallyValue=(c.MaxPD/4)+c.STA+1;c.Speed=6;
-          c.AtWills.Add(new CombatAbility{Name="Bone Crusher",AttackStat="POW",TargetDefense="AD",WeaponDieCount=1,WeaponDie="d6",DamageStat="POW",DamageType="Crushing"});
-          c.AtWills.Add(new CombatAbility{Name="Punch (Racial)",AttackStat="STA",TargetDefense="AD",WeaponDieCount=1,WeaponDie="d6",DamageStat="POW",DamageType="Crushing"}); return c; }
-
-        Combatant BuildMosskin()
-        { var c=new Combatant{Name="Mosskin (Verdanthos/Heal)",IsPlayerCharacter=true,POW=1,AGI=1,STA=4,INT=3,CUN=1,PER=2}; c.AD=10+c.AGI+2;c.Reflex=10+Mathf.Max(c.AGI,c.INT);c.Moxie=10+Mathf.Max(c.CUN,c.PER);c.Metal=10+Mathf.Max(c.POW,c.STA);c.MaxPD=c.CurrentPD=10+c.STA;c.LifePoints=c.STA;c.Rallies=Mathf.Max(c.STA,2);c.RallyValue=(c.MaxPD/4)+c.STA+1;c.Speed=8;
-          c.Resistances["Slashing"]=5;c.Resistances["Crushing"]=5;c.Resistances["Piercing"]=5;c.Resistances["Mind"]=5;
-          c.AtWills.Add(new CombatAbility{Name="Grasping Roots",AttackStat="INT",TargetDefense="Reflex",WeaponDieCount=1,WeaponDie="d6",DamageStat="STA",DamageType="Piercing",ConditionApplied="Immobilized"});
-          c.AtWills.Add(new CombatAbility{Name="Mending Touch",AttackStat="STA",TargetDefense="AD",WeaponDieCount=1,WeaponDie="d4",DamageStat="STA",DamageType="Crushing",GrantsRally=true}); return c; }
-
-        Combatant BuildSkarrix()
-        { var c=new Combatant{Name="Skarrix (Extyn/Void)",IsPlayerCharacter=true,POW=1,AGI=1,STA=2,INT=4,CUN=3,PER=1}; c.AD=10+c.AGI+1;c.Reflex=10+Mathf.Max(c.AGI,c.INT);c.Moxie=10+Mathf.Max(c.CUN,c.PER);c.Metal=10+Mathf.Max(c.POW,c.STA);c.MaxPD=c.CurrentPD=10+c.STA;c.LifePoints=c.STA;c.Rallies=Mathf.Max(c.STA,2);c.RallyValue=(c.MaxPD/4)+c.STA+1;c.Speed=8;
-          c.Resistances["Mind"]=5;
-          c.AtWills.Add(new CombatAbility{Name="Void Bolt",AttackStat="INT",TargetDefense="Reflex",WeaponDieCount=1,WeaponDie="d8",DamageStat="INT",DamageType="Void"});
-          c.AtWills.Add(new CombatAbility{Name="Bite (Racial)",AttackStat="CUN",TargetDefense="AD",WeaponDieCount=1,WeaponDie="d8",DamageStat="INT",DamageType="Slashing"}); return c; }
+        List<Combatant> BuildParty() => new List<Combatant>
+        {
+            CharacterBuilder.BuildVorn(),
+            CharacterBuilder.BuildGrukka(),
+            CharacterBuilder.BuildMosskin(),
+            CharacterBuilder.BuildSkarrix()
+        };
 
         List<Combatant> BuildEncounter()
         {
-            var enemies=new List<Combatant>();
-            var soldierDef=DefDatabase<EnemyDef>.GetNamed("Instar_Soldier_Standard");
-            var scoutDef  =DefDatabase<EnemyDef>.GetNamed("Instar_Scout_Standard");
-            var minionDef =DefDatabase<EnemyDef>.GetNamed("Instar_Scout_Minion");
-            if(soldierDef!=null) enemies.Add(BuildEnemy(soldierDef,"Soldier-1"));
-            if(scoutDef!=null)   enemies.Add(BuildEnemy(scoutDef,"Scout-1"));
-            if(scoutDef!=null)   enemies.Add(BuildEnemy(scoutDef,"Scout-2"));
-            if(minionDef!=null)  enemies.Add(BuildEnemy(minionDef,"Minion-1"));
-            if(minionDef!=null)  enemies.Add(BuildEnemy(minionDef,"Minion-2"));
-            if(minionDef!=null)  enemies.Add(BuildEnemy(minionDef,"Minion-3"));
-            if(minionDef!=null)  enemies.Add(BuildEnemy(minionDef,"Minion-4"));
+            var enemies = new List<Combatant>();
+
+            // Level 11 Normal encounter — 2400 EP
+            // 1 Champion Elite (1200) + 2 Veteran Spitters (600 each) = 2400
+            var eliteDef   = DefDatabase<EnemyDef>.GetNamed("Instar_Soldier_T3_Elite");
+            var spitterDef = DefDatabase<EnemyDef>.GetNamed("Instar_Spitter_T3_Standard");
+            var soldierDef = DefDatabase<EnemyDef>.GetNamed("Instar_Soldier_T3_Standard");
+
+            if (eliteDef   != null) enemies.Add(BuildEnemy(eliteDef,   "Champion-1"));
+            if (spitterDef != null) enemies.Add(BuildEnemy(spitterDef, "Spitter-1"));
+            if (spitterDef != null) enemies.Add(BuildEnemy(spitterDef, "Spitter-2"));
+
             return enemies;
         }
 

@@ -308,3 +308,327 @@
   </EnemyDef>
 
 </EnemyDefs>
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- TIER 3 ENEMIES  (Dungeon Level 9-12)                                  -->
+  <!-- All Tier 3 Instar: stats ×2 from Tier 1 base                         -->
+  <!-- Resist 5 Void and Fire carried forward; may add new resists at higher -->
+  <!-- tiers as the Instar adapt to the party's damage patterns              -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+
+  <!-- INSTAR SOLDIER — STANDARD  (Tier 3 / DL 9-12) -->
+  <EnemyDef>
+    <defName>Instar_Soldier_T3_Standard</defName>
+    <label>Instar Soldier (Veteran)</label>
+    <description>A battle-hardened Soldier that has survived enough encounters to develop reinforced carapace plating and honed instincts. Larger, faster, and considerably more dangerous than the units found near the hive's outer perimeter.</description>
+    <enemyType>Standard</enemyType>
+    <aiBehaviour>Aggressive</aiBehaviour>
+    <dungeonLevel>11</dungeonLevel>
+    <epCost>600</epCost>
+
+    <pow>6</pow>
+    <agi>4</agi>
+    <sta>6</sta>
+    <int>2</int>
+    <cun>2</cun>
+    <per>4</per>
+
+    <ad>18</ad>
+    <reflex>14</reflex>
+    <moxie>14</moxie>
+    <metal>16</metal>
+
+    <pd>28</pd>
+    <lifePoints>6</lifePoints>
+    <speed>6</speed>
+
+    <resistances>
+      <Void>5</Void>
+      <Fire>5</Fire>
+    </resistances>
+
+    <atWillAbilities>
+      <li>
+        <name>Blade Strike</name>
+        <attackFormula>POW vs AD or AGI vs Reflex</attackFormula>
+        <damageFormula>1d8 + POW Slashing</damageFormula>
+        <description>Targets the weaker defense. Veteran soldiers have learned to read their opponents.</description>
+        <effects>
+          <li>DealDamage</li>
+        </effects>
+      </li>
+      <li>
+        <name>Stinger Jab</name>
+        <attackFormula>AGI vs Reflex</attackFormula>
+        <damageFormula>1d6 + AGI Piercing</damageFormula>
+        <description>Ongoing 8 Poison damage (save ends).</description>
+        <effects>
+          <li>DealDamage</li>
+          <li>ApplyCondition_Prone</li>
+        </effects>
+      </li>
+    </atWillAbilities>
+
+    <triggeredAbilities>
+      <li>
+        <name>Press the Line</name>
+        <triggerCondition>OnAdjacentAllyKilled</triggerCondition>
+        <description>When an adjacent Instar ally is killed: immediately shift 1 space toward the attacker and make a free Blade Strike.</description>
+        <effects></effects>
+      </li>
+    </triggeredAbilities>
+
+    <rechargeAbilities>
+      <li>
+        <name>Coordinated Assault</name>
+        <attackFormula>POW vs AD</attackFormula>
+        <damageFormula>1d8 + POW Slashing</damageFormula>
+        <description>Soldier and one adjacent Instar ally each make a free basic attack against the same target.</description>
+        <rechargeOn>5</rechargeOn>
+        <effects></effects>
+      </li>
+    </rechargeAbilities>
+  </EnemyDef>
+
+  <!-- INSTAR SOLDIER — ELITE  (Tier 3 / DL 9-12) -->
+  <EnemyDef>
+    <defName>Instar_Soldier_T3_Elite</defName>
+    <label>Instar Soldier (Champion)</label>
+    <description>A Champion-caste Soldier. These rare individuals have survived dozens of engagements and developed unique adaptations — heavier plating, a second stinger on the fore-limb, and a pheromone signature that coordinates nearby troops with terrifying efficiency.</description>
+    <enemyType>Elite</enemyType>
+    <aiBehaviour>Aggressive</aiBehaviour>
+    <dungeonLevel>11</dungeonLevel>
+    <epCost>1200</epCost>
+
+    <pow>6</pow>
+    <agi>4</agi>
+    <sta>6</sta>
+    <int>2</int>
+    <cun>2</cun>
+    <per>4</per>
+
+    <ad>19</ad>
+    <reflex>14</reflex>
+    <moxie>14</moxie>
+    <metal>17</metal>
+
+    <!-- Elite = ×4 PD of Tier 1 Standard -->
+    <pd>56</pd>
+    <lifePoints>12</lifePoints>
+    <speed>6</speed>
+
+    <resistances>
+      <Void>5</Void>
+      <Fire>5</Fire>
+      <Piercing>3</Piercing>
+    </resistances>
+
+    <atWillAbilities>
+      <li>
+        <name>Champion Strike</name>
+        <attackFormula>POW vs AD or AGI vs Reflex</attackFormula>
+        <damageFormula>2d8 + POW Slashing</damageFormula>
+        <description>A heavier blow than standard Soldiers can manage. Targets the weaker defense.</description>
+        <effects>
+          <li>DealDamage</li>
+        </effects>
+      </li>
+      <li>
+        <name>Twin Stinger</name>
+        <attackFormula>AGI vs Reflex</attackFormula>
+        <damageFormula>1d8 + AGI Piercing</damageFormula>
+        <description>Two rapid stinger strikes. Ongoing 10 Poison damage (save ends). If this attack crits, target is also Weakened (save ends).</description>
+        <effects>
+          <li>DealDamage</li>
+          <li>ApplyCondition_Slowed</li>
+        </effects>
+      </li>
+    </atWillAbilities>
+
+    <triggeredAbilities>
+      <li>
+        <name>Rally the Swarm</name>
+        <triggerCondition>OnHit</triggerCondition>
+        <description>When Champion hits with any attack: all Instar within 5 spaces may shift 1 space as a free action.</description>
+        <effects></effects>
+      </li>
+    </triggeredAbilities>
+
+    <rechargeAbilities>
+      <li>
+        <name>Swarm Assault</name>
+        <attackFormula>POW vs AD</attackFormula>
+        <damageFormula>2d8 + POW Slashing</damageFormula>
+        <description>Champion and ALL adjacent Instar allies each make a free basic attack against the same target. Can hit one target with up to 4 attacks in a single action.</description>
+        <rechargeOn>5</rechargeOn>
+        <effects></effects>
+      </li>
+      <li>
+        <name>Crushing Charge</name>
+        <attackFormula>POW vs Metal</attackFormula>
+        <damageFormula>3d8 + POW Crushing</damageFormula>
+        <description>Champion charges in a straight line up to 4 spaces. Target is knocked Prone and pushed 2 spaces.</description>
+        <rechargeOn>6</rechargeOn>
+        <effects>
+          <li>ApplyCondition_Prone</li>
+          <li>Push2</li>
+        </effects>
+      </li>
+    </rechargeAbilities>
+  </EnemyDef>
+
+  <!-- INSTAR SPITTER — STANDARD  (New Caste / Tier 1 base for reference) -->
+  <EnemyDef>
+    <defName>Instar_Spitter_Standard</defName>
+    <label>Instar Spitter</label>
+    <description>A ranged acid-delivery caste. Four locomotion limbs, two modified forelimbs ending in acid gland nozzles rather than claws. The elongated thorax houses pressurised acid reservoirs. Spitters never close to melee willingly — they maintain range and dissolve their targets at a distance.</description>
+    <enemyType>Standard</enemyType>
+    <aiBehaviour>Predator</aiBehaviour>
+    <dungeonLevel>1</dungeonLevel>
+    <epCost>100</epCost>
+
+    <pow>1</pow>
+    <agi>2</agi>
+    <sta>2</sta>
+    <int>4</int>
+    <cun>2</cun>
+    <per>3</per>
+
+    <ad>13</ad>
+    <reflex>14</reflex>
+    <moxie>13</moxie>
+    <metal>12</metal>
+
+    <pd>12</pd>
+    <lifePoints>2</lifePoints>
+    <speed>5</speed>
+
+    <resistances>
+      <Void>5</Void>
+      <Fire>5</Fire>
+      <Acid>10</Acid>
+    </resistances>
+
+    <atWillAbilities>
+      <li>
+        <name>Acid Spit</name>
+        <attackFormula>INT vs Reflex</attackFormula>
+        <damageFormula>1d8 + INT Acid</damageFormula>
+        <description>Range 8 spaces. Ongoing INT Acid damage (save ends). The Spitter's primary attack — fast, accurate, corrosive.</description>
+        <effects>
+          <li>DealDamage</li>
+        </effects>
+      </li>
+      <li>
+        <name>Caustic Spray</name>
+        <attackFormula>INT vs Reflex</attackFormula>
+        <damageFormula>1d6 + INT Acid</damageFormula>
+        <description>Burst 2 centred on target point, range 6. All targets in burst take acid damage.</description>
+        <effects>
+          <li>DealDamage</li>
+        </effects>
+      </li>
+    </atWillAbilities>
+
+    <triggeredAbilities>
+      <li>
+        <name>Corrosive Shell</name>
+        <triggerCondition>OnMeleeHit</triggerCondition>
+        <description>When struck by a melee attack: the attacker takes INT Acid damage from the Spitter's surface acid coating.</description>
+        <effects></effects>
+      </li>
+    </triggeredAbilities>
+
+    <rechargeAbilities>
+      <li>
+        <name>Acid Volley</name>
+        <attackFormula>INT vs Reflex</attackFormula>
+        <damageFormula>2d8 + INT Acid</damageFormula>
+        <description>Range 10 spaces. Target Weakened (save ends). The Spitter unleashes a concentrated stream of acid.</description>
+        <rechargeOn>5</rechargeOn>
+        <effects>
+          <li>DealDamage</li>
+          <li>ApplyCondition_Weakened</li>
+        </effects>
+      </li>
+    </rechargeAbilities>
+  </EnemyDef>
+
+  <!-- INSTAR SPITTER — TIER 3  (DL 9-12) -->
+  <EnemyDef>
+    <defName>Instar_Spitter_T3_Standard</defName>
+    <label>Instar Spitter (Veteran)</label>
+    <description>A veteran Spitter with enlarged acid reservoirs and improved targeting instincts. Their acid output has grown caustic enough to eat through medium armour and leave lasting chemical burns even on targets that resist the initial blast.</description>
+    <enemyType>Standard</enemyType>
+    <aiBehaviour>Predator</aiBehaviour>
+    <dungeonLevel>11</dungeonLevel>
+    <epCost>600</epCost>
+
+    <pow>2</pow>
+    <agi>4</agi>
+    <sta>4</sta>
+    <int>8</int>
+    <cun>4</cun>
+    <per>6</per>
+
+    <ad>16</ad>
+    <reflex>18</reflex>
+    <moxie>16</moxie>
+    <metal>14</metal>
+
+    <pd>24</pd>
+    <lifePoints>4</lifePoints>
+    <speed>5</speed>
+
+    <resistances>
+      <Void>5</Void>
+      <Fire>5</Fire>
+      <Acid>15</Acid>
+    </resistances>
+
+    <atWillAbilities>
+      <li>
+        <name>Acid Spit</name>
+        <attackFormula>INT vs Reflex</attackFormula>
+        <damageFormula>1d8 + INT Acid</damageFormula>
+        <description>Range 8. Ongoing INT Acid damage (save ends). At INT 8, ongoing = 8 acid per turn.</description>
+        <effects>
+          <li>DealDamage</li>
+        </effects>
+      </li>
+      <li>
+        <name>Caustic Spray</name>
+        <attackFormula>INT vs Reflex</attackFormula>
+        <damageFormula>1d6 + INT Acid</damageFormula>
+        <description>Burst 2, range 6. All in burst take acid damage.</description>
+        <effects>
+          <li>DealDamage</li>
+        </effects>
+      </li>
+    </atWillAbilities>
+
+    <triggeredAbilities>
+      <li>
+        <name>Corrosive Shell</name>
+        <triggerCondition>OnMeleeHit</triggerCondition>
+        <description>Attacker takes INT Acid damage from surface coating.</description>
+        <effects></effects>
+      </li>
+    </triggeredAbilities>
+
+    <rechargeAbilities>
+      <li>
+        <name>Acid Volley</name>
+        <attackFormula>INT vs Reflex</attackFormula>
+        <damageFormula>2d8 + INT Acid</damageFormula>
+        <description>Range 10. Weakened (save ends). Concentrated acid stream.</description>
+        <rechargeOn>5</rechargeOn>
+        <effects>
+          <li>DealDamage</li>
+          <li>ApplyCondition_Weakened</li>
+        </effects>
+      </li>
+    </rechargeAbilities>
+  </EnemyDef>
+
+</EnemyDefs>
