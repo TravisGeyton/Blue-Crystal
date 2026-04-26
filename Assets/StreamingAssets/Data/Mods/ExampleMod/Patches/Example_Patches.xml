@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  EXAMPLE MOD PATCH FILE
+  Place in: StreamingAssets/Data/Mods/[YourModName]/Patches/
+
+  This file demonstrates how a mod can modify Core Defs without
+  editing Core files directly. Three operation types are supported:
+
+    PatchOperationReplace    — replace a scalar field value
+    PatchOperationAddToList  — add an entry to a List<string> field
+    PatchOperationRemoveFromList — remove an entry from a List<string> field
+-->
+<Patches>
+
+  <!-- Example 1: Give the Greatsword a higher crit chance -->
+  <Operation Class="PatchOperationReplace">
+    <defType>WeaponDef</defType>
+    <defName>Greatsword</defName>
+    <field>critChance</field>
+    <value>0.10</value>
+  </Operation>
+
+  <!-- Example 2: Add the Brutal 1 property to the Longsword -->
+  <Operation Class="PatchOperationAddToList">
+    <defType>WeaponDef</defType>
+    <defName>Longsword</defName>
+    <field>properties</field>
+    <value>Brutal1</value>
+  </Operation>
+
+  <!-- Example 3: Remove the Heavy property from the Greatsword -->
+  <Operation Class="PatchOperationRemoveFromList">
+    <defType>WeaponDef</defType>
+    <defName>Greatsword</defName>
+    <field>properties</field>
+    <value>Heavy</value>
+  </Operation>
+
+  <!-- Example 4: Increase the Fortify on Scale Armour -->
+  <Operation Class="PatchOperationReplace">
+    <defType>ArmourDef</defType>
+    <defName>ScaleArmour</defName>
+    <field>fortify</field>
+    <value>3</value>
+  </Operation>
+
+</Patches>

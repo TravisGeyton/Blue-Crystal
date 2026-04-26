@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArmourDefs>
+
+  <!-- ── Extra Light ───────────────────────────────────────────────────────── -->
+  <!-- All Extra Light: +2 Speed bonus -->
+
+  <ArmourDef>
+    <defName>ClothRobes</defName>
+    <label>Cloth Robes</label>
+    <description>Layered cloth. No real protection but qualifies for the Armor tree.</description>
+    <category>ExtraLight</category>
+    <adBonus>1</adBonus>
+    <speedModifier>2</speedModifier>
+    <baseValue>2</baseValue>
+    <unlockedBy>Weaving</unlockedBy>
+  </ArmourDef>
+
+  <ArmourDef>
+    <defName>Gambeson</defName>
+    <label>Gambeson</label>
+    <description>Thick quilted cloth. Cheap, widely available, more effective than it looks.</description>
+    <category>ExtraLight</category>
+    <adBonus>2</adBonus>
+    <speedModifier>2</speedModifier>
+    <baseValue>5</baseValue>
+    <unlockedBy>Weaving</unlockedBy>
+  </ArmourDef>
+
+  <!-- ── Light ─────────────────────────────────────────────────────────────── -->
+  <!-- All Light: +1 Speed, +1 Reflex saves -->
+
+  <ArmourDef>
+    <defName>LeatherArmour</defName>
+    <label>Leather Armour</label>
+    <description>Hardened leather shaped to the body. Quiet, flexible, reliable.</description>
+    <category>Light</category>
+    <adBonus>3</adBonus>
+    <speedModifier>1</speedModifier>
+    <reflexSaveBonus>1</reflexSaveBonus>
+    <baseValue>25</baseValue>
+    <unlockedBy>Tannery</unlockedBy>
+  </ArmourDef>
+
+  <ArmourDef>
+    <defName>StuddedLeather</defName>
+    <label>Studded Leather</label>
+    <description>Leather reinforced with metal rivets. Better protection without significantly restricting movement.</description>
+    <category>Light</category>
+    <adBonus>4</adBonus>
+    <speedModifier>1</speedModifier>
+    <reflexSaveBonus>1</reflexSaveBonus>
+    <baseValue>45</baseValue>
+    <unlockedBy>Leatherworking</unlockedBy>
+  </ArmourDef>
+
+  <!-- ── Medium ─────────────────────────────────────────────────────────────── -->
+  <!-- All Medium: +1 Metal saves, Fortify varies -->
+
+  <ArmourDef>
+    <defName>ChainShirt</defName>
+    <label>Chain Shirt</label>
+    <description>Interlocking iron rings covering the torso. Lighter than full mail.</description>
+    <category>Medium</category>
+    <adBonus>4</adBonus>
+    <metalSaveBonus>1</metalSaveBonus>
+    <fortify>1</fortify>
+    <baseValue>75</baseValue>
+    <unlockedBy>IronWorking</unlockedBy>
+  </ArmourDef>
+
+  <ArmourDef>
+    <defName>ScaleArmour</defName>
+    <label>Scale Armour</label>
+    <description>Overlapping metal scales on a leather backing. Ancient design, still effective.</description>
+    <category>Medium</category>
+    <adBonus>4</adBonus>
+    <metalSaveBonus>1</metalSaveBonus>
+    <fortify>2</fortify>
+    <baseValue>80</baseValue>
+    <unlockedBy>IronWorking</unlockedBy>
+  </ArmourDef>
+
+  <ArmourDef>
+    <defName>Hauberk</defName>
+    <label>Hauberk</label>
+    <description>Full-length chainmail coat. The standard armour of organised professional soldiers.</description>
+    <category>Medium</category>
+    <adBonus>5</adBonus>
+    <metalSaveBonus>1</metalSaveBonus>
+    <fortify>2</fortify>
+    <baseValue>120</baseValue>
+    <unlockedBy>IronWorking</unlockedBy>
+  </ArmourDef>
+
+  <ArmourDef>
+    <defName>LoricaSegmentata</defName>
+    <label>Lorica Segmentata</label>
+    <description>Articulated plate strips over mail. Roman in origin. Excellent coverage.</description>
+    <category>Medium</category>
+    <adBonus>5</adBonus>
+    <metalSaveBonus>1</metalSaveBonus>
+    <fortify>3</fortify>
+    <baseValue>150</baseValue>
+    <unlockedBy>ArmorCrafting</unlockedBy>
+  </ArmourDef>
+
+  <!-- ── Heavy ──────────────────────────────────────────────────────────────── -->
+  <!-- All Heavy: +2 Metal saves, higher AD -->
+
+  <ArmourDef>
+    <defName>HalfPlate</defName>
+    <label>Half Plate</label>
+    <description>Plate covering torso and arms with mail filling the gaps.</description>
+    <category>Heavy</category>
+    <adBonus>7</adBonus>
+    <metalSaveBonus>2</metalSaveBonus>
+    <baseValue>200</baseValue>
+    <unlockedBy>ArmorCrafting</unlockedBy>
+  </ArmourDef>
+
+  <ArmourDef>
+    <defName>PlateArmour</defName>
+    <label>Plate Armour</label>
+    <description>Full articulated steel plate. Almost impervious to ordinary weapons.</description>
+    <category>Heavy</category>
+    <adBonus>8</adBonus>
+    <metalSaveBonus>2</metalSaveBonus>
+    <baseValue>350</baseValue>
+    <unlockedBy>ArmorCrafting</unlockedBy>
+  </ArmourDef>
+
+  <ArmourDef>
+    <defName>FullPlate</defName>
+    <label>Full Plate</label>
+    <description>Custom-fitted plate covering every surface. The absolute limit of material protection.</description>
+    <category>Heavy</category>
+    <adBonus>9</adBonus>
+    <metalSaveBonus>2</metalSaveBonus>
+    <customFitted>true</customFitted>
+    <baseValue>600</baseValue>
+    <unlockedBy>Smithing</unlockedBy>
+  </ArmourDef>
+
+</ArmourDefs>

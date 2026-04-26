@@ -1,0 +1,298 @@
+using System.Collections.Generic;
+using System.Xml.Linq;
+
+namespace BlueCrystal.Defs
+{
+    /// <summary>
+    /// Defines a playable race. Racial trees are always present and never synergize
+    /// with Slot 1, 2, or 3. The stat array here is applied on top of the base stat
+    /// value of 1 for all stats.
+    /// </summary>
+    public class RaceDef : BaseDef
+    {
+        // ── Stat array ────────────────────────────────────────────────────────
+        // All stats start at 1. These are the bonuses added on top.
+
+        public int powBonus;
+        public int agiBonus;
+        public int staBonus;
+        public int intBonus;
+        public int cunBonus;
+        public int perBonus;
+
+        // ── Attack stat rules (from Racial GDD) ───────────────────────────────
+
+        /// <summary>
+        /// The stat used to hit with racial abilities.
+        /// Always the race's second-highest stat modifier.
+        /// </summary>
+        public string racialToHitStat;
+
+        /// <summary>
+        /// The stat added to damage with racial abilities.
+        /// Always the race's highest stat modifier.
+        /// </summary>
+        public string racialDamageStat;
+
+        // ── Racial tree ───────────────────────────────────────────────────────
+
+        /// <summary>
+        /// defNames of abilities in this race's racial tree, in slot order.
+        /// Order: AW1, AW2, Utility, PassiveBase, Tier1, Tier2, Tier3
+        /// </summary>
+        public List<string> racialAbilities = new List<string>();
+
+        // ── Flavour ───────────────────────────────────────────────────────────
+
+        public string analogue;  // e.g. "Wolf / Canine"
+
+        // ── Loading ───────────────────────────────────────────────────────────
+
+        public override void LoadFromXml(XElement xml)
+        {
+            base.LoadFromXml(xml);
+            powBonus        = ReadInt   (xml, "powBonus");
+            agiBonus        = ReadInt   (xml, "agiBonus");
+            staBonus        = ReadInt   (xml, "staBonus");
+            intBonus        = ReadInt   (xml, "intBonus");
+            cunBonus        = ReadInt   (xml, "cunBonus");
+            perBonus        = ReadInt   (xml, "perBonus");
+            racialToHitStat = ReadString(xml, "racialToHitStat");
+            racialDamageStat= ReadString(xml, "racialDamageStat");
+            analogue        = ReadString(xml, "analogue");
+            racialAbilities = ReadStringList(xml, "racialAbilities");
+        }
+
+        // ── Helpers ───────────────────────────────────────────────────────────
+
+        /// <summary>Returns base stat value (1) plus racial bonus for a named stat.</summary>
+        public int GetBaseStat(string statName) => statName switch
+        {
+            "POW" => 1 + powBonus,
+            "AGI" => 1 + agiBonus,
+            "STA" => 1 + staBonus,
+            "INT" => 1 + intBonus,
+            "CUN" => 1 + cunBonus,
+            "PER" => 1 + perBonus,
+            _     => 1,
+        };
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Defines an enemy type including all combat statistics.
+    /// Enemies use the same six stats as players — needed to calculate saves
+    /// and damage bonuses consistently.
+    /// </summary>
+    public class EnemyDef : BaseDef
+    {
+        // ── Classification ────────────────────────────────────────────────────
+
+        /// <summary>Minion | Standard | Elite | Prime</summary>
+        public string enemyType = "Standard";
+
+        /// <summary>Dungeon level this enemy is designed for.</summary>
+        public int dungeonLevel = 1;
+
+        /// <summary>
+        /// AI behaviour key. Maps to a registered IAIBehaviour in AIBehaviourRegistry.
+        /// e.g. "Aggressive" | "Scout" | "Predator" | "Prey" | "Mindless"
+        /// </summary>
+        public string aiBehaviour = "Aggressive";
+
+        /// <summary>EP cost to include in an encounter budget.</summary>
+        public int epCost;
+
+        // ── Stats ─────────────────────────────────────────────────────────────
+
+        public int pow, agi, sta, intel, cun, per;
+
+        // ── Calculated defenses ───────────────────────────────────────────────
+        // Stored directly rather than derived — enemies don't have armor/equipment
+        // in the same way players do. Exoskeleton bonus already included in AD.
+
+        public int ad;
+        public int reflex;
+        public int moxie;
+        public int metal;
+
+        // ── Health ────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Passive Defense. For Minions this is always 1 (hardcoded by type).
+        /// </summary>
+        public int pd;
+
+        /// <summary>Life Points (= STA for standard enemies).</summary>
+        public int lifePoints;
+
+        // ── Movement ──────────────────────────────────────────────────────────
+
+        public int speed = 5;
+
+        // ── Resistances ───────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Flat damage reduction per type.
+        /// Key = DamageType defName, Value = resistance amount.
+        /// e.g. "Void" → 5, "Fire" → 5
+        /// </summary>
+        public Dictionary<string, int> resistances = new Dictionary<string, int>();
+
+        // ── Abilities ─────────────────────────────────────────────────────────
+
+        /// <summary>Abilities available at will. Enemy uses these every turn.</summary>
+        public List<EnemyAbilityEntry> atWillAbilities = new List<EnemyAbilityEntry>();
+
+        /// <summary>Abilities triggered by specific conditions.</summary>
+        public List<EnemyAbilityEntry> triggeredAbilities = new List<EnemyAbilityEntry>();
+
+        /// <summary>
+        /// Abilities with a recharge mechanic.
+        /// Roll d6 at start of turn — recharges on listed values.
+        /// </summary>
+        public List<EnemyRechargeAbility> rechargeAbilities = new List<EnemyRechargeAbility>();
+
+        // ── Minion fixed damage ───────────────────────────────────────────────
+
+        /// <summary>
+        /// For Minions only: fixed damage dealt on a hit.
+        /// Determined by dungeon level, not rolled.
+        /// </summary>
+        public int minionFixedDamage;
+
+        /// <summary>defName of DamageTypeDef for minion fixed damage.</summary>
+        public string minionDamageType;
+
+        // ── Prime special rules ───────────────────────────────────────────────
+
+        /// <summary>
+        /// Primes save against all ongoing effects at the START of their turn
+        /// in addition to the END. Most conditions fall off after one round.
+        /// </summary>
+        public bool isPrime => enemyType == "Prime";
+
+        // ── Loading ───────────────────────────────────────────────────────────
+
+        public override void LoadFromXml(XElement xml)
+        {
+            base.LoadFromXml(xml);
+            enemyType       = ReadString(xml, "enemyType", "Standard");
+            aiBehaviour     = ReadString(xml, "aiBehaviour", "Aggressive");
+            dungeonLevel    = ReadInt   (xml, "dungeonLevel", 1);
+            epCost          = ReadInt   (xml, "epCost");
+            pow             = ReadInt   (xml, "pow", 1);
+            agi             = ReadInt   (xml, "agi", 1);
+            sta             = ReadInt   (xml, "sta", 1);
+            intel           = ReadInt   (xml, "int", 1);
+            cun             = ReadInt   (xml, "cun", 1);
+            per             = ReadInt   (xml, "per", 1);
+            ad              = ReadInt   (xml, "ad");
+            reflex          = ReadInt   (xml, "reflex");
+            moxie           = ReadInt   (xml, "moxie");
+            metal           = ReadInt   (xml, "metal");
+            pd              = enemyType == "Minion" ? 1 : ReadInt(xml, "pd");
+            lifePoints      = ReadInt   (xml, "lifePoints");
+            speed           = ReadInt   (xml, "speed", 5);
+            minionFixedDamage = ReadInt (xml, "minionFixedDamage");
+            minionDamageType  = ReadString(xml, "minionDamageType");
+
+            // Resistances: <resistances><Void>5</Void><Fire>5</Fire></resistances>
+            resistances.Clear();
+            var resistEl = xml.Element("resistances");
+            if (resistEl != null)
+                foreach (var el in resistEl.Elements())
+                    if (int.TryParse(el.Value, out int v))
+                        resistances[el.Name.LocalName] = v;
+
+            // At-will abilities
+            atWillAbilities.Clear();
+            var atWillEl = xml.Element("atWillAbilities");
+            if (atWillEl != null)
+                foreach (var el in atWillEl.Elements("li"))
+                    atWillAbilities.Add(EnemyAbilityEntry.FromXml(el));
+
+            // Triggered abilities
+            triggeredAbilities.Clear();
+            var triggeredEl = xml.Element("triggeredAbilities");
+            if (triggeredEl != null)
+                foreach (var el in triggeredEl.Elements("li"))
+                    triggeredAbilities.Add(EnemyAbilityEntry.FromXml(el));
+
+            // Recharge abilities
+            rechargeAbilities.Clear();
+            var rechargeEl = xml.Element("rechargeAbilities");
+            if (rechargeEl != null)
+                foreach (var el in rechargeEl.Elements("li"))
+                    rechargeAbilities.Add(EnemyRechargeAbility.FromXml(el));
+        }
+
+        // ── Helpers ───────────────────────────────────────────────────────────
+
+        public bool IsMinion   => enemyType == "Minion";
+        public bool IsStandard => enemyType == "Standard";
+        public bool IsElite    => enemyType == "Elite";
+        public bool IsPrime    => enemyType == "Prime";
+        public int  Initiative => agi + per;
+        public int  GetResistance(string damageType)
+            => resistances.TryGetValue(damageType, out int r) ? r : 0;
+    }
+
+    /// <summary>Inline ability data embedded in an EnemyDef.</summary>
+    public class EnemyAbilityEntry
+    {
+        public string name;
+        public string attackFormula;   // e.g. "AGI vs AD"
+        public string damageFormula;   // e.g. "1d6 + AGI Slashing"
+        public List<string> effects = new List<string>();
+        public string triggerCondition; // For triggered abilities only
+        public string description;
+
+        public static EnemyAbilityEntry FromXml(XElement el)
+        {
+            var entry = new EnemyAbilityEntry
+            {
+                name             = el.Element("name")?.Value ?? "",
+                attackFormula    = el.Element("attackFormula")?.Value ?? "",
+                damageFormula    = el.Element("damageFormula")?.Value ?? "",
+                triggerCondition = el.Element("triggerCondition")?.Value ?? "",
+                description      = el.Element("description")?.Value ?? "",
+            };
+            var effectsEl = el.Element("effects");
+            if (effectsEl != null)
+                foreach (var li in effectsEl.Elements("li"))
+                    entry.effects.Add(li.Value.Trim());
+            return entry;
+        }
+    }
+
+    /// <summary>Recharge ability embedded in an EnemyDef.</summary>
+    public class EnemyRechargeAbility : EnemyAbilityEntry
+    {
+        /// <summary>
+        /// Minimum d6 roll needed to recharge at start of turn.
+        /// e.g. 6 = recharges on 1-in-6. 5 = recharges on 1-2-in-6 (5 or 6).
+        /// </summary>
+        public int rechargeOn = 6;
+
+        public bool IsRecharged(int dieRoll) => dieRoll >= rechargeOn;
+
+        public new static EnemyRechargeAbility FromXml(XElement el)
+        {
+            var entry = new EnemyRechargeAbility
+            {
+                name             = el.Element("name")?.Value ?? "",
+                attackFormula    = el.Element("attackFormula")?.Value ?? "",
+                damageFormula    = el.Element("damageFormula")?.Value ?? "",
+                description      = el.Element("description")?.Value ?? "",
+                rechargeOn       = int.TryParse(el.Element("rechargeOn")?.Value, out int r) ? r : 6,
+            };
+            var effectsEl = el.Element("effects");
+            if (effectsEl != null)
+                foreach (var li in effectsEl.Elements("li"))
+                    entry.effects.Add(li.Value.Trim());
+            return entry;
+        }
+    }
+}

@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  INSTAR TIER 1 ENEMIES  (Dungeon Levels 1-4)
+  All Tier 1 Instar: Black and red colouration.
+  Resist 5 Void, Resist 5 Fire.
+  Body plan: 3-segment, 6 limbs, antennae, exoskeleton, built-in weapon.
+-->
+<EnemyDefs>
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- INSTAR SCOUT — MINION                                                 -->
+  <!-- Fastest unit on the field. 1 PD. Dies to any hit.                    -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <EnemyDef>
+    <defName>Instar_Scout_Minion</defName>
+    <label>Instar Scout (Minion)</label>
+    <description>The smallest Instar caste. Their claws are built for climbing, repurposed as weapons only when cornered. Dangerous in numbers. Alone, nothing.</description>
+    <enemyType>Minion</enemyType>
+    <aiBehaviour>Mindless</aiBehaviour>
+    <dungeonLevel>1</dungeonLevel>
+    <epCost>25</epCost>
+
+    <!-- Stats -->
+    <pow>1</pow>
+    <agi>3</agi>
+    <sta>1</sta>
+    <int>1</int>
+    <cun>2</cun>
+    <per>2</per>
+
+    <!-- Defenses (AD includes +1 natural exoskeleton) -->
+    <ad>14</ad>
+    <reflex>13</reflex>
+    <moxie>12</moxie>
+    <metal>11</metal>
+
+    <!-- Health — pd is forced to 1 by enemyType=Minion -->
+    <pd>1</pd>
+    <lifePoints>1</lifePoints>
+    <speed>7</speed>
+
+    <!-- Resistances -->
+    <resistances>
+      <Void>5</Void>
+      <Fire>5</Fire>
+    </resistances>
+
+    <!-- Fixed damage: 3 at dungeon level 1 -->
+    <minionFixedDamage>3</minionFixedDamage>
+    <minionDamageType>Slashing</minionDamageType>
+
+    <!-- At Will Abilities -->
+    <atWillAbilities>
+      <li>
+        <name>Raking Claw</name>
+        <attackFormula>AGI vs AD</attackFormula>
+        <damageFormula>3 fixed Slashing</damageFormula>
+        <description>Note: Misses deal NO damage to minions.</description>
+        <effects>
+          <li>DealDamage</li>
+        </effects>
+      </li>
+    </atWillAbilities>
+
+    <!-- Triggered Abilities -->
+    <triggeredAbilities>
+      <li>
+        <name>Scatter</name>
+        <triggerCondition>OnDeath</triggerCondition>
+        <description>Before dying, shift 1 space. Allies must spend an action to pursue.</description>
+        <effects>
+          <li>Slide1</li>
+        </effects>
+      </li>
+    </triggeredAbilities>
+  </EnemyDef>
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- INSTAR SCOUT — STANDARD                                               -->
+  <!-- Combat-averse. Designed to flee and report. Alert Pheromone is the   -->
+  <!-- real threat — it can summon Soldiers within two rounds.               -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <EnemyDef>
+    <defName>Instar_Scout_Standard</defName>
+    <label>Instar Scout</label>
+    <description>Built for speed and information, not combat. They measure, observe, and retreat. A Scout that tags the party and escapes is more dangerous than one that fights.</description>
+    <enemyType>Standard</enemyType>
+    <aiBehaviour>Scout</aiBehaviour>
+    <dungeonLevel>1</dungeonLevel>
+    <epCost>100</epCost>
+
+    <pow>1</pow>
+    <agi>4</agi>
+    <sta>2</sta>
+    <int>1</int>
+    <cun>2</cun>
+    <per>3</per>
+
+    <ad>15</ad>
+    <reflex>14</reflex>
+    <moxie>13</moxie>
+    <metal>12</metal>
+
+    <pd>12</pd>
+    <lifePoints>2</lifePoints>
+    <speed>8</speed>
+
+    <resistances>
+      <Void>5</Void>
+      <Fire>5</Fire>
+    </resistances>
+
+    <atWillAbilities>
+      <li>
+        <name>Raking Claw</name>
+        <attackFormula>AGI vs AD</attackFormula>
+        <damageFormula>1d6 + AGI Slashing</damageFormula>
+        <effects>
+          <li>DealDamage</li>
+        </effects>
+      </li>
+      <li>
+        <name>Skittering Retreat</name>
+        <attackFormula>Self</attackFormula>
+        <damageFormula></damageFormula>
+        <description>Move up to Speed. Does not provoke Opportunity Attacks.</description>
+        <effects></effects>
+      </li>
+    </atWillAbilities>
+
+    <triggeredAbilities>
+      <li>
+        <name>Alert Pheromone</name>
+        <triggerCondition>OnHit</triggerCondition>
+        <description>When hit: all Instar within 10 spaces gain +2 Initiative and may shift 1 space as a Free Action.</description>
+        <effects></effects>
+      </li>
+    </triggeredAbilities>
+
+    <rechargeAbilities>
+      <li>
+        <name>Pheromone Burst</name>
+        <attackFormula>CUN vs Moxie — Close Burst 3</attackFormula>
+        <damageFormula></damageFormula>
+        <description>All enemies in burst Dazed until end of Scout's next turn.</description>
+        <rechargeOn>6</rechargeOn>
+        <effects>
+          <li>ApplyCondition_Dazed</li>
+        </effects>
+      </li>
+    </rechargeAbilities>
+  </EnemyDef>
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- INSTAR FORAGER — STANDARD                                             -->
+  <!-- Tough, slow, built to carry. Fights when cornered. The Shove is the  -->
+  <!-- real danger — repositioning squishies into worse positions.           -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <EnemyDef>
+    <defName>Instar_Forager_Standard</defName>
+    <label>Instar Forager</label>
+    <description>Doesn't want to fight. Wants to carry food back to the hive. The mandibles are built for carrying — but they can crush through light armour.</description>
+    <enemyType>Standard</enemyType>
+    <aiBehaviour>Prey</aiBehaviour>
+    <dungeonLevel>1</dungeonLevel>
+    <epCost>100</epCost>
+
+    <pow>3</pow>
+    <agi>1</agi>
+    <sta>3</sta>
+    <int>1</int>
+    <cun>1</cun>
+    <per>1</per>
+
+    <!-- AD includes +2 heavy exoskeleton -->
+    <ad>13</ad>
+    <reflex>11</reflex>
+    <moxie>11</moxie>
+    <metal>13</metal>
+
+    <pd>14</pd>
+    <lifePoints>3</lifePoints>
+    <speed>4</speed>
+
+    <resistances>
+      <Void>5</Void>
+      <Fire>5</Fire>
+    </resistances>
+
+    <atWillAbilities>
+      <li>
+        <name>Crushing Mandibles</name>
+        <attackFormula>POW vs AD</attackFormula>
+        <damageFormula>1d8 + POW Crushing</damageFormula>
+        <description>If target is already Prone, deal +POW additional damage.</description>
+        <effects>
+          <li>DealDamage</li>
+        </effects>
+      </li>
+      <li>
+        <name>Shove</name>
+        <attackFormula>POW vs Metal</attackFormula>
+        <damageFormula>No damage</damageFormula>
+        <description>Push target 2 spaces. If target cannot be pushed (wall/obstacle), they take 1d6 collision damage.</description>
+        <effects>
+          <li>Push2</li>
+        </effects>
+      </li>
+    </atWillAbilities>
+
+    <triggeredAbilities>
+      <li>
+        <name>Carapace Brace</name>
+        <triggerCondition>OnForcedMovement</triggerCondition>
+        <description>When pushed, pulled, or slid: reduce the forced movement by 2 spaces.</description>
+        <effects></effects>
+      </li>
+    </triggeredAbilities>
+
+    <rechargeAbilities>
+      <li>
+        <name>Tunnel Drive</name>
+        <attackFormula>Self — Move</attackFormula>
+        <damageFormula></damageFormula>
+        <description>Move full Speed ignoring all difficult terrain and creature spaces. Creatures in path are pushed 1 space to the side.</description>
+        <rechargeOn>6</rechargeOn>
+        <effects></effects>
+      </li>
+    </rechargeAbilities>
+  </EnemyDef>
+
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <!-- INSTAR SOLDIER — STANDARD  (Dungeon Level 2+)                        -->
+  <!-- Primary melee threat. Called by Scout pheromones. Coordinates.       -->
+  <!-- ══════════════════════════════════════════════════════════════════════ -->
+  <EnemyDef>
+    <defName>Instar_Soldier_Standard</defName>
+    <label>Instar Soldier</label>
+    <description>Soldiers are called by Scout pheromones. They arrive fast, hit hard, and coordinate instinctively. Target them before Coordinated Assault can fire.</description>
+    <enemyType>Standard</enemyType>
+    <aiBehaviour>Aggressive</aiBehaviour>
+    <dungeonLevel>2</dungeonLevel>
+    <epCost>125</epCost>
+
+    <pow>3</pow>
+    <agi>2</agi>
+    <sta>3</sta>
+    <int>1</int>
+    <cun>1</cun>
+    <per>2</per>
+
+    <!-- AD includes +2 reinforced exoskeleton -->
+    <ad>14</ad>
+    <reflex>12</reflex>
+    <moxie>12</moxie>
+    <metal>13</metal>
+
+    <pd>14</pd>
+    <lifePoints>3</lifePoints>
+    <speed>5</speed>
+
+    <resistances>
+      <Void>5</Void>
+      <Fire>5</Fire>
+    </resistances>
+
+    <atWillAbilities>
+      <li>
+        <name>Blade Strike</name>
+        <attackFormula>POW vs AD or AGI vs Reflex</attackFormula>
+        <damageFormula>1d8 + POW Slashing</damageFormula>
+        <description>Attacker uses whichever formula hits. Targets the weaker defense.</description>
+        <effects>
+          <li>DealDamage</li>
+        </effects>
+      </li>
+      <li>
+        <name>Stinger Jab</name>
+        <attackFormula>AGI vs Reflex</attackFormula>
+        <damageFormula>1d6 + AGI Piercing</damageFormula>
+        <description>Ongoing 3 Poison damage (save ends).</description>
+        <effects>
+          <li>DealDamage</li>
+          <li>ApplyCondition_Prone</li>
+        </effects>
+      </li>
+    </atWillAbilities>
+
+    <triggeredAbilities>
+      <li>
+        <name>Press the Line</name>
+        <triggerCondition>OnAdjacentAllyKilled</triggerCondition>
+        <description>When an adjacent Instar ally is killed: immediately shift 1 space toward the attacker and make a free Blade Strike.</description>
+        <effects></effects>
+      </li>
+    </triggeredAbilities>
+
+    <rechargeAbilities>
+      <li>
+        <name>Coordinated Assault</name>
+        <attackFormula>Free — Self</attackFormula>
+        <damageFormula></damageFormula>
+        <description>Soldier and one adjacent Instar ally each make a free basic attack against the same target.</description>
+        <rechargeOn>5</rechargeOn>
+        <effects></effects>
+      </li>
+    </rechargeAbilities>
+  </EnemyDef>
+
+</EnemyDefs>

@@ -1,0 +1,295 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace BlueCrystal.Combat
+{
+    /// <summary>
+    /// Renders the combat grid as a UI element.
+    /// Each cell is a coloured RectTransform square.
+    /// Combatants shown as coloured tokens with initials.
+    /// Highlights: current actor (yellow border), last move path (blue), attack target (red).
+    /// </summary>
+    public class GridVisual : MonoBehaviour
+    {
+        public static GridVisual Instance { get; private set; }
+
+        // ── Colours ───────────────────────────────────────────────────────────
+        static Color C(string hex) { ColorUtility.TryParseHtmlString("#"+hex, out Color c); return c; }
+
+        static readonly Color CELL_EMPTY    = C("1C2B3A");
+        static readonly Color CELL_BORDER   = C("243040");
+        static readonly Color CELL_MOVE     = C("1A3A6A");
+        static readonly Color CELL_ATTACK   = C("3A1A1A");
+        static readonly Color CELL_ACTOR    = C("2A2A0A");
+        static readonly Color TOKEN_PLAYER  = C("44DDCC");
+        static readonly Color TOKEN_ENEMY   = C("FF4422");
+        static readonly Color TOKEN_MINION  = C("882211");
+        static readonly Color TOKEN_DEAD    = C("222222");
+        static readonly Color TEXT_DARK     = C("0D1B2A");
+        static readonly Color GOLD          = C("FFD700");
+        static readonly Color BORDER_ACTIVE = C("FFD700");
+
+        // ── References ────────────────────────────────────────────────────────
+        private CombatGrid                _grid;
+        private RectTransform             _container;
+        private RectTransform[,]          _cells;
+        private Image[,]                  _cellImages;
+        private Dictionary<Combatant, RectTransform> _tokens
+            = new Dictionary<Combatant, RectTransform>();
+        private Dictionary<Combatant, Text> _tokenLabels
+            = new Dictionary<Combatant, Text>();
+
+        private float _cellSize;
+        private Font  _font;
+
+        // ── State ─────────────────────────────────────────────────────────────
+        private Combatant           _currentActor;
+        private List<GridPosition>  _highlightedPath = new List<GridPosition>();
+        private Combatant           _attackTarget;
+
+        // ─────────────────────────────────────────────────────────────────────
+
+        private void Awake()
+        {
+            Instance = this;
+            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        // ─────────────────────────────────────────────────────────────────────
+        // INITIALISATION
+        // ─────────────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Build the visual grid. Call once after CombatGrid is created.
+        /// `container` should be a RectTransform sized to hold the grid.
+        /// </summary>
+        public void Initialise(CombatGrid grid, RectTransform container)
+        {
+            _grid      = grid;
+            _container = container;
+            _cells     = new RectTransform[grid.Width, grid.Height];
+            _cellImages= new Image[grid.Width, grid.Height];
+
+            // Calculate cell size to fit container
+            float w = container.rect.width;
+            float h = container.rect.height;
+            _cellSize = Mathf.Min(w / grid.Width, h / grid.Height) - 1f;
+
+            // Centre the grid inside the container
+            float totalW = _cellSize * grid.Width;
+            float totalH = _cellSize * grid.Height;
+            float offsetX = (w - totalW) / 2f;
+            float offsetY = (h - totalH) / 2f;
+
+            // Build cells
+            for (int x = 0; x < grid.Width; x++)
+            for (int y = 0; y < grid.Height; y++)
+            {
+                var cellGO = new GameObject($"Cell_{x}_{y}");
+                cellGO.transform.SetParent(container, false);
+
+                var rt = cellGO.AddComponent<RectTransform>();
+                rt.anchorMin = rt.anchorMax = new Vector2(0, 0);
+                rt.pivot     = new Vector2(0, 0);
+                rt.sizeDelta = new Vector2(_cellSize - 1, _cellSize - 1);
+                rt.anchoredPosition = new Vector2(
+                    offsetX + x * _cellSize,
+                    offsetY + y * _cellSize);
+
+                var img = cellGO.AddComponent<Image>();
+                img.color = CELL_EMPTY;
+
+                _cells[x, y]     = rt;
+                _cellImages[x, y] = img;
+            }
+        }
+
+        // ─────────────────────────────────────────────────────────────────────
+        // TOKEN MANAGEMENT
+        // ─────────────────────────────────────────────────────────────────────
+
+        /// <summary>Create a visual token for a combatant.</summary>
+        public void AddToken(Combatant combatant, GridPosition pos)
+        {
+            if (_tokens.ContainsKey(combatant)) return;
+
+            var go = new GameObject($"Token_{combatant.Name}");
+            go.transform.SetParent(_container, false);
+
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0, 0);
+            rt.pivot     = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(_cellSize - 3, _cellSize - 3);
+
+            var img = go.AddComponent<Image>();
+            img.color = GetTokenColour(combatant);
+
+            // Initial text — first letter of name
+            var textGO = new GameObject("Label");
+            textGO.transform.SetParent(go.transform, false);
+            var textRT = textGO.AddComponent<RectTransform>();
+            textRT.anchorMin = Vector2.zero;
+            textRT.anchorMax = Vector2.one;
+            textRT.offsetMin = textRT.offsetMax = Vector2.zero;
+
+            var txt = textGO.AddComponent<Text>();
+            txt.font      = _font;
+            txt.text      = GetTokenLabel(combatant);
+            txt.fontSize  = Mathf.RoundToInt(_cellSize * 0.45f);
+            txt.color     = TEXT_DARK;
+            txt.fontStyle = FontStyle.Bold;
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            txt.verticalOverflow   = VerticalWrapMode.Overflow;
+
+            _tokens[combatant]      = rt;
+            _tokenLabels[combatant] = txt;
+
+            PositionToken(combatant, pos);
+        }
+
+        public void UpdateToken(Combatant combatant)
+        {
+            if (!_tokens.TryGetValue(combatant, out var rt)) return;
+            if (!_grid.TryGetPosition(combatant, out var pos)) return;
+
+            PositionToken(combatant, pos);
+
+            // Update colour based on state
+            var img = rt.GetComponent<Image>();
+            if (img == null) return;
+
+            if (!combatant.IsAlive)
+                img.color = TOKEN_DEAD;
+            else if (combatant.IsDowned)
+                img.color = Color.Lerp(GetTokenColour(combatant), TOKEN_DEAD, 0.6f);
+            else if (combatant.IsBloodied)
+                img.color = Color.Lerp(GetTokenColour(combatant), Color.red, 0.4f);
+            else
+                img.color = GetTokenColour(combatant);
+
+            // Update label
+            if (_tokenLabels.TryGetValue(combatant, out var label))
+            {
+                label.text = combatant.IsAlive ? GetTokenLabel(combatant) : "✖";
+            }
+        }
+
+        private void PositionToken(Combatant combatant, GridPosition pos)
+        {
+            if (!_tokens.TryGetValue(combatant, out var rt)) return;
+
+            float w = _container.rect.width;
+            float h = _container.rect.height;
+            float totalW = _cellSize * _grid.Width;
+            float totalH = _cellSize * _grid.Height;
+            float offsetX = (w - totalW) / 2f;
+            float offsetY = (h - totalH) / 2f;
+
+            rt.anchoredPosition = new Vector2(
+                offsetX + pos.X * _cellSize + _cellSize / 2f,
+                offsetY + pos.Y * _cellSize + _cellSize / 2f);
+        }
+
+        private Color GetTokenColour(Combatant c)
+        {
+            if (c.IsPlayerCharacter) return TOKEN_PLAYER;
+            if (c.IsMinion)          return TOKEN_MINION;
+            return TOKEN_ENEMY;
+        }
+
+        private string GetTokenLabel(Combatant c)
+        {
+            if (c.Name.Contains("Vorn"))    return "Vo";
+            if (c.Name.Contains("Grukka"))  return "Gr";
+            if (c.Name.Contains("Mosskin")) return "Mo";
+            if (c.Name.Contains("Skarrix")) return "Sk";
+            if (c.Name.Contains("Soldier")) return "SL";
+            if (c.Name.Contains("Scout"))   return "Sc";
+            if (c.Name.Contains("Minion"))  return "Mi";
+            return c.Name.Length > 2 ? c.Name.Substring(0, 2) : c.Name;
+        }
+
+        // ─────────────────────────────────────────────────────────────────────
+        // HIGHLIGHTS
+        // ─────────────────────────────────────────────────────────────────────
+
+        public void SetCurrentActor(Combatant actor)
+        {
+            _currentActor = actor;
+            RefreshCellColours();
+        }
+
+        public void HighlightPath(List<GridPosition> path)
+        {
+            _highlightedPath = path ?? new List<GridPosition>();
+            RefreshCellColours();
+        }
+
+        public void HighlightAttack(Combatant target)
+        {
+            _attackTarget = target;
+            RefreshCellColours();
+        }
+
+        public void ClearHighlights()
+        {
+            _highlightedPath.Clear();
+            _attackTarget = null;
+            RefreshCellColours();
+        }
+
+        private void RefreshCellColours()
+        {
+            if (_cellImages == null) return;
+
+            for (int x = 0; x < _grid.Width; x++)
+            for (int y = 0; y < _grid.Height; y++)
+            {
+                var img = _cellImages[x, y];
+                if (img == null) continue;
+
+                var pos = new GridPosition(x, y);
+
+                // Actor cell
+                if (_currentActor != null &&
+                    _grid.TryGetPosition(_currentActor, out var actorPos) &&
+                    actorPos == pos)
+                {
+                    img.color = CELL_ACTOR;
+                    continue;
+                }
+
+                // Attack target cell
+                if (_attackTarget != null &&
+                    _grid.TryGetPosition(_attackTarget, out var tgtPos) &&
+                    tgtPos == pos)
+                {
+                    img.color = CELL_ATTACK;
+                    continue;
+                }
+
+                // Movement path
+                if (_highlightedPath.Contains(pos))
+                {
+                    img.color = CELL_MOVE;
+                    continue;
+                }
+
+                img.color = CELL_EMPTY;
+            }
+        }
+
+        // ─────────────────────────────────────────────────────────────────────
+        // FULL REFRESH
+        // ─────────────────────────────────────────────────────────────────────
+
+        public void RefreshAll(List<Combatant> all)
+        {
+            foreach (var c in all)
+                UpdateToken(c);
+            RefreshCellColours();
+        }
+    }
+}

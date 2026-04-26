@@ -1,0 +1,412 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace BlueCrystal.Combat
+{
+    public class CombatUI : MonoBehaviour
+    {
+        public static CombatUI Instance { get; private set; }
+
+        private static Color C(string hex) { ColorUtility.TryParseHtmlString("#"+hex, out Color c); return c; }
+
+        static readonly Color BG        = C("0D1B2A");
+        static readonly Color PANEL     = C("1C2B3A");
+        static readonly Color HEADER    = C("162330");
+        static readonly Color GOLD      = C("FFD700");
+        static readonly Color WHITE     = C("FFFFFF");
+        static readonly Color LGREY     = C("B0BEC5");
+        static readonly Color DGREY     = C("607080");
+        static readonly Color GREEN     = C("44CC88");
+        static readonly Color RED       = C("FF4444");
+        static readonly Color AMBER     = C("FFAA44");
+        static readonly Color TEAL      = C("44DDCC");
+        static readonly Color HPBG      = C("0A1520");
+        static readonly Color ENEMY_ACC = C("FF4422");
+        static readonly Color MINION_BG = C("2A0808");
+
+        private ScrollRect    _scroll;
+        private RectTransform _logContent;
+        private int           _lineCount;
+        private const int     MAX_LINES = 40;
+        private Text          _logText;
+
+        private RectTransform _partyPanel;
+        private RectTransform _enemyPanel;
+        private RectTransform _gridContainer;
+        private Text _roundText;
+        private Text _statusText;
+
+        readonly Dictionary<string, CombatCard> _cards = new Dictionary<string, CombatCard>();
+
+        Font _font;
+
+        void Awake()
+        {
+            Instance = this;
+            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Build();
+        }
+
+        // ── Build ─────────────────────────────────────────────────────────────
+
+        void Build()
+        {
+            var canvas = GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var cs = GetComponent<CanvasScaler>();
+            if (cs) { cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; cs.referenceResolution = new Vector2(1920,1080); }
+            var img = GetComponent<Image>() ?? gameObject.AddComponent<Image>();
+            img.color = BG;
+
+            // Root vertical stack — fills whole screen
+            var root = Obj("Root", transform);
+            Stretch(root); VL(root, 10, 8);
+
+            // ── Title bar ─────────────────────────────────────────────────────
+            var title = Obj("Title", root); SetH(title, 44); HL(title, 16, 8);
+            Img(title, HEADER);
+            Txt(title, "T", "THE BLUE CRYSTAL  ·  Combat Simulator", 20, GOLD, true, TextAnchor.MiddleLeft);
+            _roundText = Txt(title, "R", "Round 0", 16, LGREY, false, TextAnchor.MiddleRight);
+            if (_roundText != null) SetW(_roundText.rectTransform, 120);
+
+            // ── Legend bar ────────────────────────────────────────────────────
+            var legend = Obj("Legend", root); SetH(legend, 28); HL(legend, 16, 20);
+            Img(legend, PANEL);
+            Txt(legend, "L", "PD Bar:", 13, LGREY, true, TextAnchor.MiddleLeft); SetW(LastRT(), 60);
+            ColorSwatch(legend, GREEN,  "Healthy (>50%)");
+            ColorSwatch(legend, AMBER,  "Bloodied (25-50%)");
+            ColorSwatch(legend, RED,    "Critical (<25%)");
+            Txt(legend, "S2", "  |  Log:", 13, LGREY, true, TextAnchor.MiddleLeft); SetW(LastRT(), 56);
+            ColorSwatch(legend, WHITE,  "Hit");
+            ColorSwatch(legend, DGREY,  "Miss");
+            ColorSwatch(legend, RED,    "Death");
+            ColorSwatch(legend, GREEN,  "Heal/Victory");
+            ColorSwatch(legend, TEAL,   "Condition/Recharge");
+
+            // ── Combat area ───────────────────────────────────────────────────
+            var combat = Obj("Combat", root); SetH(combat, 360); HL(combat, 0, 8);
+            Img(combat, Color.clear);
+
+            // Party
+            var partyBox = Obj("PartyBox", combat); Flex(partyBox, 1); VL(partyBox, 12, 6);
+            Img(partyBox, PANEL);
+            var ph = Obj("PH", partyBox); SetH(ph, 28); Img(ph, HEADER);
+            Txt(ph, "L", "PARTY", 15, GOLD, true, TextAnchor.MiddleCenter);
+            _partyPanel = partyBox;
+
+            // Enemy
+            var enemyBox = Obj("EnemyBox", combat); Flex(enemyBox, 1); VL(enemyBox, 12, 6);
+            Img(enemyBox, PANEL);
+            var eh = Obj("EH", enemyBox); SetH(eh, 28); Img(eh, HEADER);
+            Txt(eh, "L", "ENEMIES", 15, ENEMY_ACC, true, TextAnchor.MiddleCenter);
+            _enemyPanel = enemyBox;
+
+            // ── Grid panel ────────────────────────────────────────────────────
+            var gridPanel = Obj("GridPanel", root); SetH(gridPanel, 220); Img(gridPanel, C("0A1520"));
+            var gridHdr = Obj("GridHdr", gridPanel); SetH(gridHdr, 22); Img(gridHdr, HEADER);
+            gridHdr.anchorMin=new Vector2(0,1); gridHdr.anchorMax=new Vector2(1,1);
+            gridHdr.pivot=new Vector2(0.5f,1f);
+            gridHdr.offsetMin=new Vector2(0,-22); gridHdr.offsetMax=Vector2.zero;
+            Txt(gridHdr,"L","COMBAT GRID",13,GOLD,true,TextAnchor.MiddleCenter);
+            var gridArea = Obj("GridArea", gridPanel);
+            gridArea.anchorMin=Vector2.zero; gridArea.anchorMax=Vector2.one;
+            gridArea.offsetMin=new Vector2(0,0); gridArea.offsetMax=new Vector2(0,-22);
+            Img(gridArea, C("0A1520"));
+            _gridContainer = gridArea;
+
+            // ── Status bar ────────────────────────────────────────────────────
+            var status = Obj("Status", root); SetH(status, 30); HL(status, 14, 0);
+            Img(status, HEADER);
+            _statusText = Txt(status, "S", "Initialising...", 14, LGREY, false, TextAnchor.MiddleLeft);
+
+            // ── Log ───────────────────────────────────────────────────────────
+            var logOuter = Obj("LogOuter", root); Flex(logOuter, 1); VL(logOuter, 0, 0);
+            Img(logOuter, PANEL);
+
+            var logHdr = Obj("LogHdr", logOuter); SetH(logHdr, 26); Img(logHdr, HEADER);
+            Txt(logHdr, "L", "COMBAT LOG", 14, GOLD, true, TextAnchor.MiddleCenter);
+
+            // Simple scrolling text — single Text component, lines appended
+            var logTextGO = Obj("LogText", logOuter);
+            var logLE = logTextGO.gameObject.AddComponent<LayoutElement>();
+            logLE.flexibleHeight = 1; logLE.minHeight = 80;
+            _logText = logTextGO.gameObject.AddComponent<Text>();
+            _logText.font = _font;
+            _logText.fontSize = 13;
+            _logText.color = LGREY;
+            _logText.supportRichText = false;
+            _logText.verticalOverflow = VerticalWrapMode.Overflow;
+            _logText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _logText.alignment = TextAnchor.LowerLeft;
+            _logText.text = "";
+        }
+
+        RectTransform _lastRT;
+        RectTransform LastRT() => _lastRT;
+
+        void ColorSwatch(RectTransform parent, Color col, string label)
+        {
+            var sw = Obj("Sw", parent); SetW(sw, 14); SetH(sw, 14); Img(sw, col);
+            var lbl = Txt(parent, "SL", label, 12, LGREY, false, TextAnchor.MiddleLeft);
+            _lastRT = lbl.rectTransform;
+        }
+
+        // ── Public API ────────────────────────────────────────────────────────
+
+        public void InitialiseGrid(CombatGrid grid, List<Combatant> all)
+        {
+            if (_gridContainer == null) return;
+            Canvas.ForceUpdateCanvases();
+            var gv = _gridContainer.gameObject.AddComponent<GridVisual>();
+            // Give GridVisual a frame to get its rect
+            StartCoroutine(DelayedGridInit(gv, grid, all));
+        }
+
+        System.Collections.IEnumerator DelayedGridInit(GridVisual gv, CombatGrid grid,
+                                                         List<Combatant> all)
+        {
+            yield return null; // wait one frame for layout
+            Canvas.ForceUpdateCanvases();
+            gv.Initialise(grid, _gridContainer);
+            foreach (var c in all)
+                if (grid.IsOnGrid(c)) gv.AddToken(c, grid.GetPosition(c));
+        }
+        // ── Log file ──────────────────────────────────────────────────────────
+        private System.IO.StreamWriter _logFile;
+        private int  _currentRound  = 0;
+        private string _currentActor = "—";
+
+        private void OpenLogFile()
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(
+                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments),
+                    "BlueCrystal", "CombatLogs");
+                System.IO.Directory.CreateDirectory(dir);
+                string timestamp = System.DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
+                string path = System.IO.Path.Combine(dir, $"combat_{timestamp}.txt");
+                _logFile = new System.IO.StreamWriter(path, false, System.Text.Encoding.UTF8);
+                _logFile.WriteLine("THE BLUE CRYSTAL — Combat Log");
+                _logFile.WriteLine($"Session: {timestamp}");
+                _logFile.WriteLine(new string('=', 60));
+                _logFile.Flush();
+                Debug.Log($"[BlueCrystal] Combat log: {path}");
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning($"[BlueCrystal] Could not open log file: {ex.Message}");
+            }
+        }
+
+        private void CloseLogFile()
+        {
+            try { _logFile?.Close(); _logFile = null; }
+            catch { }
+        }
+
+        private void WriteToFile(string text)
+        {
+            try { _logFile?.WriteLine(text); _logFile?.Flush(); }
+            catch { }
+        }
+
+        private void OnDestroy() => CloseLogFile();
+
+        public void SetCurrentActorName(string name) => _currentActor = name;
+
+        public void SetRound(int r)
+        {
+            if (_roundText) _roundText.text = $"Round {r}";
+            _currentRound = r;
+            if (r == 1) OpenLogFile();
+            WriteToFile($"\n{'=',60}");
+            WriteToFile($"ROUND {r}");
+            WriteToFile($"{'=',60}");
+        }
+
+        public void SetStatus(string t, Color? c = null) { if (_statusText) { _statusText.text=t; _statusText.color=c??LGREY; } }
+
+        public void AddLogLine(string text, Color? col = null)
+        {
+            if (_logText == null) return;
+            var lines = _logText.text.Split('\n');
+            var newLines = new System.Collections.Generic.List<string>(lines) { text };
+            while (newLines.Count > MAX_LINES) newLines.RemoveAt(0);
+            _logText.text = string.Join("\n", newLines);
+            // Write structured line to file
+            WriteToFile($"[R{_currentRound} {_currentActor,-22}] {text.TrimStart()}");
+        }
+
+        public void LogRound(int r)     => AddLogLine($"== ROUND {r} " + new string('=', 40), GOLD);
+        public void LogStatus(string t) => AddLogLine(t, DGREY);
+        public void LogRecharge(string n, string a, int r) => AddLogLine($"  [RECHARGE] {n}: {a} recharged (rolled {r})", TEAL);
+        public void LogRally(string n, int h)  => AddLogLine($"    + {n} Rallies for +{h} PD", GREEN);
+        public void LogDowned(string n)        => AddLogLine($"    ! {n} is DOWNED!", AMBER);
+        public void LogDeath(string n, bool m) => AddLogLine($"    X {n} is dead{(m?" (Minion)":"")}", RED);
+        public void LogCondition(string n, string c) => AddLogLine($"    > {n} gains condition: {c}", TEAL);
+        public void LogResist(string n, int r, string dt, int b, int a) => AddLogLine($"    ~ {n} Resist {r} {dt}: {b} -> {a}", DGREY);
+        public void LogResult(bool won)
+        {
+            AddLogLine("");
+            AddLogLine(won?"  ** PARTY VICTORIOUS **":"  XX PARTY DEFEATED", won?GREEN:RED);
+            WriteToFile("");
+            WriteToFile(won ? "RESULT: PARTY VICTORIOUS" : "RESULT: PARTY DEFEATED");
+            CloseLogFile();
+        }
+
+        public void LogHit(string atk, string tgt, string ab, int d20, int stat, int bonus, int total, int def, string defName, bool crit)
+            => AddLogLine($"  {atk} > {ab} vs {tgt}:  d20({d20}) + {stat} + {bonus} = {total}  vs  {defName}({def})  >>  HIT{(crit?" CRIT!":"")}", WHITE);
+
+        public void LogMiss(string atk, string tgt, string ab, int d20, int stat, int bonus, int total, int def, string defName)
+            => AddLogLine($"  {atk} > {ab} vs {tgt}:  d20({d20}) + {stat} + {bonus} = {total}  vs  {defName}({def})  >>  miss", DGREY);
+
+        public void LogDamage(string tgt, int dmg, string dt, string extra)
+            => AddLogLine($"    - {tgt} takes {dmg} {dt} dmg  {extra}", AMBER);
+
+        public void LogDeathSave(string n, int r, bool ok)
+            => AddLogLine($"  ~ {n} Death Save: {r}  ->  {(ok?"Stabilised":"FAIL - loses 1 LP")}", ok?GREEN:RED);
+
+        // ── Cards ─────────────────────────────────────────────────────────────
+
+        public void RegisterCombatant(Combatant c)
+        {
+            var parent = c.IsPlayerCharacter ? _partyPanel : _enemyPanel;
+            _cards[c.Name] = new CombatCard(c, parent, _font);
+        }
+
+        public void UpdateCombatant(Combatant c)
+        { if (_cards.TryGetValue(c.Name, out var card)) card.Refresh(c); }
+
+        public void MarkDead(Combatant c)
+        { if (_cards.TryGetValue(c.Name, out var card)) card.MarkDead(); }
+
+        // ── Card ──────────────────────────────────────────────────────────────
+
+        class CombatCard
+        {
+            Image _bg, _fill;
+            Text  _name, _hp, _cond;
+
+            public CombatCard(Combatant c, RectTransform parent, Font font)
+            {
+                bool ip = c.IsPlayerCharacter;
+                var go = new GameObject($"Card_{c.Name}");
+                go.transform.SetParent(parent, false);
+                var rt = go.AddComponent<RectTransform>();
+                _bg = go.AddComponent<Image>();
+                _bg.color = ip ? PANEL : (c.IsMinion ? MINION_BG : C("1A0808"));
+                var le = go.AddComponent<LayoutElement>();
+                le.minHeight = le.preferredHeight = 72;
+                VL(go.transform, 6, 3);
+
+                // Name + type row
+                var nr = new GameObject("NR"); nr.transform.SetParent(go.transform,false);
+                HL(nr.transform, 6, 4);
+                var nrLE = nr.AddComponent<LayoutElement>(); nrLE.minHeight = nrLE.preferredHeight = 18;
+                _name = T(nr.transform,"N", c.Name, 14, ip?TEAL:ENEMY_ACC, true, TextAnchor.MiddleLeft, font);
+                T(nr.transform,"Tp", c.IsMinion?"MINION":c.IsPrime?"PRIME":"",
+                  12, c.IsMinion?RED:DGREY, false, TextAnchor.MiddleRight, font);
+
+                // Stats
+                var st = T(go.transform,"St", $"AD:{c.AD}  Ref:{c.Reflex}  Mox:{c.Moxie}  Met:{c.Metal}",
+                           12, DGREY, false, TextAnchor.MiddleLeft, font);
+                var stLE = st.gameObject.AddComponent<LayoutElement>(); stLE.minHeight=stLE.preferredHeight=15;
+
+                // HP row
+                var hr = new GameObject("HR"); hr.transform.SetParent(go.transform,false);
+                HL(hr.transform,6,4);
+                var hrLE = hr.AddComponent<LayoutElement>(); hrLE.minHeight=hrLE.preferredHeight=16;
+                T(hr.transform,"L","PD",12,LGREY,false,TextAnchor.MiddleLeft,font);
+
+                var bbgo = new GameObject("BB"); bbgo.transform.SetParent(hr.transform,false);
+                bbgo.AddComponent<Image>().color = HPBG;
+                var bbLE = bbgo.AddComponent<LayoutElement>(); bbLE.flexibleWidth=1; bbLE.minHeight=bbLE.preferredHeight=14;
+
+                var bfgo = new GameObject("BF"); bfgo.transform.SetParent(bbgo.transform,false);
+                var bfRT = bfgo.AddComponent<RectTransform>();
+                bfRT.anchorMin=Vector2.zero; bfRT.anchorMax=Vector2.one;
+                bfRT.offsetMin=bfRT.offsetMax=Vector2.zero;
+                _fill = bfgo.AddComponent<Image>();
+                _fill.color = ip?GREEN:RED;
+                _fill.type=Image.Type.Filled; _fill.fillMethod=Image.FillMethod.Horizontal; _fill.fillAmount=1f;
+
+                _hp = T(hr.transform,"HV",$"{c.CurrentPD}/{c.MaxPD}",12,LGREY,false,TextAnchor.MiddleRight,font);
+                if (_hp != null) SetW(_hp.rectTransform,52);
+
+                // Conditions
+                _cond = T(go.transform,"Co","",12,AMBER,false,TextAnchor.MiddleLeft,font);
+                var coLE = _cond.gameObject.AddComponent<LayoutElement>(); coLE.minHeight=coLE.preferredHeight=15;
+            }
+
+            public void Refresh(Combatant c)
+            {
+                float f = c.MaxPD>0?(float)c.CurrentPD/c.MaxPD:0f;
+                _fill.fillAmount = Mathf.Clamp01(f);
+                _fill.color = f>0.5f?GREEN:f>0.25f?AMBER:RED;
+                _hp.text = $"{c.CurrentPD}/{c.MaxPD}";
+                if (c.IsBloodied && !c.IsDowned) _name.color = AMBER;
+                string sh = c.Shielding>0?$"  Shield:{c.Shielding}":"";
+                _cond.text = c.Conditions.Count>0
+                    ? string.Join(", ", c.Conditions.Select(x=>x.Name))+sh : sh;
+            }
+
+            public void MarkDead()
+            {
+                _bg.color=C("0A0A0A"); _name.color=DGREY;
+                _fill.fillAmount=0f; _fill.color=DGREY; _hp.text="DEAD"; _cond.text="";
+            }
+        }
+
+        // ── Factory ───────────────────────────────────────────────────────────
+
+        static RectTransform Obj(string name, Transform parent)
+        {
+            var go=new GameObject(name); go.transform.SetParent(parent,false);
+            return go.AddComponent<RectTransform>();
+        }
+
+        static RectTransform Obj(string name, RectTransform parent) => Obj(name, parent.transform);
+
+        static Image Img(RectTransform rt, Color col) { var i=rt.gameObject.GetComponent<Image>()??rt.gameObject.AddComponent<Image>(); i.color=col; return i; }
+        static Image Img(Transform t, Color col) { var i=t.gameObject.GetComponent<Image>()??t.gameObject.AddComponent<Image>(); i.color=col; return i; }
+
+        static Text T(Transform parent, string name, string text, int size, Color col,
+                      bool bold, TextAnchor anchor, Font font)
+        {
+            var go=new GameObject(name); go.transform.SetParent(parent,false); go.AddComponent<RectTransform>();
+            var t=go.AddComponent<Text>();
+            t.font=font; t.text=text; t.fontSize=size; t.color=col;
+            t.fontStyle=bold?FontStyle.Bold:FontStyle.Normal; t.alignment=anchor;
+            t.supportRichText=false;
+            t.horizontalOverflow=HorizontalWrapMode.Overflow;
+            t.verticalOverflow=VerticalWrapMode.Overflow;
+            var le=go.AddComponent<LayoutElement>(); le.minHeight=le.preferredHeight=size+4;
+            return t;
+        }
+
+        Text Txt(Transform parent,string name,string text,int size,Color col,
+                 bool bold=false,TextAnchor anchor=TextAnchor.MiddleLeft)
+            => T(parent,name,text,size,col,bold,anchor,_font);
+
+        Text Txt(RectTransform parent,string name,string text,int size,Color col,
+                 bool bold=false,TextAnchor anchor=TextAnchor.MiddleLeft)
+            => T(parent.transform,name,text,size,col,bold,anchor,_font);
+
+        static void Stretch(RectTransform rt) { rt.anchorMin=Vector2.zero; rt.anchorMax=Vector2.one; rt.offsetMin=rt.offsetMax=Vector2.zero; }
+        static void Stretch(Transform t) { Stretch((RectTransform)t); }
+
+        static void SetH(RectTransform rt, float h) { if(rt==null)return; var le=rt.gameObject.GetComponent<LayoutElement>()??rt.gameObject.AddComponent<LayoutElement>(); le.minHeight=le.preferredHeight=h; }
+        static void SetH(Transform t, float h) { if(t==null)return; SetH((RectTransform)t, h); }
+        static void SetW(RectTransform rt, float w) { if(rt==null)return; var le=rt.gameObject.GetComponent<LayoutElement>()??rt.gameObject.AddComponent<LayoutElement>(); le.minWidth=le.preferredWidth=w; }
+        static void Flex(RectTransform rt, float f) { var le=rt.gameObject.GetComponent<LayoutElement>()??rt.gameObject.AddComponent<LayoutElement>(); le.flexibleWidth=f; le.flexibleHeight=f; }
+        static void Flex(Transform t, float f) => Flex((RectTransform)t, f);
+
+        static void VL(Transform t, int pad, int spacing) { var vl=t.gameObject.GetComponent<VerticalLayoutGroup>()??t.gameObject.AddComponent<VerticalLayoutGroup>(); vl.padding=new RectOffset(pad,pad,pad,pad); vl.spacing=spacing; vl.childControlWidth=vl.childControlHeight=true; vl.childForceExpandWidth=true; vl.childForceExpandHeight=false; }
+        static void VL(RectTransform rt, int pad, int spacing) => VL(rt.transform, pad, spacing);
+        static void HL(Transform t, int pad, int spacing) { var hl=t.gameObject.GetComponent<HorizontalLayoutGroup>()??t.gameObject.AddComponent<HorizontalLayoutGroup>(); hl.padding=new RectOffset(pad,pad,2,2); hl.spacing=spacing; hl.childControlWidth=hl.childControlHeight=true; hl.childForceExpandWidth=false; hl.childForceExpandHeight=true; }
+        static void HL(RectTransform rt, int pad, int spacing) => HL(rt.transform, pad, spacing);
+    }
+}

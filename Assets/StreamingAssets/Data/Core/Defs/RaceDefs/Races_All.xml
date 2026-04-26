@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RaceDefs>
+
+  <RaceDef>
+    <defName>Lycopex</defName>
+    <label>Lycopex</label>
+    <description>Canine race. Not the strongest in the valley — the one who was already behind you when you checked.</description>
+    <analogue>Wolf / Canine</analogue>
+
+    <!-- Stat array: +3 AGI, +2 PER, +1 CUN. All other stats = 1 base. -->
+    <agiBonus>3</agiBonus>
+    <perBonus>2</perBonus>
+    <cunBonus>1</cunBonus>
+
+    <!-- Attack stat rule: to-hit = second-highest (PER), damage = highest (AGI) -->
+    <racialToHitStat>PER</racialToHitStat>
+    <racialDamageStat>AGI</racialDamageStat>
+
+    <racialAbilities>
+      <li>Lycopex_Bite</li>
+      <li>Lycopex_Snap</li>
+      <li>Lycopex_Stalk</li>
+      <li>Lycopex_PredatorsCharge</li>
+      <li>Lycopex_Prey</li>
+      <li>Lycopex_ViciousHowl</li>
+      <li>Lycopex_BloodthirstyPack</li>
+    </racialAbilities>
+  </RaceDef>
+
+  <RaceDef>
+    <defName>Actolia</defName>
+    <label>Actolia</label>
+    <description>Bear-gorilla race. The only species whose first instinct is to hit harder. Everything else is a detail.</description>
+    <analogue>Bear / Gorilla</analogue>
+    <powBonus>3</powBonus>
+    <staBonus>2</staBonus>
+    <agiBonus>1</agiBonus>
+    <racialToHitStat>STA</racialToHitStat>
+    <racialDamageStat>POW</racialDamageStat>
+    <racialAbilities>
+      <li>Actolia_Punch</li>
+      <li>Actolia_Claw</li>
+      <li>Actolia_ChestThump</li>
+      <li>Actolia_Unyielding</li>
+      <li>Actolia_Frenzy</li>
+      <li>Actolia_Aggression</li>
+      <li>Actolia_Crush</li>
+    </racialAbilities>
+  </RaceDef>
+
+  <RaceDef>
+    <defName>Verdanthos</defName>
+    <label>Verdanthos</label>
+    <description>Plant-based race. Old in a way that is hard to explain. Patient in a way that is easy to understand.</description>
+    <analogue>Plant</analogue>
+    <staBonus>3</staBonus>
+    <intBonus>2</intBonus>
+    <perBonus>1</perBonus>
+    <racialToHitStat>INT</racialToHitStat>
+    <racialDamageStat>STA</racialDamageStat>
+    <racialAbilities>
+      <li>Verdanthos_GraspingRoots</li>
+      <li>Verdanthos_Thorn</li>
+      <li>Verdanthos_HealingSpores</li>
+      <li>Verdanthos_LivingArmour</li>
+      <li>Verdanthos_SporeCloud</li>
+      <li>Verdanthos_Entangle</li>
+      <li>Verdanthos_Fragrance</li>
+    </racialAbilities>
+  </RaceDef>
+
+  <RaceDef>
+    <defName>Extyn</defName>
+    <label>Extyn</label>
+    <description>Insect race. They chose to remember. They chose to build. They chose to stay themselves.</description>
+    <analogue>Ant / Insect</analogue>
+    <intBonus>3</intBonus>
+    <cunBonus>2</cunBonus>
+    <staBonus>1</staBonus>
+    <racialToHitStat>CUN</racialToHitStat>
+    <racialDamageStat>INT</racialDamageStat>
+    <racialAbilities>
+      <li>Extyn_Bite</li>
+      <li>Extyn_Sting</li>
+      <li>Extyn_MemoryOfTheExtyn</li>
+      <li>Extyn_Individuality</li>
+      <li>Extyn_ExothermicReaction</li>
+      <li>Extyn_IncessantBuzzing</li>
+      <li>Extyn_SecretedResin</li>
+    </racialAbilities>
+  </RaceDef>
+
+</RaceDefs>

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DamageTypeDefs>
+
+  <!-- ── Physical ─────────────────────────────────────────────────────────── -->
+
+  <DamageTypeDef>
+    <defName>Slashing</defName>
+    <label>Slashing</label>
+    <description>Cutting attacks. Swords, axes, claws, bladed weapons.</description>
+    <category>Physical</category>
+    <displayColour>FF4444</displayColour>
+    <primaryTree>Slashing</primaryTree>
+  </DamageTypeDef>
+
+  <DamageTypeDef>
+    <defName>Crushing</defName>
+    <label>Crushing</label>
+    <description>Blunt force impact. Hammers, mauls, fists, falling.</description>
+    <category>Physical</category>
+    <displayColour>FFAA44</displayColour>
+    <primaryTree>Crushing</primaryTree>
+  </DamageTypeDef>
+
+  <DamageTypeDef>
+    <defName>Piercing</defName>
+    <label>Piercing</label>
+    <description>Stab, thrust, and projectile attacks. Spears, arrows, daggers.</description>
+    <category>Physical</category>
+    <displayColour>6BAAFF</displayColour>
+    <primaryTree>Piercing</primaryTree>
+  </DamageTypeDef>
+
+  <!-- ── Elemental ─────────────────────────────────────────────────────────── -->
+
+  <DamageTypeDef>
+    <defName>Fire</defName>
+    <label>Fire</label>
+    <description>Burn. Fire tree, Alchemy.</description>
+    <category>Elemental</category>
+    <displayColour>FF6600</displayColour>
+    <primaryTree>Fire</primaryTree>
+  </DamageTypeDef>
+
+  <DamageTypeDef>
+    <defName>Void</defName>
+    <label>Void</label>
+    <description>Entropic. Void tree.</description>
+    <category>Elemental</category>
+    <displayColour>CC88FF</displayColour>
+    <primaryTree>Void</primaryTree>
+  </DamageTypeDef>
+
+  <DamageTypeDef>
+    <defName>Water</defName>
+    <label>Water</label>
+    <description>Aquatic force. Water tree.</description>
+    <category>Elemental</category>
+    <displayColour>44AAFF</displayColour>
+    <primaryTree>Water</primaryTree>
+  </DamageTypeDef>
+
+  <DamageTypeDef>
+    <defName>Air</defName>
+    <label>Air</label>
+    <description>Wind and pressure force. Air tree.</description>
+    <category>Elemental</category>
+    <displayColour>AAFFEE</displayColour>
+    <primaryTree>Air</primaryTree>
+  </DamageTypeDef>
+
+  <DamageTypeDef>
+    <defName>Earth</defName>
+    <label>Earth</label>
+    <description>Impact and geological force. Earth tree.</description>
+    <category>Elemental</category>
+    <displayColour>AAAA44</displayColour>
+    <primaryTree>Earth</primaryTree>
+  </DamageTypeDef>
+
+  <DamageTypeDef>
+    <defName>Electricity</defName>
+    <label>Electricity</label>
+    <description>Lightning. Electricity tree.</description>
+    <category>Elemental</category>
+    <displayColour>FFFF44</displayColour>
+    <primaryTree>Electricity</primaryTree>
+  </DamageTypeDef>
+
+  <DamageTypeDef>
+    <defName>Acid</defName>
+    <label>Acid</label>
+    <description>Corrosive. Acid tree.</description>
+    <category>Elemental</category>
+    <displayColour>88FF44</displayColour>
+    <primaryTree>Acid</primaryTree>
+  </DamageTypeDef>
+
+  <DamageTypeDef>
+    <defName>Poison</defName>
+    <label>Poison</label>
+    <description>Toxin and venom. Poison tree.</description>
+    <category>Elemental</category>
+    <displayColour>44FF88</displayColour>
+    <primaryTree>Poison</primaryTree>
+  </DamageTypeDef>
+
+  <DamageTypeDef>
+    <defName>Star</defName>
+    <label>Star</label>
+    <description>Cosmic and planar. Star tree.</description>
+    <category>Elemental</category>
+    <displayColour>FFEEAA</displayColour>
+    <primaryTree>Star</primaryTree>
+  </DamageTypeDef>
+
+  <DamageTypeDef>
+    <defName>Sonic</defName>
+    <label>Sonic</label>
+    <description>Sound-based. Song tree.</description>
+    <category>Elemental</category>
+    <displayColour>AAEEFF</displayColour>
+    <primaryTree>Song</primaryTree>
+  </DamageTypeDef>
+
+  <!-- ── Other ─────────────────────────────────────────────────────────────── -->
+
+  <DamageTypeDef>
+    <defName>Mind</defName>
+    <label>Mind</label>
+    <description>Psychic damage. Mind tree. Targets Moxie.</description>
+    <category>Other</category>
+    <displayColour>FF88FF</displayColour>
+    <primaryTree>Mind</primaryTree>
+  </DamageTypeDef>
+
+</DamageTypeDefs>

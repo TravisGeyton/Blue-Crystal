@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WeaponDefs>
+
+  <WeaponDef>
+    <defName>Knife</defName>
+    <label>Knife</label>
+    <description>Short single-edged blade. Fast, light, and always at hand.</description>
+    <damageType>Slashing</damageType>
+    <weaponDie>d4</weaponDie>
+    <damageStat>AGI</damageStat>
+    <hitBonus>0</hitBonus>
+    <critChance>0.05</critChance>
+    <hands>OneHanded</hands>
+    <baseValue>5</baseValue>
+    <unlockedBy>StoneTools</unlockedBy>
+    <properties>
+      <li>Light</li>
+      <li>Thrown3</li>
+      <li>Concealable</li>
+    </properties>
+  </WeaponDef>
+
+  <WeaponDef>
+    <defName>Shortsword</defName>
+    <label>Shortsword</label>
+    <description>A compact double-edged blade built for fighting. Pairs well with a shield or second weapon.</description>
+    <damageType>Slashing</damageType>
+    <weaponDie>d6</weaponDie>
+    <damageStat>AGI</damageStat>
+    <hitBonus>0</hitBonus>
+    <critChance>0.05</critChance>
+    <hands>OneHanded</hands>
+    <baseValue>15</baseValue>
+    <unlockedBy>BladeTraining</unlockedBy>
+    <properties>
+      <li>Light</li>
+    </properties>
+  </WeaponDef>
+
+  <WeaponDef>
+    <defName>Longsword</defName>
+    <label>Longsword</label>
+    <description>Balanced fighting sword. Can be gripped with one or two hands depending on the situation.</description>
+    <damageType>Slashing</damageType>
+    <weaponDie>d8</weaponDie>
+    <flexibleDie>d10</flexibleDie>
+    <damageStat>POW</damageStat>
+    <hitBonus>0</hitBonus>
+    <critChance>0.05</critChance>
+    <hands>Flexible</hands>
+    <baseValue>15</baseValue>
+    <unlockedBy>BladeTraining</unlockedBy>
+    <properties>
+      <li>Flexible_d10</li>
+    </properties>
+  </WeaponDef>
+
+  <WeaponDef>
+    <defName>Katana</defName>
+    <label>Katana</label>
+    <description>Curved single-edged sword, famously sharp. Suited to both one- and two-handed grips.</description>
+    <damageType>Slashing</damageType>
+    <weaponDie>d8</weaponDie>
+    <flexibleDie>d10</flexibleDie>
+    <damageStat>AGI</damageStat>
+    <hitBonus>0</hitBonus>
+    <critChance>0.10</critChance>
+    <hands>Flexible</hands>
+    <baseValue>20</baseValue>
+    <unlockedBy>BladeTraining</unlockedBy>
+    <properties>
+      <li>Flexible_d10</li>
+    </properties>
+  </WeaponDef>
+
+  <WeaponDef>
+    <defName>Greatsword</defName>
+    <label>Greatsword</label>
+    <description>Long two-handed blade. Reach and weight do the work — technique keeps you alive.</description>
+    <damageType>Slashing</damageType>
+    <weaponDie>d12</weaponDie>
+    <damageStat>POW</damageStat>
+    <hitBonus>0</hitBonus>
+    <critChance>0.05</critChance>
+    <hands>TwoHanded</hands>
+    <baseValue>30</baseValue>
+    <unlockedBy>BladeTraining</unlockedBy>
+    <properties>
+      <li>Heavy</li>
+      <li>Reach</li>
+    </properties>
+  </WeaponDef>
+
+  <WeaponDef>
+    <defName>Nodachi</defName>
+    <label>Nodachi</label>
+    <description>Exceptionally long Japanese two-handed sword. Built to cut down opponents before they can close.</description>
+    <damageType>Slashing</damageType>
+    <weaponDie>d12</weaponDie>
+    <damageStat>POW</damageStat>
+    <hitBonus>1</hitBonus>
+    <critChance>0.10</critChance>
+    <hands>TwoHanded</hands>
+    <baseValue>30</baseValue>
+    <unlockedBy>Smithing</unlockedBy>
+    <properties>
+      <li>Heavy</li>
+    </properties>
+  </WeaponDef>
+
+</WeaponDefs>
