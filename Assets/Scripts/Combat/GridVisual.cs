@@ -41,6 +41,8 @@ namespace BlueCrystal.Combat
             = new Dictionary<Combatant, Text>();
 
         private float _cellSize;
+        private float _offsetX;
+        private float _offsetY;
         private Font  _font;
 
         // ── State ─────────────────────────────────────────────────────────────
@@ -71,16 +73,16 @@ namespace BlueCrystal.Combat
             _cells     = new RectTransform[grid.Width, grid.Height];
             _cellImages= new Image[grid.Width, grid.Height];
 
-            // Calculate cell size to fit container
+            // Calculate and CACHE cell size and offsets once
+            // Container rect must be correct at this point (call after ForceUpdateCanvases)
             float w = container.rect.width;
             float h = container.rect.height;
             _cellSize = Mathf.Min(w / grid.Width, h / grid.Height) - 1f;
 
-            // Centre the grid inside the container
             float totalW = _cellSize * grid.Width;
             float totalH = _cellSize * grid.Height;
-            float offsetX = (w - totalW) / 2f;
-            float offsetY = (h - totalH) / 2f;
+            _offsetX = (w - totalW) / 2f;
+            _offsetY = (h - totalH) / 2f;
 
             // Build cells
             for (int x = 0; x < grid.Width; x++)
@@ -94,8 +96,8 @@ namespace BlueCrystal.Combat
                 rt.pivot     = new Vector2(0, 0);
                 rt.sizeDelta = new Vector2(_cellSize - 1, _cellSize - 1);
                 rt.anchoredPosition = new Vector2(
-                    offsetX + x * _cellSize,
-                    offsetY + y * _cellSize);
+                    _offsetX + x * _cellSize,
+                    _offsetY + y * _cellSize);
 
                 var img = cellGO.AddComponent<Image>();
                 img.color = CELL_EMPTY;
@@ -180,16 +182,9 @@ namespace BlueCrystal.Combat
         {
             if (!_tokens.TryGetValue(combatant, out var rt)) return;
 
-            float w = _container.rect.width;
-            float h = _container.rect.height;
-            float totalW = _cellSize * _grid.Width;
-            float totalH = _cellSize * _grid.Height;
-            float offsetX = (w - totalW) / 2f;
-            float offsetY = (h - totalH) / 2f;
-
             rt.anchoredPosition = new Vector2(
-                offsetX + pos.X * _cellSize + _cellSize / 2f,
-                offsetY + pos.Y * _cellSize + _cellSize / 2f);
+                _offsetX + pos.X * _cellSize + _cellSize / 2f,
+                _offsetY + pos.Y * _cellSize + _cellSize / 2f);
         }
 
         private Color GetTokenColour(Combatant c)

@@ -199,8 +199,9 @@ namespace BlueCrystal.Combat
         // ── Movement ──────────────────────────────────────────────────────────
 
         /// <summary>
-        /// Move a combatant up to `speed` spaces toward `targetPos` using simple
-        /// step-by-step pathfinding. Stops when it runs out of speed or reaches range.
+        /// Move a combatant up to `speed` spaces toward `targetPos`.
+        /// If the direct path is blocked by another combatant, tries alternative
+        /// adjacent cells rather than stopping dead.
         /// Returns the path taken (list of positions moved through).
         /// </summary>
         public List<GridPosition> MoveToward(Combatant mover, GridPosition targetPos,
@@ -212,10 +213,10 @@ namespace BlueCrystal.Combat
             int remaining = speed;
             while (remaining > 0 && current.DistanceTo(targetPos) > stopAtRange)
             {
-                var next = current.StepToward(targetPos);
-                if (!IsPassable(next)) break;
+                var next = BestStepToward(current, targetPos);
+                if (next == current) break; // fully blocked — no passable neighbours
 
-                // Move
+                // Move one step
                 _occupants[current.X, current.Y] = null;
                 _occupants[next.X, next.Y] = mover;
                 _positions[mover] = next;
@@ -224,6 +225,29 @@ namespace BlueCrystal.Combat
                 remaining--;
             }
             return path;
+        }
+
+        /// <summary>
+        /// Returns the best passable step from `from` toward `target`.
+        /// Tries the direct step first, then all 8 neighbours ordered by distance to target.
+        /// Returns `from` unchanged if no passable neighbour exists.
+        /// </summary>
+        private GridPosition BestStepToward(GridPosition from, GridPosition target)
+        {
+            // Try direct step first
+            var direct = from.StepToward(target);
+            if (IsPassable(direct)) return direct;
+
+            // Direct is blocked — try all 8 neighbours ordered by proximity to target
+            var candidates = from.Neighbours()
+                .Where(p => IsInBounds(p) && IsPassable(p))
+                .OrderBy(p => p.DistanceTo(target))
+                .ToList();
+
+            if (candidates.Count > 0) return candidates[0];
+
+            // Fully surrounded — can't move
+            return from;
         }
 
         /// <summary>

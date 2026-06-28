@@ -213,10 +213,14 @@ namespace BlueCrystal.Combat
                 for (int i=c.Conditions.Count-1; i>=0; i--)
                     if (c.TrySave()) { _ui.LogStatus($"  [PRIME SAVE] {c.Name} saves vs {c.Conditions[i].Name}"); c.Conditions.RemoveAt(i); }
 
-            foreach (var ab in c.Recharges.Where(a=>!a.IsAvailable))
+            // Recharge rolls are NPC-only — PC abilities use flat cooldown ticking
+            if (!c.IsPlayerCharacter)
             {
-                int roll = Random.Range(1,7);
-                if (roll >= ab.RechargeOn) { ab.IsAvailable=true; _ui.LogRecharge(c.Name,ab.Name,roll); }
+                foreach (var ab in c.Recharges.Where(a => !a.IsAvailable))
+                {
+                    int roll = Random.Range(1, 7);
+                    if (roll >= ab.RechargeOn) { ab.IsAvailable = true; _ui.LogRecharge(c.Name, ab.Name, roll); }
+                }
             }
         }
 
@@ -241,8 +245,9 @@ namespace BlueCrystal.Combat
                 }
             }
 
-            // Pick best ability — prefer CD abilities if available and not on cooldown
-            var ability = actor.Recharges.FirstOrDefault(a => a.IsAvailable && !a.IsOnCooldown)
+            // Pick best ability — PCs use cooldown ticking, not recharge rolls
+            // Prefer a CD ability that's off cooldown, fall back to at-will
+            var ability = actor.Recharges.FirstOrDefault(a => !a.IsOnCooldown)
                        ?? actor.AtWills.FirstOrDefault();
             if (ability == null) yield break;
 
@@ -265,7 +270,7 @@ namespace BlueCrystal.Combat
                                              actor.Speed, range);
                 if (path.Count > 0)
                 {
-                    _ui.LogStatus($"  {actor.Name} moves {path.Count} spaces toward {nearest.Name}");
+                    _ui.LogStatus($"  {actor.Name} moves {path.Count} space(s) toward {nearest.Name}");
                     GridVisual.Instance?.HighlightPath(path);
                     GridVisual.Instance?.UpdateToken(actor);
                     yield return new WaitForSeconds(ActionDelay * 0.5f);

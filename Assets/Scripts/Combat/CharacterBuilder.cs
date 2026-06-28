@@ -397,9 +397,9 @@ namespace BlueCrystal.Combat
                 "Void"));
 
             // AW2: Darkness of the Void — INT vs Reflex, 1d8+STA Void;
-            //      target takes +1+INT penalty to Moxie saves (= Vulnerability to Moxie saves)
+            //      target takes +1+INT penalty to Moxie saves
             c.AtWills.Add(AW("Darkness of the Void", "INT", "Reflex", 1, "d8",
-                "STA", "Void", vulnType: "Moxie")); // repurposed vulnAmt for Moxie penalty
+                "STA", "Void", condition: "MoxiePenalty"));
 
             // Utility: Fold Space (CD3Esc) — teleport 5 spaces; +2 AD
             c.Recharges.Add(CD("Fold Space", "CD3Esc", "", "", 0, "", "", "",
