@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace BlueCrystal.Combat
@@ -91,6 +92,18 @@ namespace BlueCrystal.Combat
 
         // ── Stat helpers ──────────────────────────────────────────────────────
 
+        /// <summary>
+        /// Attack kind and reach as the ability comments state them (Melee N, Close Burst/Blast N,
+        /// Range N). Abilities not listed keep the old guess in CombatAbility.Reach.
+        /// </summary>
+        static void Kind(Combatant c, string ability, AttackKind kind, int reach)
+        {
+            var ab = c.AtWills.Concat(c.CooldownAbilities).FirstOrDefault(a => a.Name == ability)
+                  ?? throw new System.ArgumentException($"{c.Name} has no ability '{ability}'");
+            ab.Kind  = kind;
+            ab.Range = reach;
+        }
+
         static int S(Combatant c, string stat) => stat switch
         {
             "POW" => c.POW, "AGI" => c.AGI, "STA" => c.STA,
@@ -167,6 +180,12 @@ namespace BlueCrystal.Combat
             // CD10: Expertise — 3[W]+POW; target Prone; push +2 on CD
             c.CooldownAbilities.Add(CD("Expertise", "CD10", "POW", "AD", 3, "d12", "POW",
                 "Slashing", condition: "Prone", forced: "Push2"));
+
+            // Stated reach (RULES_GAP G10.1): PER attacks are melee, not range 10
+            Kind(c, "Bite (Racial)",         AttackKind.Melee, 1);
+            Kind(c, "Snap (Racial)",         AttackKind.Melee, 1);
+            Kind(c, "Prey (Racial)",         AttackKind.Melee, 1);
+            Kind(c, "Vicious Howl (Racial)", AttackKind.Close, 3);
 
             return c;
         }
@@ -246,6 +265,12 @@ namespace BlueCrystal.Combat
             c.CooldownAbilities.Add(CD("Avalanche", "CD10", "POW", "AD", 1, "d6",
                 "POW", "Crushing", condition: "Slowed",
                 regenStat: "STA", regenFlat: 0));
+
+            // Stated reach (RULES_GAP G10.1)
+            Kind(c, "Chest Thump (Racial)",  AttackKind.Close, 2);
+            Kind(c, "Frenzy (Racial)",       AttackKind.Close, 1);
+            Kind(c, "Aggression (Racial)",   AttackKind.Close, 3);
+            Kind(c, "Hammer Slam",           AttackKind.Close, 3);
 
             return c;
         }
@@ -331,6 +356,12 @@ namespace BlueCrystal.Combat
             c.CooldownAbilities.Add(CD("Triage", "CD10", "", "", 0, "", "", "",
                 isSelf: true, rally: false)); // special: heals rally value without consuming rally
 
+            // Stated reach (RULES_GAP G10.1). Thorn states none: it keeps the old guess (range 10).
+            Kind(c, "Grasping Roots (Racial)", AttackKind.Melee, 3);
+            Kind(c, "Entangle (Racial)",       AttackKind.Melee, 3);
+            Kind(c, "Spore Cloud (Racial)",    AttackKind.Close, 10);
+            Kind(c, "Fragrance (Racial)",      AttackKind.Close, 5);
+
             return c;
         }
 
@@ -413,6 +444,16 @@ namespace BlueCrystal.Combat
             //       all in burst Slowed; pulled 2 toward centre each turn
             c.CooldownAbilities.Add(CD("Black Hole", "CD10", "INT", "Reflex", 5, "d6",
                 "INT", "Void", burst: 5, condition: "Slowed", forced: "Pull2"));
+
+            // Stated reach (RULES_GAP G10.1). Darkness of the Void and Black Hole state no range:
+            // assumed ranged 10 like Voidblast.
+            Kind(c, "Voidblast",                    AttackKind.Ranged, 10);
+            Kind(c, "Darkness of the Void",         AttackKind.Ranged, 10);
+            Kind(c, "Entropic Leach",               AttackKind.Ranged, 20);
+            Kind(c, "Black Hole",                   AttackKind.Ranged, 10);
+            Kind(c, "Secreted Resin (Racial)",      AttackKind.Ranged, 10);
+            Kind(c, "Exothermic Reaction (Racial)", AttackKind.Close, 3);
+            Kind(c, "Incessant Buzzing (Racial)",   AttackKind.Close, 2);
 
             return c;
         }

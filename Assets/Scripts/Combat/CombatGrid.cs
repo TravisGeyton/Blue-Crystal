@@ -205,8 +205,11 @@ namespace BlueCrystal.Combat
         /// adjacent cells rather than stopping dead.
         /// Returns the path taken (list of positions moved through).
         /// </summary>
+        /// <param name="beforeLeave">Called with the square about to be left, before each step;
+        /// return false to stop (the runner resolves Opportunity Attacks here).</param>
         public List<GridPosition> MoveToward(Combatant mover, GridPosition targetPos,
-                                              int speed, int stopAtRange = 1)
+                                              int speed, int stopAtRange = 1,
+                                              System.Func<GridPosition, bool> beforeLeave = null)
         {
             var path = new List<GridPosition>();
             if (!TryGetPosition(mover, out var current)) return path;
@@ -216,6 +219,7 @@ namespace BlueCrystal.Combat
             {
                 var next = BestStepToward(current, targetPos);
                 if (next == current) break; // fully blocked — no passable neighbours
+                if (beforeLeave != null && !beforeLeave(current)) break;
 
                 // Move one step
                 _occupants[current.X, current.Y] = null;
@@ -233,8 +237,11 @@ namespace BlueCrystal.Combat
         /// `stopAtDistance` away. Each step takes the passable neighbour that most increases the
         /// distance (ties: lowest X, then lowest Y, so runs replay). Returns the path taken.
         /// </summary>
+        /// <param name="beforeLeave">Called with the square about to be left, before each step;
+        /// return false to stop (the runner resolves Opportunity Attacks here).</param>
         public List<GridPosition> MoveAwayFrom(Combatant mover, GridPosition threat,
-                                                int speed, int stopAtDistance)
+                                                int speed, int stopAtDistance,
+                                                System.Func<GridPosition, bool> beforeLeave = null)
         {
             var path = new List<GridPosition>();
             if (!TryGetPosition(mover, out var current)) return path;
@@ -249,6 +256,7 @@ namespace BlueCrystal.Combat
                     .ThenBy(p => p.X).ThenBy(p => p.Y)
                     .ToList();
                 if (options.Count == 0) break; // cornered
+                if (beforeLeave != null && !beforeLeave(current)) break;
 
                 var next = options[0];
                 _occupants[current.X, current.Y] = null;

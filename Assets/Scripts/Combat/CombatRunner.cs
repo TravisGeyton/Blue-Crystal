@@ -38,6 +38,10 @@ namespace BlueCrystal.Combat
         private EncounterResult _cur;
         /// <summary>Whose turn it is (null between turns).</summary>
         private Combatant       _actor;
+        /// <summary>Everyone in the current encounter.</summary>
+        private List<Combatant> _all = new List<Combatant>();
+        /// <summary>Creatures that have made their one Opportunity Attack during the current turn.</summary>
+        private readonly HashSet<Combatant> _oaUsedThisTurn = new HashSet<Combatant>();
 
         public CombatRunner(ICombatLog log, bool animate, MonoBehaviour host = null)
         {
@@ -200,6 +204,7 @@ namespace BlueCrystal.Combat
         IEnumerator RunCombat(List<Combatant> party, List<Combatant> enemies,
                                List<Combatant> all)
         {
+            _all = all;
             var initiative = all
                 .Select(c => (c, Random.Range(1,21) + c.Initiative))
                 .OrderByDescending(x => x.Item2).ToList();
@@ -227,6 +232,7 @@ namespace BlueCrystal.Combat
 
                     Visual?.SetCurrentActor(combatant);
                     _actor = combatant;
+                    _oaUsedThisTurn.Clear();
                     _log.SetCurrentActorName(combatant.Name);
                     StartOfTurn(combatant, all);
                     if (!combatant.IsAlive)   // killed by ongoing damage
@@ -444,7 +450,7 @@ namespace BlueCrystal.Combat
                 {
                     turn.SpendMove();
                     var path = _grid.MoveAwayFrom(actor, _grid.GetPosition(fear.Source),
-                                                  actor.EffectiveSpeed, int.MaxValue);
+                                                  actor.EffectiveSpeed, int.MaxValue, OAHook(actor));
                     _log.LogStatus(path.Count > 0
                         ? $"    {actor.Name} flees {path.Count} space(s) from {fear.Source.Name} (Feared)"
                         : $"    {actor.Name} is Feared but has nowhere farther to go — stays put");
@@ -485,7 +491,7 @@ namespace BlueCrystal.Combat
                 List<GridPosition> path = null;
                 if (actor.Role == "Artillery" && ability.IsRanged && InReach(actor, target, 1))
                 {
-                    path = _grid.MoveAwayFrom(actor, _grid.GetPosition(target), actor.EffectiveSpeed, reach);
+                    path = _grid.MoveAwayFrom(actor, _grid.GetPosition(target), actor.EffectiveSpeed, reach, OAHook(actor));
                     if (path.Count > 0)
                     {
                         turn.SpendMove();
@@ -495,7 +501,7 @@ namespace BlueCrystal.Combat
                 else if (!InReach(actor, target, reach))
                 {
                     turn.SpendMove();
-                    path = _grid.MoveToward(actor, _grid.GetPosition(target), actor.EffectiveSpeed, reach);
+                    path = _grid.MoveToward(actor, _grid.GetPosition(target), actor.EffectiveSpeed, reach, OAHook(actor));
                     if (path.Count > 0)
                         _log.LogStatus($"    {actor.Name} moves {path.Count} space(s) toward {target.Name}" +
                                        (actor.HasCondition("Slowed") ? " (Slowed)" : ""));
@@ -507,7 +513,7 @@ namespace BlueCrystal.Combat
                 }
             }
 
-            if (!turn.CanUseStandard) yield break;
+            if (!turn.CanUseStandard || actor.IsDowned || !actor.IsAlive) yield break;
 
             if (!InReach(actor, target, reach))
             {
@@ -517,7 +523,7 @@ namespace BlueCrystal.Combat
                 {
                     // Standard Action spent as a second Move (VoL §5): close in, no attack this turn
                     turn.SpendStandard();
-                    var path2 = _grid.MoveToward(actor, _grid.GetPosition(target), actor.EffectiveSpeed, reach);
+                    var path2 = _grid.MoveToward(actor, _grid.GetPosition(target), actor.EffectiveSpeed, reach, OAHook(actor));
                     _log.LogStatus(path2.Count > 0
                         ? $"    {actor.Name} spends its Standard Action to move {path2.Count} more space(s) toward {target.Name}"
                         : $"    {actor.Name} couldn't reach {target.Name} (blocked)");
@@ -533,9 +539,45 @@ namespace BlueCrystal.Combat
             }
 
             turn.SpendStandard();
+            // A ranged attack made while adjacent to an enemy provokes (VoL §5)
+            if (ability.ProvokesWhenAdjacent &&
+                !ProvokeOpportunityAttacks(actor, _grid.GetPosition(actor), "attacks at range while adjacent"))
+                yield break;
             bool flanking = _grid.HasFlankingBonus(actor, target, allies);
             Visual?.HighlightAttack(target);
             yield return Run(ResolveAttack(actor, target, ability, allies, flanking));
+        }
+
+        // ── Opportunity Attacks (VoL §5) ──────────────────────────────────────
+
+        /// <summary>A movement hook: leaving a square adjacent to an enemy provokes it.</summary>
+        System.Func<GridPosition, bool> OAHook(Combatant mover)
+            => from => ProvokeOpportunityAttacks(mover, from, "leaves an adjacent space");
+
+        /// <summary>
+        /// Every enemy adjacent to `from` that can (not Dazed, Stunned or Downed; has a melee attack;
+        /// hasn't made an OA this turn) makes one melee basic attack at full bonus against `mover`.
+        /// Only voluntary movement and ranged attacks call this: forced movement, teleports and
+        /// Combat Maneuvers never provoke. Returns false if the mover went down (stop moving/acting).
+        /// </summary>
+        bool ProvokeOpportunityAttacks(Combatant mover, GridPosition from, string why)
+        {
+            var opponents = _all
+                .Where(o => o.IsPlayerCharacter != mover.IsPlayerCharacter && o.CanTakeOpportunityActions &&
+                            !_oaUsedThisTurn.Contains(o) && _grid.TryGetPosition(o, out var op) && op.DistanceTo(from) <= 1)
+                .ToList();
+            foreach (var opp in opponents)
+            {
+                var basic = opp.AtWills.FirstOrDefault(a => a.IsMeleeAttack);
+                if (basic == null) continue;   // e.g. Spitters: no melee attack, no OA
+                _oaUsedThisTurn.Add(opp);
+                _log.LogStatus($"    [OA] {mover.Name} {why} — {opp.Name} makes an opportunity attack ({basic.Name})");
+                var oppAllies = _all.Where(a => a.IsPlayerCharacter == opp.IsPlayerCharacter && a != opp && a.IsAlive).ToList();
+                bool flank = _grid.HasFlankingBonus(opp, mover, oppAllies);
+                Drain(ResolveAttack(opp, mover, basic, oppAllies, flank));
+                if (!mover.IsAlive || mover.IsDowned) return false;
+            }
+            return true;
         }
 
         // ── Player Turn ───────────────────────────────────────────────────────
@@ -583,7 +625,7 @@ namespace BlueCrystal.Combat
                 if (turn.CanUseMove && actor.CanMove && turn.FearedOf == null && !InReach(actor, nearest, 1))
                 {
                     turn.SpendMove();
-                    var path = _grid.MoveToward(actor, _grid.GetPosition(nearest), actor.EffectiveSpeed, 1);
+                    var path = _grid.MoveToward(actor, _grid.GetPosition(nearest), actor.EffectiveSpeed, 1, OAHook(actor));
                     if (path.Count > 0) _log.LogStatus($"  {actor.Name} moves {path.Count} space(s) toward {nearest.Name}");
                     ShowMove(actor, path);
                 }
@@ -644,7 +686,7 @@ namespace BlueCrystal.Combat
                     if (!turn.CanUseMove || !actor.CanMove || turn.FearedOf != null) break;
                     turn.SpendMove();
                     var movePath = _grid.MoveToward(actor, decision.MoveDestination,
-                                                     actor.EffectiveSpeed, decision.StopAtRange);
+                                                     actor.EffectiveSpeed, decision.StopAtRange, OAHook(actor));
                     if (movePath.Count > 0)
                     {
                         ShowMove(actor, movePath);
@@ -1120,6 +1162,7 @@ namespace BlueCrystal.Combat
                 CooldownType = cooldown > 0 ? $"CD{cooldown}" : "AtWill",
                 Description  = e.description,
                 Range        = StatedRange(e),
+                Kind         = StatedRange(e) > 1 ? AttackKind.Ranged : AttackKind.Melee,
                 ConditionEnds= StatedConditionEnd(e),
                 FixedDamage  = def.IsMinion ? def.minionFixedDamage : 0,
                 DamageType   = def.IsMinion ? def.minionDamageType : ""

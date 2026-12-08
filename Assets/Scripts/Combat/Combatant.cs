@@ -91,6 +91,8 @@ namespace BlueCrystal.Combat
         public static bool RollSave(out int roll) { roll = Random.Range(1, 21); return roll >= 11; }
     }
 
+    public enum AttackKind { Unspecified, Melee, Ranged, Close }
+
     /// <summary>How a condition ends (VoL §3, §7). Nothing ends "at end of round".</summary>
     public enum ConditionEnd
     {
@@ -160,6 +162,20 @@ namespace BlueCrystal.Combat
                (!string.IsNullOrEmpty(Description) && Description.Contains("spaces"))) ? 10 : 1;
 
         public bool IsRanged => Reach > 1;
+
+        /// <summary>Melee, ranged or close (burst/blast around the user). Unspecified = guess from Reach.</summary>
+        public AttackKind Kind;
+
+        /// <summary>
+        /// A ranged attack made while adjacent to an enemy provokes Opportunity Attacks (VoL §5).
+        /// Melee (any reach) and close attacks do not.
+        /// </summary>
+        public bool ProvokesWhenAdjacent =>
+            !IsSelfUtility && (Kind == AttackKind.Ranged || (Kind == AttackKind.Unspecified && IsRanged && BurstRadius == 0));
+
+        /// <summary>Usable as a melee basic attack (Opportunity Attacks).</summary>
+        public bool IsMeleeAttack =>
+            !IsSelfUtility && HasDamageLine && (Kind == AttackKind.Melee || (Kind == AttackKind.Unspecified && !IsRanged));
 
         /// <summary>
         /// False for an ability with no damage line (Chest Thump, Aggression, Shove): it deals zero
