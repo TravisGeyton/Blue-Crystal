@@ -8,6 +8,7 @@ combat. The ruleset is called **VoL** (Valley of Light) in the design docs; the 
 - **Never edit `.meta` files, `Library/`, `Temp/`, `Logs/`, `UserSettings/`, or anything under `ProjectSettings/`** unless the task is explicitly about them.
 - **No TextMeshPro.** UI uses `UnityEngine.UI` (uGUI) `Text`. The `Assets/TextMesh Pro` folder is the package's imported essentials; do not reference `TMPro`.
 - **No prefabs. No scene editing.** All UI and the combat grid are built procedurally in code (`CombatUI`, `GridVisual`). `Assets/Scenes/SampleScene.unity` is the only scene; leave it alone.
+- **Scene setup (the one hand-made thing):** a `Canvas` GameObject (UI → Canvas, with its EventSystem) carrying both `CombatUI` and `CombatSimulator`. `CombatUI.Awake` calls `GetComponent<Canvas>()` on its own object and builds everything else from there. On an empty GameObject it throws `MissingComponentException: There is no 'Canvas'`.
 - **Force Text serialization** is on. Any asset you must touch is YAML.
 - **Game data lives in XML, not in C# — with one known exception.** Enemies, weapons, armour, races, damage types and conditions are defs under `Assets/StreamingAssets/Data/Core/Defs/`. The exception: the four protagonists' Level 11 ability sets are hard-coded in `Scripts/Combat/CharacterBuilder.cs`. That is tech debt, not a pattern to copy — new content goes in XML.
 - **Commit before you start, commit when a step works.** Git is the undo button.
