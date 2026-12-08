@@ -36,6 +36,8 @@ namespace BlueCrystal.Combat
         private readonly MonoBehaviour _host;
         private CombatGrid      _grid;
         private EncounterResult _cur;
+        /// <summary>Whose turn it is (null between turns).</summary>
+        private Combatant       _actor;
 
         public CombatRunner(ICombatLog log, bool animate, MonoBehaviour host = null)
         {
@@ -152,7 +154,7 @@ namespace BlueCrystal.Combat
                 // Between encounters the party keeps current PD, Rallies and cooldowns
                 // (attrition is the point; a CD 10 outlasts an encounter — VoL §6).
                 foreach (var c in party.Where(p => p.IsAlive))
-                    c.Conditions.Clear();
+                    c.Conditions.Clear();   // every condition ends with the encounter
 
                 if (encounter < SimulationCount)
                 {
@@ -224,17 +226,20 @@ namespace BlueCrystal.Combat
                     if (!party.Any(c=>c.IsAlive) || !enemies.Any(c=>c.IsAlive)) goto End;
 
                     Visual?.SetCurrentActor(combatant);
+                    _actor = combatant;
+                    StartOfTurn(combatant, all);
 
                     if (combatant.IsDowned)
                     {
                         yield return Run(ResolveDeathSave(combatant));
                         _log.UpdateCombatant(combatant);
                         if (!combatant.IsAlive) { _grid.Remove(combatant); Visual?.UpdateToken(combatant); }
+                        else EndOfTurn(combatant, all);
+                        _actor = null;
                         yield return Wait(ActionDelay);
                         continue;
                     }
 
-                    StartOfTurn(combatant);
                     _log.SetCurrentActorName(combatant.Name);
                     _log.SetStatus($"{combatant.Name}'s turn...",
                         combatant.IsPlayerCharacter ? Color.cyan : new Color(1f,0.4f,0.2f));
@@ -244,13 +249,16 @@ namespace BlueCrystal.Combat
                     else
                         yield return Run(EnemyTurn(combatant, party, enemies));
 
+                    if (combatant.IsAlive) EndOfTurn(combatant, all);
+                    _actor = null;
+
                     foreach (var c in all) { _log.UpdateCombatant(c); Visual?.UpdateToken(c); }
                     Visual?.ClearHighlights();
                     yield return Wait(ActionDelay);
                 }
 
-                foreach (var c in all) if (c.IsAlive && !c.IsDowned)
-                    c.TickConditions();
+                // Conditions do not tick at end of round: they end by save, by a stated turn
+                // boundary, by standing (Prone) or with the encounter (VoL §3, §7).
                 // Cooldowns tick once per round for everyone, players and monsters (VoL §6)
                 foreach (var c in all) if (c.IsAlive)
                     foreach (var ab in c.CooldownAbilities) ab.TickCooldown();
@@ -268,12 +276,80 @@ namespace BlueCrystal.Combat
 
         // ── Start of Turn ─────────────────────────────────────────────────────
 
-        void StartOfTurn(Combatant c)
+        void StartOfTurn(Combatant c, List<Combatant> all)
         {
-            if (c.IsPrime)
+            // "Until the start of c's next turn" ends now, on whoever carries it
+            foreach (var x in all)
+                for (int i = x.Conditions.Count - 1; i >= 0; i--)
+                {
+                    var cond = x.Conditions[i];
+                    if (cond.Ends == ConditionEnd.StartOfTurn && cond.TimedBy == c)
+                    {
+                        x.Conditions.RemoveAt(i);
+                        _log.LogStatus($"    {x.Name}: {cond} ends (start of {c.Name}'s turn)");
+                    }
+                }
+
+            if (c.IsPrime)   // RULES_GAP G3.5: VoL gives start-of-turn saves to UNBOUND creatures, not Primes
                 for (int i=c.Conditions.Count-1; i>=0; i--)
-                    if (c.TrySave()) { _log.LogStatus($"  [PRIME SAVE] {c.Name} saves vs {c.Conditions[i].Name}"); c.Conditions.RemoveAt(i); }
+                    if (c.Conditions[i].Ends == ConditionEnd.SaveEnds && Combatant.RollSave(out _))
+                    { _log.LogStatus($"  [PRIME SAVE] {c.Name} saves vs {c.Conditions[i].Name}"); c.Conditions.RemoveAt(i); }
             // No recharge rolls: every cooldown is a countdown, ticked at the end of the round (VoL §6).
+        }
+
+        /// <summary>
+        /// End of c's turn: "until the end of c's next turn" conditions end (on anyone), then c rolls
+        /// a saving throw (d20 11+) against each of its own save-ends conditions (VoL §3).
+        /// </summary>
+        void EndOfTurn(Combatant c, List<Combatant> all)
+        {
+            foreach (var x in all)
+                for (int i = x.Conditions.Count - 1; i >= 0; i--)
+                {
+                    var cond = x.Conditions[i];
+                    if (cond.Ends != ConditionEnd.EndOfTurn || cond.TimedBy != c) continue;
+                    if (cond.SkipNextBoundary) { cond.SkipNextBoundary = false; continue; }
+                    x.Conditions.RemoveAt(i);
+                    _log.LogStatus($"    {x.Name}: {cond} ends (end of {c.Name}'s turn)");
+                }
+
+            for (int i = c.Conditions.Count - 1; i >= 0; i--)
+            {
+                var cond = c.Conditions[i];
+                if (cond.Ends != ConditionEnd.SaveEnds) continue;
+                bool ok = Combatant.RollSave(out int roll);
+                _log.LogStatus($"    [SAVE] {c.Name} vs {cond}: d20({roll}) -> {(ok ? "saved, ends" : "fails")}");
+                if (ok) c.Conditions.RemoveAt(i);
+            }
+            _log.UpdateCombatant(c);
+        }
+
+        static string EndText(ActiveCondition c) => c.Ends switch
+        {
+            ConditionEnd.SaveEnds       => " (save ends)",
+            ConditionEnd.EndOfTurn      => $" (until end of {c.TimedBy?.Name}'s next turn)",
+            ConditionEnd.StartOfTurn    => $" (until start of {c.TimedBy?.Name}'s next turn)",
+            ConditionEnd.UntilStand     => " (until it stands)",
+            _                           => " (until end of encounter)",
+        };
+
+        /// <summary>
+        /// Apply a condition from `source`. Prone always lasts until the creature stands.
+        /// A turn-bounded duration is timed by the source's turns.
+        /// </summary>
+        ActiveCondition ApplyCondition(Combatant target, string name, ConditionEnd ends, Combatant source, int value = 0)
+        {
+            if (name == "Prone") ends = ConditionEnd.UntilStand;
+            bool timed = ends == ConditionEnd.EndOfTurn || ends == ConditionEnd.StartOfTurn;
+            return target.AddCondition(new ActiveCondition
+            {
+                Name             = name,
+                Value            = value,
+                Ends             = ends,
+                Source           = source,
+                TimedBy          = timed ? source : null,
+                SkipNextBoundary = ends == ConditionEnd.EndOfTurn && source == _actor,
+            });
         }
 
         // ── Player Turn ───────────────────────────────────────────────────────
@@ -534,10 +610,10 @@ namespace BlueCrystal.Combat
                         int condValue = ability.ConditionApplied == "MoxiePenalty"
                             ? 1 + GetStat(attacker, "INT")
                             : 0;
-                        t.AddCondition(ability.ConditionApplied, 1, condValue);
-                        string displayName = ability.ConditionApplied == "MoxiePenalty"
+                        var applied = ApplyCondition(t, ability.ConditionApplied, ability.ConditionEnds, attacker, condValue);
+                        string displayName = (ability.ConditionApplied == "MoxiePenalty"
                             ? $"Moxie Penalty -{condValue}"
-                            : ability.ConditionApplied;
+                            : ability.ConditionApplied) + EndText(applied);
                         _log.LogCondition(t.Name, displayName);
                     }
 
@@ -545,7 +621,7 @@ namespace BlueCrystal.Combat
                     {
                         int ongoingAmt = GetStat(attacker, ability.OngoingDamageStat);
                         _log.LogStatus($"    {t.Name} gains ongoing {ongoingAmt} {ability.OngoingDamageType} dmg (save ends).");
-                        t.AddCondition($"Ongoing_{ability.OngoingDamageType}_{ongoingAmt}", 2);
+                        ApplyCondition(t, $"Ongoing {ability.OngoingDamageType}", ConditionEnd.SaveEnds, attacker, ongoingAmt);
                     }
 
                     if (!string.IsNullOrEmpty(ability.ForcedMovement) && t.IsAlive)
@@ -760,6 +836,25 @@ namespace BlueCrystal.Combat
         static readonly System.Text.RegularExpressions.Regex RangeText =
             new System.Text.RegularExpressions.Regex(@"\b[Rr]ange (\d+)");
 
+        static readonly System.Text.RegularExpressions.Regex UntilEndOfNextTurn =
+            new System.Text.RegularExpressions.Regex(@"until (the )?end of .*next turn",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex UntilStartOfNextTurn =
+            new System.Text.RegularExpressions.Regex(@"until (the )?start of .*next turn",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// How a monster ability's condition ends: a stated "until the end/start of [the monster]'s next
+        /// turn", else save ends (also when the text says "(save ends)" or says nothing).
+        /// </summary>
+        static ConditionEnd StatedConditionEnd(EnemyAbilityEntry e)
+        {
+            string d = e.description ?? "";
+            if (UntilEndOfNextTurn.IsMatch(d))   return ConditionEnd.EndOfTurn;
+            if (UntilStartOfNextTurn.IsMatch(d)) return ConditionEnd.StartOfTurn;
+            return ConditionEnd.SaveEnds;
+        }
+
         /// <summary>A monster ability's reach: "Range N" in its attack formula or description, else melee (1).</summary>
         static int StatedRange(EnemyAbilityEntry e)
         {
@@ -837,6 +932,7 @@ namespace BlueCrystal.Combat
                 CooldownType = cooldown > 0 ? $"CD{cooldown}" : "AtWill",
                 Description  = e.description,
                 Range        = StatedRange(e),
+                ConditionEnds= StatedConditionEnd(e),
                 FixedDamage  = def.IsMinion ? def.minionFixedDamage : 0,
                 DamageType   = def.IsMinion ? def.minionDamageType : ""
             };

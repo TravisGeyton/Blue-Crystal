@@ -38,37 +38,60 @@ namespace BlueCrystal.Combat
         public bool HasCondition(string name)
             => Conditions.Any(c => c.Name == name);
 
-        public void AddCondition(string name, int duration = 1, int value = 0)
+        public ActiveCondition GetCondition(string name)
+            => Conditions.FirstOrDefault(c => c.Name == name);
+
+        /// <summary>
+        /// Add a condition, or refresh one of the same name (new timing and source; the higher
+        /// Value wins — VoL §7: two ongoings of the same type don't stack, highest wins).
+        /// </summary>
+        public ActiveCondition AddCondition(ActiveCondition cond)
         {
-            // Replace existing condition with same name (refresh duration and value)
-            var existing = Conditions.FirstOrDefault(c => c.Name == name);
-            if (existing != null)
-            {
-                existing.RoundsRemaining = duration;
-                existing.Value = value;
-                return;
-            }
-            Conditions.Add(new ActiveCondition { Name = name, RoundsRemaining = duration, Value = value });
+            var existing = GetCondition(cond.Name);
+            if (existing == null) { Conditions.Add(cond); return cond; }
+            existing.Ends             = cond.Ends;
+            existing.TimedBy          = cond.TimedBy;
+            existing.SkipNextBoundary = cond.SkipNextBoundary;
+            existing.Source           = cond.Source;
+            existing.Value            = Mathf.Max(existing.Value, cond.Value);
+            return existing;
         }
 
-        public void TickConditions()
-        {
-            for (int i = Conditions.Count - 1; i >= 0; i--)
-            {
-                Conditions[i].RoundsRemaining--;
-                if (Conditions[i].RoundsRemaining <= 0)
-                    Conditions.RemoveAt(i);
-            }
-        }
+        /// <summary>Saving throw: d20, succeed on 11+ (VoL §3).</summary>
+        public static bool RollSave(out int roll) { roll = Random.Range(1, 21); return roll >= 11; }
+    }
 
-        public bool TrySave() => Random.Range(1, 21) >= 11;
+    /// <summary>How a condition ends (VoL §3, §7). Nothing ends "at end of round".</summary>
+    public enum ConditionEnd
+    {
+        /// <summary>d20 11+ at the end of the affected creature's turn removes it.</summary>
+        SaveEnds,
+        /// <summary>Removed at the end of TimedBy's (next) turn.</summary>
+        EndOfTurn,
+        /// <summary>Removed at the start of TimedBy's (next) turn.</summary>
+        StartOfTurn,
+        /// <summary>Prone: removed only when the creature stands (a whole Move Action).</summary>
+        UntilStand,
+        /// <summary>Removed when the encounter ends.</summary>
+        EndOfEncounter,
     }
 
     public class ActiveCondition
     {
-        public string Name;
-        public int    RoundsRemaining;
-        public int    Value; // optional magnitude — used by MoxiePenalty, ongoing damage etc.
+        public string       Name;
+        public int          Value;   // optional magnitude — MoxiePenalty, Ongoing N, Defiance +2 ...
+        public ConditionEnd Ends = ConditionEnd.SaveEnds;
+        /// <summary>For EndOfTurn / StartOfTurn: whose turn the boundary belongs to.</summary>
+        public Combatant    TimedBy;
+        /// <summary>
+        /// Set when the condition was applied during TimedBy's own turn: "until the end of X's next
+        /// turn" must not end at the end of the turn it was applied in.
+        /// </summary>
+        public bool         SkipNextBoundary;
+        /// <summary>Who applied it (Feared moves away from this creature).</summary>
+        public Combatant    Source;
+
+        public override string ToString() => Value != 0 ? $"{Name} {Value}" : Name;
     }
 
     public class CombatAbility
@@ -85,6 +108,12 @@ namespace BlueCrystal.Combat
         public bool   GrantsRally;
         public int    FixedDamage;
         public string Description;
+
+        /// <summary>
+        /// How ConditionApplied ends. Defaults to save ends; a stated duration ("until the end of
+        /// the Scout's next turn") overrides it. Prone always ends by standing.
+        /// </summary>
+        public ConditionEnd ConditionEnds = ConditionEnd.SaveEnds;
 
         /// <summary>
         /// Range in spaces when the def states one ("Range 8"); 1 = melee; 0 = not stated.
