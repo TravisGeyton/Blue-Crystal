@@ -1,7 +1,30 @@
 # Rules gap list — Unity code vs `docs/VOL_RULES.md`
 
 Compared 2026-12-08, at commit `1ce0468`. **VOL_RULES.md is the target; the code is wrong wherever they
-disagree.** Nothing in the code or defs has been changed. This list is the input to the rules re-sync.
+disagree.** This list is the input to the rules re-sync.
+
+**Updated 2026-12-08 after pass 1** (commits `600f043`..`3e8f046`), and for the VOL_RULES revision of the
+same day (Defence Formula, crit chance and effect, no recharge dice for anyone, Feared, Wounded at or below
+half, flanking +2, Instar damage per attack, a role on every EnemyDef, Injury Table player-only). Rows
+pass 1 closed are marked **CLOSED (pass 1)**; rows the revision settled are marked **RULED**. Line numbers
+in rows pass 1 didn't touch still refer to `1ce0468`.
+
+## Pass 1 — what it closed
+
+| commit | closed | what changed |
+|---|---|---|
+| `600f043` | G6.1, G6.2, R5, R13; must-not "roll recharge dice" | Every cooldown is a countdown for everyone: use sets CD = N, ticks once per round at end of round, usable at 0. `<rechargeOn>` converts at load by the ladder (5–6 → CD 3, 6 → CD 6). The d6 recharge roll, `IsAvailable` and `LogRecharge` are gone. Seed 42: Champion's Swarm Assault (CD 3) used R3, R6 |
+| `07a9765` | G2.6 | `Dice` helper: NdM rolls N dice of any size; bad notation throws. Champion Strike/Swarm Assault roll 2d8, Crushing Charge 3d8, Acid Volley 2d8. A formula with no dice rolls none (was a d6) |
+| `7ce71c9` | G4.1, X.18, R4 | `DamageTypes.All` = the 14; `DamageFormula.Types` checks every enemy damage formula, resistance key and minion type at load. Unknown type = load error (def not registered, headless exit 1); never a fallback to Slashing. PC damage types are checked when the party is built |
+| `aacc0e1` | G5.1, G5.2; G10.1 for monsters | Monsters spend the Move action closing to the ability's reach, then attack. Monster reach comes from "Range N" in the def, else melee 1. Predator AI uses cooldown powers too. Artillery prefers ranged and backs away from an adjacent target. Seed 42, 2 encounters, after `725b418`: 11 enemy moves (was 0); Spitters 17 attacks, 7 of them Acid Volley (was 0) |
+| `725b418` | G2.3 (role only), R10 (role only) | `EnemyDef.role` required (missing/unknown = load error). Soldier caste = Soldier, Spitter = Artillery; Scout = Skirmisher and Forager = Brute **provisional** (R14) |
+| `3e8f046` | CLAUDE.md disagreements | Defiance (CD 5) replaces Resurgence; Wounded = at or below half; cooldown, damage-type and role text updated |
+
+Not touched by pass 1 (pass 2 and 3): conditions and saving throws, monster stat derivation, PC stat formulas.
+
+**Now more visible:** with the Spitters acting, Acid Volley's Weakened on PCs (G7.7) and their missing
+Corrosive Shell (G5.6) matter more; monsters that can't reach after one Move now say "couldn't reach",
+because a Standard can't be spent as a second Move (G5.3).
 
 **Scope:**
 - **Code:** everything in `Assets/Scripts`. Under `Combat/` that's `CombatRunner`, `Combatant`,
@@ -24,8 +47,8 @@ disagree.** Nothing in the code or defs has been changed. This list is the input
 
 **Assumptions** (these need a ruling too — see the last section):
 - **Monster level:** `EnemyDef.dungeonLevel` is taken as the monster's Level, since there is no level field.
-- **Monster role:** EnemyDefs have no role field. The Soldier caste is assumed to be role Soldier, and the
-  Spitter role Artillery.
+- **Monster role:** ~~EnemyDefs have no role field~~ — RULED and added in pass 1 (`<role>`): Soldier caste =
+  Soldier, Spitter = Artillery.
 - **Rounding:** VOL_RULES gives none, so results are rounded down.
 
 ---
@@ -34,13 +57,15 @@ disagree.** Nothing in the code or defs has been changed. This list is the input
 
 | # | gap | where |
 |---|---|---|
-| G2.1 | Monster numbers come from hand-entered attributes, not Level+Role+Tier. PD is ~45 % of target, AD is 7 short, and damage dice are halved. | `CombatRunner.cs:788-794`, `Instar_Tier1.xml` |
-| G6.1 | A monster recharge power, once recharged, is **never spent**. The Champion used Swarm Assault 45 times in 10 encounters off 17 recharge rolls. | `Combatant.cs:152-164`, `CombatRunner.cs:796-806` |
-| G2.6 | Damage-formula dice counts are dropped: `2d8`/`3d8` roll as `1d8`. | `CombatRunner.cs:757` |
-| G5.1 | A monster's Move action moves **0 spaces**: 68 move decisions, 0 moves in the log. The Spitters attacked 6 times in 10 encounters. | `AIBehaviour.cs:109-111,213`, `CombatRunner.cs:428` |
+| G2.1 | Monster numbers come from hand-entered attributes, not Level+Role+Tier. PD is ~45 % of target and AD is 7 short. | `CombatRunner.BuildEnemy`, `Instar_Tier1.xml` |
+| G1.2 | PC defenses ignore the Defence Formula: all four are 10 + attribute, 8–13 below 14 + (L−1) + attribute ÷ 5 at L11. | `CharacterBuilder.cs` (per PC) |
+| ~~G6.1~~ | ~~A monster recharge power is never spent~~ — **CLOSED (pass 1)** | |
+| ~~G2.6~~ | ~~`2d8`/`3d8` roll as `1d8`~~ — **CLOSED (pass 1)** | |
+| ~~G5.1~~ | ~~A monster's Move action moves 0 spaces~~ — **CLOSED (pass 1)** | |
 | G1.4–1.6 | PC PD, Rally value and Rallies per Expedition are all off-formula. PD is +20 to +54 over the rule, Rally value about +12, Rallies 2–5 instead of 6–7. | `CharacterBuilder.cs:122-125` (and per PC) |
 | G7.x | Dazed, Prone, Slowed and Weakened are applied but do nothing. Immobilized wrongly cancels the whole enemy turn. | `CombatRunner.cs:371`; no other checks |
 | X.1–X.3 | Code with no rule: PCs get +1 to hit and +2 damage on everything, and Mosskin heals for free with an ally's Rally. | `CombatRunner.cs:472,534,299-311` |
+| G3.4 / G7.x | No saving throws; conditions expire at end of round. | `Combatant.TickConditions` |
 | G9.1 | No Heroic Opportunities, and Elites don't get 2 attacks per round. | — |
 
 ---
@@ -52,17 +77,18 @@ disagree.** Nothing in the code or defs has been changed. This list is the input
 | id | code | now | rule | sev |
 |---|---|---|---|---|
 | G1.1 | `CharacterBuilder.cs:114,188,266,350` | Level-11 PCs have 15 attribute points each, from the old "+1 at L3/6/9" progression in the comments | baseline 6 + species 6 + 2 free + 2 per level → **34** at L11 | HIGH |
-| G1.2 | `CharacterBuilder.cs:119,192,270,354` | Reflex = 10 + max(AGI, INT). Mosskin 14, Skarrix 16 | Reflex = **10 + AGI**. Mosskin 11, Skarrix 11 | HIGH |
-| G1.3 | `CharacterBuilder.cs:121,194,272,356` | Metal = 10 + max(POW, STA). Vorn 12; Grukka 17 (incl. Scale +1) | Metal = **10 + STA**. Vorn 11; Grukka 15 | MEDIUM |
+| G1.2 | `CharacterBuilder.cs:116-119, 189-192, 267-270, 351-354` | Every defense is **10 + attribute** (+ armour). AD / Reflex / Metal / Moxie: Vorn 19/16/12/14, Grukka 16/12/17/11, Mosskin 13/14/15/12, Skarrix 12/16/12/14 | **Defence Formula** (RULED revision): 14 + (L−1) + floor(attr ÷ 5), AD adds min(AGI ÷ 5, armour cap) + armour. With the code's own attributes at L11: Vorn 28/25/24/24, Grukka 28/24/25/24, Mosskin 26/24/25/24, Skarrix 25/25/24/24 — **8 to 13 higher** | HIGH |
+| ~~G1.3~~ | — | ~~Metal = 10 + max(POW, STA)~~ | **RULED: the attribute choice is correct** (Reflex max(AGI, INT), Metal max(POW, STA), Moxie max(CUN, PER)). The base is wrong — folded into G1.2 | — |
 | G1.4 | `CharacterBuilder.cs:122,195,273,357` | PD hard-coded from old dice: Vorn 91, Grukka 123, Mosskin 134, Skarrix 102 | **20 + 2×STA + 5×(L−1)**. With the code's STA: 72 / 78 / 80 / 74. With rule-correct attributes STA rises, but the gap stays large | HIGH |
 | G1.5 | `CharacterBuilder.cs:125,198,276,360` | Rally value = maxPD/4 + STA + 11: 34 / 45 / 49 / 38 | **maxPD ÷ 4**: 22 / 30 / 33 / 25, on the code's own maxPD | HIGH |
 | G1.6 | `CharacterBuilder.cs:124,197,275,359` | Rallies = max(STA, 2): 2 / 4 / 5 / 2 | **5 + highest attribute ÷ 3**: 6 / 7 / 6 / 7 | HIGH |
 | G1.7 | `CharacterBuilder.cs:277` | Mosskin (Verdanthos) Speed 8. Armour is +2 AD, which fits Gambeson (Extra Light, +2 Speed) | Verdanthos 5 + Extra Light 2 = **7** | MEDIUM |
 | G1.8 | `RaceDef_EnemyDef.cs:11-79`, `Races_All.xml` | RaceDef has no base Speed; Speed is a hand-set number per PC | Speed by species (Verdanthos 5, Theranyx 7, others 6) plus armour | LOW |
 | G1.9 | `CharacterBuilder.cs:*` (all PCs) | PCs are built in code, not from RaceDef + ArmourDef + level; the AD, Speed and PD formulas are never applied | stats are derived by the §1 formulas | MEDIUM (structural: the cause of G1.1–1.8) |
+| G1.10 | `Combatant.cs` (`Initiative`); `CombatRunner.RunCombat` | Initiative = d20 + AGI + PER (was X.6) | **d20 + floor(PER ÷ 3)**; AGI does not contribute. Monster initiative not yet rebuilt | MEDIUM |
 
-Correct already: Moxie = 10 + max(CUN, PER) (`CharacterBuilder.cs:120…`) and Initiative = AGI + PER
-(`Combatant.cs:30`). AD = 10 + AGI + armour matches, apart from Vorn's +1 Combat Reflexes passive.
+Correct already: which attribute each defense uses (max of the pair). Vorn's +1 AD / +1 Reflex from
+Combat Reflexes is a passive, not a gap.
 
 ### §2 Monster numbers from Level + Role + Tier (LOCKED; attack rows UNDER REVIEW → see rulings)
 
@@ -74,10 +100,10 @@ Target at L11 (STEP 1):
 |---|---|---|---|---|
 | G2.1 | `CombatRunner.cs:788-794`; `RaceDef_EnemyDef.cs:109-125`; `Instar_Tier1.xml` | Every monster number is read from hand-entered XML: pow…per, ad/reflex/moxie/metal, pd. Damage is "die + attribute" | **Monsters are not built from attributes.** All numbers come from Level, Role and Tier | HIGH |
 | G2.2 | `Instar_Tier1.xml:335-340, 409-415, 573-578` | Veteran Soldier AD 18, R/M/M 14/14/16, PD 28. Champion AD 19, 14/14/17, PD 56. Spitter AD 16, R/M/M 18/16/14, PD 24 | Soldier AD 26, 21/24/28, PD 64; Elite PD 128. Artillery AD 22, 24/28/21, PD 52 | HIGH |
-| G2.3 | `RaceDef_EnemyDef.cs:88-240` | EnemyDef has no Role field (and no Level, only `dungeonLevel`) | Role drives defenses, PD, damage and hard/middling/easy defense | HIGH (the root cause of G2.2) |
+| G2.3 | `RaceDef_EnemyDef.cs` (`EnemyDef`) | ~~No Role field~~ — role **added and required in pass 1**. Still no Level (only `dungeonLevel`), and nothing reads the role except the Artillery AI | Role drives defenses, PD, damage and hard/middling/easy defense | HIGH (the root cause of G2.2) |
 | G2.4 | `Instar_Tier1.xml:428-461, 589-622` | Damage per hit (as written): Champion 2d8+6 (15), Spitter Acid Spit 1d8+8 (12.5) | Soldier ≈ 13.5; Artillery ≈ 19.5 | HIGH |
 | G2.5 | `Instar_Tier1.xml:458-461, 619-623` | Recharge powers deal the same as at-wills: Swarm Assault = Champion Strike = 2d8+6 | recharge/encounter power **×1.5** damage | HIGH |
-| G2.6 | `CombatRunner.cs:757` (`ExtractDie`) | The dice parser knows only `2d6`/`2d4` as multi-dice; `2d8`, `3d8`, `2d10`, `4d10` match `d8`/`d10` and roll **one** die (`WeaponDieCount = 1`, `:823,834`). Champion Strike, Swarm Assault, Crushing Charge and Acid Volley lose half or more of their dice. Seed 42: the highest of 21 non-crit Swarm Assault hits was 13 (1d8+6 max 14) | damage as the rule's numbers (and the XML) state | HIGH (bug) |
+| G2.6 — **CLOSED (pass 1, `07a9765`)** | `CombatRunner.cs:757` (`ExtractDie`) | The dice parser knows only `2d6`/`2d4` as multi-dice; `2d8`, `3d8`, `2d10`, `4d10` match `d8`/`d10` and roll **one** die (`WeaponDieCount = 1`, `:823,834`). Champion Strike, Swarm Assault, Crushing Charge and Acid Volley lose half or more of their dice. Seed 42: the highest of 21 non-crit Swarm Assault hits was 13 (1d8+6 max 14) | damage as the rule's numbers (and the XML) state | HIGH (bug) |
 | G2.7 | `CombatRunner.cs` (no tier handling except PD from XML and Prime saves) | Elite: no second attack per round, no +2 saves, no Heroic Opportunity | Elite: PD×2, **2 attacks per round**, +2 saves, 1 HO | HIGH |
 | G2.8 | `CombatRunner.cs:279-281`; `RaceDef_EnemyDef.cs:170-174` | Prime: saves vs every condition at the start of its turn, with no bonus | Prime: PD×4, 3 attacks per round, **+5 saves**, 2 HO, Action Recovery. Start-of-turn saves are an `UNBOUND` trait (§3), not a Prime one | MEDIUM (no Primes in the sim) |
 | G2.9 | `Instar_Tier1.xml:49`; `CombatRunner.cs:484-487` | Tier-1 minion fixed damage 3 at L1 | Minion damage = half baseline, flat: (4+1)/2 = 2.5 | MEDIUM (no minions in the sim) |
@@ -89,7 +115,8 @@ Target at L11 (STEP 1):
 | id | code | now | rule | sev |
 |---|---|---|---|---|
 | G3.1 | `CombatRunner.cs:811-813` (`ParseAbility`) | `"POW vs AD or AGI vs Reflex"` is split on `" vs "`; only `POW vs AD` survives, so the second pairing is silently dropped (Champion Strike, Blade Strike) | the attacker chooses the **most favourable pairing** the ability allows | MEDIUM (~±5–15 % hit chance per target) |
-| G3.2 | `CombatRunner.cs:495` | Crit = 5 % random roll **on a hit** (`Random.value < 0.05f`), not tied to the d20. That's about half the rule's rate at ~50 % hit chance | **natural 20** crits (5 % of attacks) | MEDIUM |
+| G3.2 | `CombatRunner.ResolveAttack` (`isCrit`) | Crit = flat 5 % random roll **on a hit** (`Random.value < 0.05f`); CUN plays no part | **5 % + floor((CUN × 2) ÷ 7)** % (RULED revision; 15 % at the attribute ceiling), CUN applies to every attack | MEDIUM |
+| G3.7 | `CombatRunner.ResolveAttack` (`dmg *= 2`) | A crit doubles the whole damage roll, stat bonus included (was X.4) | a crit deals **maximum damage** (RULED 2026-12-08, Travis's pass-1 brief) | MEDIUM |
 | G3.3 | `CombatRunner.cs:495`; nothing applies Helpless | Helpless → crit is implemented, but no code ever applies Helpless (Downed should, §8) | every hit against a Helpless target crits | MEDIUM (enemies never target Downed PCs; see X.8) |
 | G3.4 | `Combatant.cs:51-59`; `CombatRunner.cs:256-258` | **No saving throws** for *save ends*. Every condition is removed by a duration counter at the end of the **round** (duration 1, `CombatRunner.cs:543`), so a condition applied after the target's turn expires before the target ever acts under it | *save ends* = d20 11+ at the **end of the affected creature's turn** | HIGH (decides whether Stunned/Immobilized do anything) |
 | G3.5 | `CombatRunner.cs:279-281` | Start-of-turn saves are given to Primes | start-of-turn saves are for `UNBOUND (…)` creatures | MEDIUM |
@@ -101,8 +128,8 @@ Correct already: d20 + stat ≥ defense to hit (`CombatRunner.cs:469-475`), and 
 
 | id | code | now | rule | sev |
 |---|---|---|---|---|
-| G4.1 | `CombatRunner.cs:759` (`ExtractDmgType`) | Parser knows 8 types. **Acid, Air, Earth, Electricity, Star and Water fall back to Slashing**: the Spitter's Acid attacks resolve as Slashing, so Mosskin's Resist 5 Slashing applies to them | 14 types, as declared | HIGH (bug) |
-| G4.2 | `Combatant.cs:32-33`, `CombatAbility.DamageType` (single string) | An attack has exactly one type; the all-types resistance rule can't be expressed | resistance applies only if the target resists **every** type the attack deals; dual-typing bypasses | MEDIUM (no dual-typed content yet) |
+| G4.1 — **CLOSED (pass 1, `7ce71c9`)** | `CombatRunner.cs:759` (`ExtractDmgType`) | Parser knows 8 types. **Acid, Air, Earth, Electricity, Star and Water fall back to Slashing**: the Spitter's Acid attacks resolve as Slashing, so Mosskin's Resist 5 Slashing applies to them | 14 types, as declared | HIGH (bug) |
+| G4.2 | `Combatant.cs:32-33`, `CombatAbility.DamageType` (single string) | An attack has exactly one type; the all-types resistance rule can't be expressed. Since pass 1, a multi-typed monster formula is refused when the encounter is built rather than silently losing a type | resistance applies only if the target resists **every** type the attack deals; dual-typing bypasses | MEDIUM (no dual-typed content yet) |
 | G4.3 | `Combatant.cs:132-136` (fields exist), never read | Vulnerable not implemented. Skarrix's "Vulnerability 5 Void on hit" passive (`CharacterBuilder.cs:392`) is a comment | Vulnerable, highest-wins; `Vulnerable N all` is a floor | MEDIUM |
 | G4.4 | `CharacterBuilder.cs:*`; `WeaponDef.cs:15` | PC weapon attacks hard-code their type per ability. WeaponDef is never used and has `damageType`, not `Group` | a weapon attack takes its type **from the weapon (its Group)**; ability text never names one | MEDIUM (values happen to agree today) |
 | G4.5 | `DamageTypes_All.xml:102` | Poison `category` = Elemental | Poison is **Other** (with Mind) | LOW |
@@ -112,18 +139,19 @@ Correct already: d20 + stat ≥ defense to hit (`CombatRunner.cs:469-475`), and 
 Correct already: Shielding is highest-wins (`CombatRunner.cs:580-590, 632-641`) and comes off before PD
 (`CombatRunner.cs:677`). The 14 DamageTypeDefs exist.
 
-The type of Instar attacks is a ruling question (see R4): the defs give Piercing, Crushing and Acid, and
-VOL_RULES says "Instar attacks are Slashing".
+Instar damage type is **per attack** (RULED 2026-12-08, R4 closed): Piercing stingers, Crushing mandibles
+and charge, Acid for the Spitter, as the defs declare. VOL_RULES.md §4 still says "Instar attacks are
+Slashing" — see R15.
 
 ### §5 Action economy (STATED)
 
 | id | code | now | rule | sev |
 |---|---|---|---|---|
-| G5.1 | `AIBehaviour.cs:109-111, 164, 213, 315`; `CombatRunner.cs:428-429`; `CombatGrid.cs:207-214` | A monster Move decision targets the next square (`StepToward`), and `MoveToward` stops 1 square from its destination. **The monster never moves.** Seed 42: 68 move decisions, 0 moves | Move = up to your Speed | HIGH (bug) |
-| G5.2 | `AIBehaviour.cs:209`; `CombatRunner.cs:717-719` | Predator AI (Spitters) attacks only when adjacent, even with a "Range 8" power | ranged powers use their range | HIGH (with G5.1, the Spitters barely act) |
-| G5.3 | `CombatRunner.cs:333-357` | A PC who can't reach after moving ends the turn ("moved but still out of range"); a Standard can't become a second Move | Standard may be spent as a **second Move** | MEDIUM |
+| G5.1 — **CLOSED (pass 1, `aacc0e1`)** | `AIBehaviour.cs:109-111, 164, 213, 315`; `CombatRunner.cs:428-429`; `CombatGrid.cs:207-214` | A monster Move decision targets the next square (`StepToward`), and `MoveToward` stops 1 square from its destination. **The monster never moves.** Seed 42: 68 move decisions, 0 moves | Move = up to your Speed | HIGH (bug) |
+| G5.2 — **CLOSED (pass 1, `aacc0e1`)** | `AIBehaviour.cs:209`; `CombatRunner.cs:717-719` | Predator AI (Spitters) attacks only when adjacent, even with a "Range 8" power | ranged powers use their range | HIGH (with G5.1, the Spitters barely act) |
+| G5.3 | `CombatRunner.PlayerTurn`, `EnemyTurn` | A PC who can't reach after moving ends the turn ("moved but still out of range"); since pass 1 monsters do the same ("couldn't reach"). A Standard can't become a second Move | Standard may be spent as a **second Move** | MEDIUM |
 | G5.4 | — | No Simple Action, no Free Actions; each turn is move plus one power | Standard + Move + Simple (once per round) + Free | MEDIUM |
-| G5.5 | — | No Opportunity Attacks | OAs: any number per round, max one per enemy turn; provoked by leaving adjacency voluntarily or by a ranged attack while adjacent; CMs, teleports and forced movement never provoke; Dazed/Stunned/Surprised can't make them | MEDIUM |
+| G5.5 | — | No Opportunity Attacks. Since pass 1, Artillery backing out of adjacency would provoke one | OAs: any number per round, max one per enemy turn; provoked by leaving adjacency voluntarily or by a ranged attack while adjacent; CMs, teleports and forced movement never provoke; Dazed/Stunned/Surprised can't make them | MEDIUM |
 | G5.6 | — | No Immediate Actions. EnemyDef `triggeredAbilities` are loaded but **never given to the Combatant** (`CombatRunner.cs:788-794`): Corrosive Shell (8 Acid to every melee attacker of a Spitter), Rally the Swarm and Press the Line never fire | Immediate Interrupt/Reaction, one per round, not on your own turn; untyped triggers = Reactions | HIGH (Corrosive Shell is damage that should land) |
 | G5.7 | — | No Combat Maneuver (shift) | 1-space CM instead of a Move; doesn't provoke | LOW (matters once G5.5 exists) |
 | G5.8 | `CombatGrid.cs:259-299` | Forced movement stops at an obstacle with no damage; Slide is implemented as a Pull | Collision 1d6 per space prevented (save half; the obstacle takes the same, saves for none); Falling 1d6 per space | MEDIUM |
@@ -139,14 +167,14 @@ Correct already: forced movement doesn't provoke (there are no OAs); Restrained 
 
 | id | code | now | rule | sev |
 |---|---|---|---|---|
-| G6.1 | `Combatant.cs:152-164` (`Use`); `CombatRunner.cs:796-806` (`ParseAbility` leaves `CooldownType` = "AtWill"); `AIBehaviour.cs:118` | After a monster uses a recharge power, `Use()` does nothing for CooldownType "AtWill", so `IsAvailable` stays true. **Once recharged it is available every turn.** Only AI_Scout clears it by hand (`AIBehaviour.cs:296`). Seed 42: Champion used Swarm Assault 45 times off 17 recharges | a used recharge power is spent until it recharges | HIGH (bug) |
-| G6.2 | `RaceDef_EnemyDef.cs:277,289`; `Instar_Tier1.xml` (`rechargeOn` 5/6) | Defs store 4E-style "recharge on 5–6 / 6" | the converted ladder: 5–6 → **CD 3**, 6 → **CD 6** (see R5 for how a monster CD is meant to run) | MEDIUM |
+| G6.1 — **CLOSED (pass 1, `600f043`)** | `Combatant.cs:152-164` (`Use`); `CombatRunner.cs:796-806` (`ParseAbility` leaves `CooldownType` = "AtWill"); `AIBehaviour.cs:118` | After a monster uses a recharge power, `Use()` does nothing for CooldownType "AtWill", so `IsAvailable` stays true. **Once recharged it is available every turn.** Only AI_Scout clears it by hand (`AIBehaviour.cs:296`). Seed 42: Champion used Swarm Assault 45 times off 17 recharges | a used recharge power is spent until it recharges | HIGH (bug) |
+| G6.2 — **CLOSED (pass 1, `600f043`)** | `RaceDef_EnemyDef.cs` (`EnemyRechargeAbility`); `Instar_Tier1.xml` (`rechargeOn` 5/6) | Defs store 4E-style "recharge on 5–6 / 6"; now converted at load by the ladder. The XML still says `rechargeOn` (`<cooldown>N</cooldown>` is also accepted) | the converted ladder: 5–6 → **CD 3**, 6 → **CD 6**, a countdown (RULED) | — |
 | G6.3 | — | No encounter-power / daily distinction on monsters | 4E encounter = CD 3 player / **CD 6 monster**; daily = CD 10 | LOW (no monster encounter powers in the defs) |
 
-Correct already:
-- PCs tick a flat cooldown once per round and never roll recharge (`CombatRunner.cs:259-261, 284-291`).
-- Monsters roll recharge at the start of their turn and are never ticked (`CombatRunner.cs:284-290`).
-- `CD3Esc` escalates (`Combatant.cs:158`).
+Correct since pass 1: nobody rolls recharge; every cooldown, PC or monster, is set to N on use, ticks
+once per round (end of round) and is usable at 0 (`CombatAbility.Use`, `CombatRunner.RunCombat`). A CD 3
+power used in round 1 is usable again in round 4 (R13). `CD3Esc` escalates. Cooldowns carry over between
+encounters (a CD 10 outlasts one).
 
 ### §7 Conditions (every one must be applied mechanically)
 
@@ -170,7 +198,11 @@ Restrained in `CombatGrid.cs:262`, Helpless in `CombatRunner.cs:495`, and MoxieP
 | G7.12 | `ConditionDef` (`DamageTypeDef.cs:41-104`) | — | the def type exists, but there is no ConditionDefs XML, and the sim hard-codes the few checks it makes | conditions defined once, applied everywhere | MEDIUM (structural) |
 | G7.13 | durations | all | duration 1, removed at end of **round** (G3.4); conditions are wiped between encounters (`CombatRunner.cs:158`) | *save ends* at end of the affected creature's turn; Petrified ends at end of encounter | HIGH (with G3.4) |
 
-Feared has no definition in VOL_RULES → R7.
+| id | condition | applied by (sim content) | now | rule | sev |
+|---|---|---|---|---|---|
+| G7.14 | **Feared** | Chest Thump (Grukka) | inert | RULED 2026-12-08: on its turn moves away from the source at full Speed by the most direct route; never moves closer while Feared; targets Metal | MEDIUM |
+
+(R8 closed: Feared is now defined.)
 
 ### §8 Rallies, Downed, death (LOCKED / STATED)
 
@@ -182,10 +214,11 @@ Feared has no definition in VOL_RULES → R7.
 | G8.4 | `CombatRunner.cs:686`; `Combatant.cs:26` | PD 0 → Downed ✓, but Helpless is not applied | Downed = Downed **+ Helpless** | MEDIUM |
 | G8.5 | `CombatRunner.cs:302` | No one can heal a Downed PC: Mosskin's heal filters `!p.IsDowned`, and Rally/Shielding effects are self-only | healing a Downed character skips the Injury Table (they are healed up) | MEDIUM |
 | G8.6 | `CombatRunner.cs:709-711`; `ICombatLog.cs` (`DeathSave` text) | Success is logged as **"Stabilised"** (mechanically nothing changes ✓) | no stabilise state; success = still Downed, still Helpless | LOW (wording) |
+| G8.7 | `CombatRunner.ResolveDeathSave` | A failed death save costs 1 Life Point and nothing else; no Injury Table | RULED: every time a PC takes Life Point damage they roll on the Injury Table (the table's weights and die are still OPEN, R6) | HIGH (blocked on R6) |
 
 Correct already: death save d20 11+ (`CombatRunner.cs:709`); a success changes nothing; there's no "Dying"
-state and no three-strikes. The failure branch (`LifePoints--`) is under R8: the Injury Table is STATED,
-but its link to Life Points and its weights are OPEN.
+state and no three-strikes. NPCs and monsters at 0 PD are simply out of the fight with no injury roll
+(`ApplyDamage`), which matches the RULED player-only Injury Table (R7 closed).
 
 ### §9 Heroic Opportunities (RULED)
 
@@ -198,7 +231,7 @@ but its link to Life Points and its weights are OPEN.
 
 | id | code | now | rule | sev |
 |---|---|---|---|---|
-| G10.1 | `CombatRunner.cs:717-719`; `AIBehaviour.cs:125-133` | Range is guessed: any power that attacks with PER or INT, or mentions "spaces", gets range 10. Vorn's melee Bite / Prey / Vicious Howl (PER) and Mosskin's Melee 3 powers hit from 10 squares | Small/Medium reach **1**; powers use their stated range | MEDIUM |
+| G10.1 | `CombatAbility.Reach` | **Monsters fixed in pass 1** (stated "Range N", else melee 1; Crushing Charge is now melee, not range 10). **PCs unchanged:** range is guessed: any power that attacks with PER or INT, or mentions "spaces", gets range 10. Vorn's melee Bite / Prey / Vicious Howl (PER) and Mosskin's Melee 3 powers hit from 10 squares | Small/Medium reach **1**; powers use their stated range | MEDIUM |
 | G10.2 | `CombatGrid.cs:167-197`; `CharacterBuilder.cs` | Close Blast N and Line N are modelled as a Close **Burst** N around the attacker (Vicious Howl, Exothermic Reaction, Fragrance: blasts; Secreted Resin: a line → single target) | blast/burst/line shapes per their keyword | MEDIUM |
 | G10.3 | — | No size; every creature is 1×1, reach 1 | size → space and reach table | LOW (all sim creatures are Medium) |
 | G10.4 | `CharacterBuilder.cs:138` | Stalk applies a "Concealed" condition that does nothing; no cover or concealment | Total Concealment: attacker −5 (no miss chance) | LOW |
@@ -216,7 +249,8 @@ but its link to Life Points and its weights are OPEN.
 | Build monster stats from attributes | **violated**: G2.1 (attack and damage use `def.pow/agi/int` via `GetStat`, `CombatRunner.cs:734`) |
 | Resistance on a multi-typed attack unless all types resisted | not violated: there are no multi-typed attacks (G4.2) |
 | Add Vulnerables or Shieldings together | not violated (Shielding replaces; Vulnerable is absent) |
-| Roll recharge for PCs / tick cooldowns for monsters | not violated (`CombatRunner.cs:259-261, 284`) |
+| Roll recharge dice for anyone (revised) | not violated since pass 1. Before it, monsters rolled a d6 every turn |
+| Roll injuries for NPCs or monsters, or let a PC take Life Point damage without an injury roll (new) | NPC half not violated; **PC half violated** (G8.7) |
 | Treat a successful death save as progress | not violated mechanically; the log says "Stabilised" (G8.6) |
 | "Dying" exists | not violated |
 | Half a Move to stand from Prone | not violated (Prone is inert — G7.6) |
@@ -242,6 +276,7 @@ Collected from the tables above:
 | Running, Charging | MEDIUM |
 | Vulnerable; multi-typed attacks (and so the all-types resistance rule); Immune | MEDIUM |
 | Rally spending between encounters (player choice) | MEDIUM |
+| Injury Table on Life Point loss (G8.7; weights OPEN, R6) | HIGH |
 | Downed → Helpless; healing a Downed character | MEDIUM |
 | Combat Maneuver (shift) | LOW |
 | Creature size and reach; cover and concealment; terrain | LOW |
@@ -262,9 +297,9 @@ Shielding and Rally, but every `Effect_*` is a stub that only writes a log line 
 | X.1 | `CombatRunner.cs:472` | PCs get **+1 to hit** on every attack | HIGH |
 | X.2 | `CombatRunner.cs:534` | PCs get **+2 damage** on every hit ("tree damage bonus") | HIGH |
 | X.3 | `CombatRunner.cs:299-311` | On Mosskin's turn, if any non-Downed ally is under 60 % PD, that ally spends a Rally and heals by its Rally value. It costs Mosskin's whole turn, but uses no power, cooldown or rule | HIGH (it's the party's main healing) |
-| X.4 | `CombatRunner.cs:533` | A crit doubles the whole damage roll, stat bonus included | MEDIUM — VOL_RULES doesn't say what a crit does (R3) |
-| X.5 | `CombatRunner.cs:473` | Flanking gives +2 to hit | MEDIUM — VOL_RULES defers the modifier to the GDD (R2) |
-| X.6 | `CombatRunner.cs:206` | Initiative is a d20 + AGI + PER roll, once per encounter | LOW — VOL_RULES gives the Initiative stat, not the roll |
+| ~~X.4~~ | — | moved to G3.7 (a crit is now RULED: maximum damage) | — |
+| ~~X.5~~ | `CombatRunner.cs:473` | Flanking gives +2 to hit — **matches the RULED +2** (R2 closed) | — |
+| ~~X.6~~ | — | moved to G1.10 (Initiative is now ruled) | — |
 | X.7 | `CombatRunner.cs:728` | Any damage roll is at least 1 | LOW |
 | X.8 | `CombatRunner.cs:386`; `AIBehaviour.cs:91,196` | Monsters never target a Downed PC | MEDIUM — hides G3.3/G8.4 |
 | X.9 | `CombatRunner.cs:516, 611, 653` | Powers keyed by **name substring**: "Cleave", "Unavoidable" (miss deals POW), "Triage" | LOW |
@@ -273,15 +308,18 @@ Shielding and Rally, but every `Effect_*` is a stub that only writes a log line 
 | X.12 | `CombatRunner.cs:216` | Combat ends after 30 rounds | LOW |
 | X.13 | `CombatRunner.cs:154-159` | Between encounters: conditions cleared, PC cooldowns **not** reset, enemy cooldowns irrelevant | LOW |
 | X.14 | `CombatRunner.cs:673-677` | Resistance is applied before Shielding | LOW — order unstated |
-| X.15 | `Combatant.cs:27` | "Wounded" is `IsBloodied` and uses ≤ half | LOW — rule says **below** half, and the name is the 4E term |
+| ~~X.15~~ | `Combatant.cs:27` | "Wounded" is `IsBloodied` and uses ≤ half — **matches the RULED "at or below half"**; only the name is the 4E term | — |
 | X.16 | `CombatRunner.cs:375-381` | Enemy AI looks up its def by **name substring** ("Champion" → `Instar_Soldier_T3_Elite`) | LOW |
 | X.17 | `GridPosition.cs:22` | Distance is Chebyshev (diagonals cost 1) | LOW — not stated in VOL_RULES |
-| X.18 | `CombatRunner.cs:805` | Every non-minion monster power defaults to Slashing before the formula is parsed | LOW |
+| ~~X.18~~ | — | ~~Every monster power defaulted to Slashing~~ — **CLOSED (pass 1)** | — |
+| X.19 | `CombatRunner.ResolveAttack`, `RollDamage` | PC powers with no damage (Chest Thump, Aggression) still deal **3 untyped damage** on a hit: the minimum-1 roll (X.7) plus the PC +2 (X.2). Seed 42 logs "takes 3  dmg" with a blank type | MEDIUM |
 
 Data notes, which disagree with their own descriptions rather than with VOL_RULES:
 - Stinger Jab says "Ongoing 3/8 Poison" but its effect is `ApplyCondition_Prone` (`Instar_Tier1.xml:281-284, 363-366`).
 - Twin Stinger says Weakened on a crit but applies Slowed on every hit (`:439-442`).
 - Pheromone Burst's "Close Burst 3" isn't parsed, so it's single-target (`:143`).
+- Forager Shove's damage formula is "No damage", but the minimum-1 roll (X.7) still deals 1 on a hit.
+- Crushing Charge ("charges up to 4 spaces") is melee reach 1 since pass 1; charge rules are G5.11.
 - Monster powers with `attackFormula` "Self" / "Free — Self" / "Self — Move" have no `" vs "`, so if used they resolve as an attack with stat 1 vs AD (`CombatRunner.cs:809-814, 734-745`).
 
 ---
@@ -291,24 +329,25 @@ Data notes, which disagree with their own descriptions rather than with VOL_RULE
 | id | question | why it matters to the code |
 |---|---|---|
 | R1 | **§2 attack rows UNDER REVIEW** (they conflict with `VoL_Defence_Formula`). Code: the monster attack bonus is an attribute (Champion POW +6; Spitter INT +8). Table at L11: +18 vs AD and +15 vs the three (Artillery ranged +20 / +17) | Implementing §2 means choosing an attack row. VOL_RULES says implement as written and flag it — confirm that's still the plan |
-| R2 | **Flanking / Combat Superiority modifier** is "the GDD's", not in VOL_RULES. Code: +2 (`CombatRunner.cs:473`) | Need the number (and whether CS from conditions uses the same one) |
-| R3 | **Crit damage** — VOL_RULES says when a crit happens, not what it does. Code doubles all damage (X.4). And does a natural 20 always hit? | Needed for G3.2 |
-| R4 | **Instar damage type** — §4 says "Instar attacks are Slashing", but also that a natural attack declares its own. The defs declare Piercing (stingers), Crushing (Mandibles, Charge) and Acid (Spitter) | Decide before fixing G4.1, which would make the Spitter's Acid actually Acid |
-| R5 | **Monster recharge vs CD** — §6 says monsters "roll a recharge die at the start of their turn", converted "as CD 2/3/6", and the must-not list forbids ticking monster cooldowns. Is a monster CD N a d6 roll (`round(6 ÷ faces)` as the expected value) or a countdown? The code rolls d6 | Decides how G6.1/G6.2 get fixed; CLAUDE.md also lists "the CD ladder for NPCs" as debt |
-| R6 | **§8 OPEN: Injury Table vs Life Points**, and its weights and die size. Code: a failed death save costs 1 Life Point; at 0 the PC dies (`CombatRunner.cs:711`); PC Life Points = STA | The Downed loop can't match §8 until this is settled |
-| R7 | **§8 OPEN: Injury Table for NPCs.** Code: an NPC at 0 PD dies outright (`CombatRunner.cs:685`) | — |
-| R8 | **Feared** — "no definition recorded". Chest Thump applies it and it does nothing | Needs a definition or the power needs rewording |
+| R2 | ~~Flanking modifier~~ — **RULED +2** (code already +2). Still open: does CS from conditions use the same +2? | Needed for G3.6 |
+| R3 | ~~Crit damage~~ — **RULED: maximum damage**; chance 5 % + floor((CUN × 2) ÷ 7). Still open: does a crit always hit? | G3.2, G3.7 |
+| R4 | ~~Instar damage type~~ — **RULED: per attack** | closed |
+| R5 | ~~Monster recharge vs CD~~ — **RULED: countdown for everyone, no dice** | closed by pass 1 |
+| R6 | **§8 OPEN: the Injury Table's weights and die size.** Ruled: every Life Point loss rolls on it. Code: a failed death save costs 1 Life Point; at 0 the PC dies; PC Life Points = STA | G8.7 can't be built until the table exists |
+| R7 | ~~Injury Table for NPCs~~ — **RULED: player-only** | closed (code matches) |
+| R8 | ~~Feared~~ — **RULED** (see G7.14) | closed |
 | R9 | **Squeezing** — no rule | Not used yet |
-| R10 | **Monster Level and Role fields** — EnemyDefs have only `dungeonLevel` and an AI behaviour. Are Level = dungeonLevel, Soldier caste = Soldier role and Spitter = Artillery (the assumptions above)? | Required for G2.x |
+| R10 | **Monster Level** — EnemyDefs have only `dungeonLevel`. Is Level = dungeonLevel? (Role is RULED and in the defs since pass 1.) | Required for G2.x |
 | R11 | **Rounding** in "highest attribute ÷ 3", "maxPD ÷ 4" and the role multipliers | Small, but the numbers above assume rounding down |
 | R12 | **Ongoing damage and Regen** are used by PC powers and monster descriptions, but VOL_RULES §7 doesn't define them (only §11's envelope) | Needed for X.10 |
-| R13 | **What CD N means precisely** — the code makes a CD 3 power unavailable for the next 3 rounds, so it's usable every 4th round | Confirm |
+| R13 | ~~What CD N means~~ — **RULED** (§6: set N on use, tick once per round, usable at 0). The code does exactly that: a CD 3 power used in round 1 is usable in round 4. (This row previously said "every 4th round"; that was wrong.) | closed |
+| R14 | **Provisional roles** added in pass 1 so loading doesn't fail: `Instar_Scout_Minion` and `Instar_Scout_Standard` = **Skirmisher**, `Instar_Forager_Standard` = **Brute**. Marked PROVISIONAL in the XML | Confirm or change; none is in the sim's encounter |
+| R15 | **VOL_RULES.md lags the pass-1 brief** in three places: §3 still says what a crit does "is not written down" and that the flanking modifier is "the GDD's"; §4 still says "Instar attacks are Slashing". This list follows the brief (max damage, +2, per attack) | Update VOL_RULES.md, or tell me the brief was wrong |
 
 ---
 
 ## Where CLAUDE.md disagrees with VOL_RULES
 
-These are for information. Fixing them is a separate CLAUDE.md change.
-- **"Rally / Resurgence: … Resurgence spends one to heal, once per dungeon."** VOL_RULES §8 has
-  **Defiance** (CD 5) and no Resurgence.
-- **"Wounded = half PD."** VOL_RULES: **below** half PD.
+Both fixed in pass 1 (`3e8f046`): CLAUDE.md now describes **Defiance** (CD 5) instead of Resurgence,
+and Wounded as **at or below** half max PD. Its cooldown, damage-type and role text was updated in the
+same commit.
