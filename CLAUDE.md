@@ -31,7 +31,9 @@ Assets/Scripts/
   Database/    DefLoader.cs             load order: Core defs -> Mod defs -> Mod patches
                DefDatabase<T>.cs        static registry per def type, keyed by defName
                DefHotReloader.cs        watches the Data folder in play mode
-  Defs/        BaseDef, AbilityDef, ArmourDef, WeaponDef, DamageTypeDef, RaceDef_EnemyDef (RaceDef + EnemyDef + ConditionDef)
+  Defs/        BaseDef, AbilityDef, ArmourDef, WeaponDef, RaceDef_EnemyDef (RaceDef + EnemyDef + ConditionDef)
+               DamageTypeDef.cs         DamageTypeDef + ConditionDef, and the parsers: DamageTypes (the 14),
+                                        DamageFormula (load-time check of enemy damage formulas), Dice (NdM)
   Patching/    PatchOperation.cs        Replace / AddToList / RemoveFromList — RimWorld-style XML patching
   Sim/         Headless.cs              BlueCrystal.Sim.Headless.Main — batch-mode entry point, writes summary.json
 Assets/StreamingAssets/Data/
@@ -40,6 +42,8 @@ Assets/StreamingAssets/Data/
   Mods/ExampleMod/Patches/Example_Patches.xml
 sim.ps1                                 runs the headless sim (see Verifying)
 docs/HEADLESS.md                        headless sim usage and summary.json format
+docs/VOL_RULES.md                       the VoL rules the code must match (extracted from D:\VoL\docs\)
+docs/RULES_GAP.md                       gap list: where the code disagrees with VOL_RULES.md
 ```
 
 Namespaces follow the folders: `BlueCrystal.Combat`, `.Database`, `.Defs`, `.Patching`, `.Abilities`, `.Sim`.
@@ -47,26 +51,27 @@ Namespaces follow the folders: `BlueCrystal.Combat`, `.Database`, `.Defs`, `.Pat
 ## How combat works (the parts an agent gets wrong)
 
 - **Attack roll:** d20 + attacker's best applicable stat vs target's weakest applicable defense; the attacker always picks the most favourable pair. Defenses: **Active Defense (AD)**, **Metal**, **Reflex**, **Moxie**. Stats: POW, AGI, STA, INT, CUN, PER.
-- **PD** is the hit-point pool (Passive Defense). Minions have PD 1. **Shielding** is temporary PD. **Wounded** = half PD.
-- **Rally / Resurgence:** a Rally is a resource; Resurgence spends one to heal, once per dungeon.
-- **Cooldowns:** PCs tick a flat cooldown down each round (`CooldownType` "AtWill" / "CD3" / "CD5" / "CD10" / "CD3Esc" = escalating). NPCs roll **recharge** at the start of their turn (`RechargeOn`). Do not make PCs roll recharge dice — that was a bug once.
+- **PD** is the hit-point pool (Passive Defense). Minions have PD 1. **Shielding** is temporary PD. **Wounded** = at or below half max PD (`IsBloodied`).
+- **Rally / Defiance:** a Rally is a resource (Rally value = max PD ÷ 4). **Defiance** is universal: Standard Action, **CD 5**, spend a Rally, recover PD = Rally value, +2 all defenses until the start of your next turn; not while Downed. It replaces Resurgence (and 4E Second Wind). Not implemented yet — see `docs/RULES_GAP.md`.
+- **Cooldowns:** nobody rolls recharge dice — players and monsters alike. Using an ability sets `CD = N` (`CooldownType` "AtWill" / "CD<N>" / "CD<N>Esc" = escalating), it ticks down once per round at the end of the round, and it is usable at 0. Monster `<rechargeOn>` in the XML is converted at load by the VoL ladder (4–6 → CD 2, 5–6 → CD 3, 6 → CD 6); `<cooldown>N</cooldown>` is read directly. Cooldowns carry over between encounters.
 - **Conditions** are tracked in `ActiveCondition`; a condition with a magnitude stores it in `Value` (e.g. a Moxie penalty subtracted in `GetDefense`). A condition must be *applied mechanically*, not just logged — Feared/Weakened were once tracked but inert.
 - **Forced movement:** Shunt = someone moves you; Combat Maneuver = you move yourself. Combat Maneuvers do not provoke.
-- **Damage types:** 14 — Piercing, Slashing, Crushing; Acid, Air, Earth, Electricity, Fire, Star, Void, Water, Sonic; Mind, Poison. **Resistance applies only if the target resists every type the attack deals.** Weapon attacks take their type from the weapon; natural attacks declare their own. Instar attacks are Slashing.
+- **Damage types:** 14 — Piercing, Slashing, Crushing; Acid, Air, Earth, Electricity, Fire, Star, Void, Water, Sonic; Mind, Poison. **Resistance applies only if the target resists every type the attack deals.** Weapon attacks take their type from the weapon; natural attacks declare their own — Instar damage type is per attack, from its `damageFormula`. A damage formula naming an unknown type is a load error, never a fallback to Slashing.
 - **Instar** are the antagonist faction (castes: Scout, Forager, Soldier, Spitter, Elite). Tier 1 = dungeon levels 1–4, `Instar_Tier1.xml` — but that file also holds the T3 variants the sim's hard-coded encounter uses (`Instar_Soldier_T3_Standard`, `Instar_Soldier_T3_Elite`, `Instar_Spitter_T3_Standard`).
+- **Every EnemyDef needs a `<role>`** (Brute, Soldier, Skirmisher, Controller, Lurker, Artillery); a missing one is a load error. Soldier caste = Soldier, Spitter = Artillery. Scout = Skirmisher and Forager = Brute are provisional until Travis rules. Artillery AI prefers ranged abilities and backs away from an adjacent target.
 
-The authoritative rules are in the design docs, not in this file. If they disagree with the code, **the docs win and the code has a bug** — but ask before changing a rule the sim depends on. Docs: `D:\VoL\docs\` (VoL_Monster_Math.md, VoL_Conditions.md, VoL_Action_Economy.md, VoL_Creature_Categories.md, VoL_Conversion_Baseline.md); the Combat GDD is `D:\VoL\BlueCrystal_CombatGDD_v13.docx` or later.
+The authoritative rules are in the design docs, not in this file. If they disagree with the code, **the docs win and the code has a bug** — but ask before changing a rule the sim depends on. The extract the code is checked against is `docs/VOL_RULES.md`. Docs: `D:\VoL\docs\` (VoL_Monster_Math.md, VoL_Conditions.md, VoL_Action_Economy.md, VoL_Creature_Categories.md, VoL_Conversion_Baseline.md); the Combat GDD is `D:\VoL\BlueCrystal_CombatGDD_v13.docx` or later.
 
 ## Known debt (do not "fix" in passing; each is its own task)
 
-- The Unity code predates most of the VoL conversion: Monster Math (stats from level + role + tier), the all-types resistance rule, the CD ladder for NPCs, Heroic Opportunities, the Downed/death-save loop. A rules re-sync is planned and needs a gap list first.
+- The Unity code predates most of the VoL conversion: Monster Math (stats from level + role + tier), the all-types resistance rule, Heroic Opportunities, Defiance, saving throws and most conditions, the Downed/death-save loop. The gap list is `docs/RULES_GAP.md`; pass 1 (cooldowns, dice, damage types, monster movement, roles) is done.
 - `Assets/StreamingAssets/Data/Core/Defs/{WeaponDefs,ArmourDefs,...}` — a literal brace-named folder from a bad `mkdir`; and `Assets/Streaming Assets/` (with a space) is an empty stray. Both safe to delete, with their `.meta`.
 - PC abilities in `CharacterBuilder.cs` should migrate to `AbilityDefs/*.xml`.
 
 ## Verifying your work
 
 1. **Quick:** `dotnet build "Assembly-CSharp.csproj"` from the project root catches compile errors without Unity. (The `.csproj` is regenerated by Unity and gitignored; don't commit it.) It lists every file by name (`<Compile Include>`), so a **new** `.cs` file is not compiled until Unity regenerates it — open the Editor once, or add the `<Compile Include>` line locally.
-2. **Real:** the headless sim — `.\sim.ps1 <encounterCount> <seed>` (defaults 10 and 0 = random). The Editor must be closed (it exits with code 2 if the project is locked). It prints the path of `summary.json` under `Documents\BlueCrystal\CombatLogs\headless\run_*\`, next to `combat_log.txt`; same seed = same run. The encounter is hard-coded in `CombatRunner.BuildEncounter`, so there is no encounter-file argument yet. See `docs/HEADLESS.md`. For the on-screen path: open the Editor, press Play, read `Documents\BlueCrystal\CombatLogs\`.
+2. **Real:** the headless sim — `.\sim.ps1 <encounterCount> <seed>` (defaults 10 and 0 = random). The Editor must be closed (it exits with code 2 if the project is locked). It exits 1 if any def fails to load (bad XML, unknown damage type, missing role). It prints the path of `summary.json` under `Documents\BlueCrystal\CombatLogs\headless\run_*\`, next to `combat_log.txt`; same seed = same run. The encounter is hard-coded in `CombatRunner.BuildEncounter`, so there is no encounter-file argument yet. See `docs/HEADLESS.md`. For the on-screen path: open the Editor, press Play, read `Documents\BlueCrystal\CombatLogs\`.
 3. Read the log for the things that have gone wrong before: an ability dealing 0 or 1 damage (empty `damageFormula`), a token vanishing, melee units stopping after one step, conditions applied to dead targets, a duplicate XML root breaking def loading.
 
 ## Working with Travis
