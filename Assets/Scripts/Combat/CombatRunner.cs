@@ -512,13 +512,24 @@ namespace BlueCrystal.Combat
             if (!InReach(actor, target, reach))
             {
                 var alt = pickInReach(foes.Where(f => f.IsAlive && !f.IsDowned && InReach(actor, f, reach)).ToList());
-                if (alt == null)
+                if (alt != null) target = alt;
+                else if (mayMove && actor.CanMove)
+                {
+                    // Standard Action spent as a second Move (VoL §5): close in, no attack this turn
+                    turn.SpendStandard();
+                    var path2 = _grid.MoveToward(actor, _grid.GetPosition(target), actor.EffectiveSpeed, reach);
+                    _log.LogStatus(path2.Count > 0
+                        ? $"    {actor.Name} spends its Standard Action to move {path2.Count} more space(s) toward {target.Name}"
+                        : $"    {actor.Name} couldn't reach {target.Name} (blocked)");
+                    ShowMove(actor, path2);
+                    yield break;
+                }
+                else
                 {
                     _log.LogStatus($"    {actor.Name} couldn't reach {target.Name}" +
                                    (!actor.CanMove ? " (can't move)" : ""));
                     yield break;
                 }
-                target = alt;
             }
 
             turn.SpendStandard();
