@@ -10,6 +10,8 @@ namespace BlueCrystal.Combat
         public bool   IsPlayerCharacter;
         public bool   IsMinion;
         public bool   IsPrime;
+        /// <summary>Monster role (VoL §2): Brute, Soldier, Skirmisher, Controller, Lurker, Artillery. Null for PCs.</summary>
+        public string Role;
 
         public int POW, AGI, STA, INT, CUN, PER;
         public int AD, Reflex, Moxie, Metal;
@@ -83,6 +85,22 @@ namespace BlueCrystal.Combat
         public bool   GrantsRally;
         public int    FixedDamage;
         public string Description;
+
+        /// <summary>
+        /// Range in spaces when the def states one ("Range 8"); 1 = melee; 0 = not stated.
+        /// Monster abilities always set it. The hard-coded PCs leave it 0 and use the heuristic in Reach.
+        /// </summary>
+        public int Range;
+
+        /// <summary>
+        /// How far this ability reaches. Range if set; otherwise the old PC heuristic:
+        /// INT/PER attacks and descriptions mentioning "spaces" reach 10, everything else 1.
+        /// </summary>
+        public int Reach => Range > 0 ? Range
+            : (AttackStat == "PER" || AttackStat == "INT" ||
+               (!string.IsNullOrEmpty(Description) && Description.Contains("spaces"))) ? 10 : 1;
+
+        public bool IsRanged => Reach > 1;
 
         // ── Extended fields ───────────────────────────────────────────────────
 

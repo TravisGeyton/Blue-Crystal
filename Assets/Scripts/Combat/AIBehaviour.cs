@@ -14,7 +14,9 @@ namespace BlueCrystal.Combat
         /// <summary>
         /// Decide what action to take this turn.
         /// Returns an AIDecision describing what the enemy wants to do.
-        /// The CombatSimulator executes the decision.
+        /// The CombatRunner executes the decision. An Attack decision means "close to the
+        /// ability's reach with the Move action if needed, then attack" — return Attack whenever
+        /// the monster wants to fight, even when the target is out of reach.
         /// </summary>
         AIDecision Decide(Combatant self, CombatGrid grid,
                           List<Combatant> enemies, List<Combatant> allies);
@@ -34,6 +36,8 @@ namespace BlueCrystal.Combat
         public CombatAbility Ability;          // Which ability to use
         public GridPosition  MoveDestination;  // Where to move (if Action == Move or Retreat)
         public string        Reasoning;        // Debug text explaining the decision
+        /// <summary>For Move/Retreat: stop this many spaces from MoveDestination (0 = on it).</summary>
+        public int           StopAtRange = 1;
 
         public static AIDecision MakeAttack(Combatant target, CombatAbility ability, string reason)
             => new AIDecision { Action=ActionType.Attack, Target=target, Ability=ability, Reasoning=reason };
@@ -41,8 +45,8 @@ namespace BlueCrystal.Combat
         public static AIDecision MakeMove(GridPosition dest, Combatant toward, string reason)
             => new AIDecision { Action=ActionType.Move, MoveDestination=dest, Target=toward, Reasoning=reason };
 
-        public static AIDecision MakeRetreat(GridPosition dest, string reason)
-            => new AIDecision { Action=ActionType.Retreat, MoveDestination=dest, Reasoning=reason };
+        public static AIDecision MakeRetreat(GridPosition dest, string reason, int stopAtRange = 0)
+            => new AIDecision { Action=ActionType.Retreat, MoveDestination=dest, Reasoning=reason, StopAtRange=stopAtRange };
 
         public static AIDecision MakeWait(string reason)
             => new AIDecision { Action=ActionType.Wait, Reasoning=reason };
@@ -78,8 +82,47 @@ namespace BlueCrystal.Combat
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // SHARED HELPERS
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public static class AIUtil
+    {
+        /// <summary>
+        /// The ability a monster uses this turn: a ready cooldown ability first, else an at-will.
+        /// Artillery prefers ranged: ready ranged CD, ranged at-will, then melee CD, melee at-will.
+        /// </summary>
+        public static CombatAbility BestAbility(Combatant self)
+        {
+            var ready = self.CooldownAbilities.Where(a => !a.IsOnCooldown).ToList();
+            if (self.Role == "Artillery")
+                return ready.FirstOrDefault(a => a.IsRanged)
+                    ?? self.AtWills.FirstOrDefault(a => a.IsRanged)
+                    ?? ready.FirstOrDefault()
+                    ?? self.AtWills.FirstOrDefault();
+            return ready.FirstOrDefault() ?? self.AtWills.FirstOrDefault();
+        }
+
+        /// <summary>A point `speed` spaces directly away from `threat`, clamped to the grid.</summary>
+        public static GridPosition FleePoint(CombatGrid grid, GridPosition self, GridPosition threat, int speed)
+        {
+            int dx = self.X - threat.X, dy = self.Y - threat.Y;
+            int sx = dx == 0 ? 0 : (dx > 0 ? 1 : -1);
+            int sy = dy == 0 ? 0 : (dy > 0 ? 1 : -1);
+            return grid.Clamp(new GridPosition(self.X + sx * speed, self.Y + sy * speed));
+        }
+
+        public static string RangeReason(GridPosition self, GridPosition target, Combatant t, CombatAbility a)
+        {
+            int d = self.DistanceTo(target);
+            return d <= a.Reach
+                ? $"In range of {t.Name}, using {a.Name}"
+                : $"Closing on {t.Name} ({d} away, reach {a.Reach}) to use {a.Name}";
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // AI_AGGRESSIVE
-    // Move toward nearest enemy and attack. No retreating.
+    // Close on the nearest enemy and attack. No retreating.
     // Used by Soldiers.
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -91,51 +134,17 @@ namespace BlueCrystal.Combat
             var target = grid.GetNearest(self, enemies);
             if (target == null) return AIDecision.MakeWait("No targets");
 
-            var selfPos   = grid.GetPosition(self);
-            var targetPos = grid.GetPosition(target);
-
-            // Get best available ability
-            var ability = GetBestAbility(self, grid, target);
+            var ability = AIUtil.BestAbility(self);
             if (ability == null) return AIDecision.MakeWait("No abilities");
 
-            int requiredRange = GetAbilityRange(ability);
-
-            // If in range — attack
-            if (selfPos.DistanceTo(targetPos) <= requiredRange)
-                return AIDecision.MakeAttack(target, ability,
-                    $"In range of {target.Name}, using {ability.Name}");
-
-            // Otherwise move toward target
-            var dest = selfPos.StepToward(targetPos);
-            return AIDecision.MakeMove(dest, target,
-                $"Moving toward {target.Name} at {targetPos}");
-        }
-
-        protected CombatAbility GetBestAbility(Combatant self, CombatGrid grid,
-                                                 Combatant target)
-        {
-            // Prefer a cooldown ability that is ready (CD 0)
-            var recharge = self.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown);
-            if (recharge != null) return recharge;
-
-            // Pick at-will that can reach target
-            return self.AtWills.FirstOrDefault();
-        }
-
-        protected int GetAbilityRange(CombatAbility ability)
-        {
-            if (ability == null) return 1;
-            // Ranged abilities — check for Range property in description
-            if (!string.IsNullOrEmpty(ability.Description) &&
-                ability.Description.Contains("spaces"))
-                return 10; // default ranged range
-            return 1; // default melee
+            return AIDecision.MakeAttack(target, ability,
+                AIUtil.RangeReason(grid.GetPosition(self), grid.GetPosition(target), target, ability));
         }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
     // AI_MINDLESS
-    // Move toward nearest target. Attack if adjacent. Never retreats.
+    // Close on the nearest target and attack with its first at-will. Never retreats.
     // Used by unintelligent creatures reacting to stimuli.
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -144,25 +153,17 @@ namespace BlueCrystal.Combat
         public AIDecision Decide(Combatant self, CombatGrid grid,
                                   List<Combatant> enemies, List<Combatant> allies)
         {
-            var selfPos = grid.GetPosition(self);
-
             // React to whatever last hurt it — for now, nearest enemy
             var target = grid.GetNearest(self, enemies);
             if (target == null) return AIDecision.MakeWait("Nothing to react to");
 
             var targetPos = grid.GetPosition(target);
+            var atWill = self.AtWills.FirstOrDefault();
+            if (atWill == null)
+                return AIDecision.MakeMove(targetPos, target, "Moving toward nearest stimulus");
 
-            // If adjacent — attack
-            if (selfPos.IsAdjacent(targetPos))
-            {
-                var atWill = self.AtWills.FirstOrDefault();
-                if (atWill != null)
-                    return AIDecision.MakeAttack(target, atWill, "Adjacent — attacking");
-            }
-
-            // Move toward nearest
-            return AIDecision.MakeMove(selfPos.StepToward(targetPos), target,
-                "Moving toward nearest stimulus");
+            return AIDecision.MakeAttack(target, atWill,
+                AIUtil.RangeReason(grid.GetPosition(self), targetPos, target, atWill));
         }
     }
 
@@ -184,11 +185,8 @@ namespace BlueCrystal.Combat
             {
                 var nearestAlly = grid.GetNearest(self, allies);
                 if (nearestAlly != null)
-                {
-                    var allyPos = grid.GetPosition(nearestAlly);
-                    return AIDecision.MakeRetreat(selfPos.StepToward(allyPos),
-                        "Bloodied — retreating to allies");
-                }
+                    return AIDecision.MakeRetreat(grid.GetPosition(nearestAlly),
+                        "Bloodied — retreating to allies", stopAtRange: 1);
             }
 
             // Target the most isolated enemy (fewest ally neighbours)
@@ -201,17 +199,11 @@ namespace BlueCrystal.Combat
 
             if (target == null) return AIDecision.MakeWait("No suitable prey");
 
-            var targetPos = grid.GetPosition(target);
-            var ability   = self.AtWills.FirstOrDefault();
+            var ability = AIUtil.BestAbility(self);
             if (ability == null) return AIDecision.MakeWait("No abilities");
 
-            // If in range — attack
-            if (selfPos.DistanceTo(targetPos) <= 1)
-                return AIDecision.MakeAttack(target, ability,
-                    $"Isolated prey: {target.Name}");
-
-            return AIDecision.MakeMove(selfPos.StepToward(targetPos), target,
-                $"Stalking isolated {target.Name}");
+            return AIDecision.MakeAttack(target, ability,
+                $"Isolated prey: {AIUtil.RangeReason(selfPos, grid.GetPosition(target), target, ability)}");
         }
     }
 
@@ -234,8 +226,7 @@ namespace BlueCrystal.Combat
 
             var enemyPos = grid.GetPosition(nearestEnemy);
 
-            // Try to find a retreat direction — away from nearest enemy
-            GridPosition retreatPos = selfPos;
+            // Retreat away from the nearest enemy if the first step is open
             int dx = selfPos.X - enemyPos.X;
             int dy = selfPos.Y - enemyPos.Y;
             int sx = dx == 0 ? 0 : (dx > 0 ? 1 : -1);
@@ -243,9 +234,8 @@ namespace BlueCrystal.Combat
             var candidate = new GridPosition(selfPos.X + sx, selfPos.Y + sy);
 
             if (grid.IsPassable(candidate))
-            {
-                return AIDecision.MakeRetreat(candidate, "Fleeing from threat");
-            }
+                return AIDecision.MakeRetreat(AIUtil.FleePoint(grid, selfPos, enemyPos, self.Speed),
+                    "Fleeing from threat");
 
             // Cornered — fight back
             var ability = self.AtWills.FirstOrDefault();
@@ -282,37 +272,31 @@ namespace BlueCrystal.Combat
                     int sy = dy == 0 ? 0 : (dy > 0 ? 1 : -1);
                     var flee = new GridPosition(selfPos.X + sx, selfPos.Y + sy);
                     if (grid.IsPassable(flee))
-                        return AIDecision.MakeRetreat(flee, "Scout bloodied — fleeing");
+                        return AIDecision.MakeRetreat(AIUtil.FleePoint(grid, selfPos, ePos, self.Speed),
+                            "Scout bloodied — fleeing");
                 }
             }
 
             // Use pheromone burst (cooldown) if ready — even at range
-            var recharge = self.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown);
-            if (recharge != null)
+            var burst = self.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown);
+            if (burst != null)
             {
                 var burstTarget = grid.GetNearest(self, enemies);
                 if (burstTarget != null)
-                {
-                    return AIDecision.MakeAttack(burstTarget, recharge,
-                        "Scout uses Pheromone Burst!");
-                }
+                    return AIDecision.MakeAttack(burstTarget, burst, "Scout uses Pheromone Burst!");
             }
 
-            // Attack nearest if adjacent, then try to back away
+            // Close on the nearest and attack
             var target = grid.GetNearest(self, enemies);
             if (target == null) return AIDecision.MakeWait("No targets");
 
             var targetPos = grid.GetPosition(target);
-            if (selfPos.IsAdjacent(targetPos))
-            {
-                var atWill = self.AtWills.FirstOrDefault();
-                if (atWill != null)
-                    return AIDecision.MakeAttack(target, atWill, "Scout attacks then plans retreat");
-            }
+            var atWill = self.AtWills.FirstOrDefault();
+            if (atWill == null)
+                return AIDecision.MakeMove(targetPos, target, "Scout moving to attack range");
 
-            // Move into range
-            return AIDecision.MakeMove(selfPos.StepToward(targetPos), target,
-                "Scout moving to attack range");
+            return AIDecision.MakeAttack(target, atWill,
+                AIUtil.RangeReason(selfPos, targetPos, target, atWill));
         }
     }
 }

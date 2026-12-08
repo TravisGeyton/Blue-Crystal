@@ -302,8 +302,7 @@ namespace BlueCrystal.Combat
                        ?? actor.AtWills.FirstOrDefault();
             if (ability == null) yield break;
 
-            bool isRanged = IsRangedAbility(ability);
-            int  range    = isRanged ? 10 : 1;
+            int  range    = ability.Reach;
 
             // Always refresh live enemies at the moment of acting
             // (other combatants may have killed some since turn order started)
@@ -380,18 +379,29 @@ namespace BlueCrystal.Combat
                 case AIDecision.ActionType.Attack:
                     if (decision.Target != null && decision.Ability != null)
                     {
-                        // Move into range first if needed
-                        int range = IsRangedAbility(decision.Ability) ? 10 : 1;
-                        if (!_grid.IsInMeleeRange(actor, decision.Target, range))
+                        // Move Action first (VoL §5: Move + Standard): close to the ability's reach,
+                        // or — Artillery with a ranged ability — back away from an adjacent target.
+                        int range = decision.Ability.Reach;
+                        var targetPos = _grid.GetPosition(decision.Target);
+                        List<GridPosition> path = null;
+                        if (actor.Role == "Artillery" && decision.Ability.IsRanged &&
+                            _grid.IsInMeleeRange(actor, decision.Target, 1))
                         {
-                            var path = _grid.MoveToward(actor,
-                                _grid.GetPosition(decision.Target), actor.Speed, range);
+                            path = _grid.MoveAwayFrom(actor, targetPos, actor.Speed, range);
                             if (path.Count > 0)
-                            {
-                                Visual?.HighlightPath(path);
-                                Visual?.UpdateToken(actor);
-                                yield return Wait(ActionDelay * 0.5f);
-                            }
+                                _log.LogStatus($"    {actor.Name} backs away {path.Count} space(s) from {decision.Target.Name}");
+                        }
+                        else if (!_grid.IsInMeleeRange(actor, decision.Target, range))
+                        {
+                            path = _grid.MoveToward(actor, targetPos, actor.Speed, range);
+                            if (path.Count > 0)
+                                _log.LogStatus($"    {actor.Name} moves {path.Count} space(s) toward {decision.Target.Name}");
+                        }
+                        if (path != null && path.Count > 0)
+                        {
+                            Visual?.HighlightPath(path);
+                            Visual?.UpdateToken(actor);
+                            yield return Wait(ActionDelay * 0.5f);
                         }
 
                         if (_grid.IsInMeleeRange(actor, decision.Target, range))
@@ -410,7 +420,7 @@ namespace BlueCrystal.Combat
                 case AIDecision.ActionType.Move:
                 case AIDecision.ActionType.Retreat:
                     var movePath = _grid.MoveToward(actor, decision.MoveDestination,
-                                                     actor.Speed);
+                                                     actor.Speed, decision.StopAtRange);
                     if (movePath.Count > 0)
                     {
                         Visual?.HighlightPath(movePath);
@@ -698,10 +708,6 @@ namespace BlueCrystal.Combat
 
         // ── Helpers ───────────────────────────────────────────────────────────
 
-        bool IsRangedAbility(CombatAbility ab)
-            => ab != null && (ab.AttackStat=="PER" || ab.AttackStat=="INT" ||
-               (!string.IsNullOrEmpty(ab.Description) && ab.Description.Contains("spaces")));
-
         int RollDamage(Combatant a, CombatAbility ab)
         {
             int t = 0;
@@ -751,6 +757,16 @@ namespace BlueCrystal.Combat
             ab.WeaponDie      = groups.Count > 0 ? "d" + groups[0].sides : null;
             ab.BonusDice      = groups.Count > 1 ? $"{groups[1].count}d{groups[1].sides}" : null;
         }
+        static readonly System.Text.RegularExpressions.Regex RangeText =
+            new System.Text.RegularExpressions.Regex(@"\b[Rr]ange (\d+)");
+
+        /// <summary>A monster ability's reach: "Range N" in its attack formula or description, else melee (1).</summary>
+        static int StatedRange(EnemyAbilityEntry e)
+        {
+            var m = RangeText.Match((e.attackFormula ?? "") + " " + (e.description ?? ""));
+            return m.Success ? int.Parse(m.Groups[1].Value) : 1;
+        }
+
         /// <summary>
         /// The damage type of a monster ability, from the types EnemyDef checked at load.
         /// CombatAbility carries one type; a multi-typed attack needs the all-types resistance
@@ -820,6 +836,7 @@ namespace BlueCrystal.Combat
                 Name         = e.name,
                 CooldownType = cooldown > 0 ? $"CD{cooldown}" : "AtWill",
                 Description  = e.description,
+                Range        = StatedRange(e),
                 FixedDamage  = def.IsMinion ? def.minionFixedDamage : 0,
                 DamageType   = def.IsMinion ? def.minionDamageType : ""
             };

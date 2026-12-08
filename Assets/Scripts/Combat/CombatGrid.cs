@@ -228,6 +228,43 @@ namespace BlueCrystal.Combat
         }
 
         /// <summary>
+        /// Move a combatant up to `speed` spaces directly away from `threat`, stopping once it is
+        /// `stopAtDistance` away. Each step takes the passable neighbour that most increases the
+        /// distance (ties: lowest X, then lowest Y, so runs replay). Returns the path taken.
+        /// </summary>
+        public List<GridPosition> MoveAwayFrom(Combatant mover, GridPosition threat,
+                                                int speed, int stopAtDistance)
+        {
+            var path = new List<GridPosition>();
+            if (!TryGetPosition(mover, out var current)) return path;
+
+            int remaining = speed;
+            while (remaining > 0 && current.DistanceTo(threat) < stopAtDistance)
+            {
+                int here = current.DistanceTo(threat);
+                var options = current.Neighbours()
+                    .Where(p => IsPassable(p) && p.DistanceTo(threat) > here)
+                    .OrderByDescending(p => p.DistanceTo(threat))
+                    .ThenBy(p => p.X).ThenBy(p => p.Y)
+                    .ToList();
+                if (options.Count == 0) break; // cornered
+
+                var next = options[0];
+                _occupants[current.X, current.Y] = null;
+                _occupants[next.X, next.Y] = mover;
+                _positions[mover] = next;
+                path.Add(next);
+                current = next;
+                remaining--;
+            }
+            return path;
+        }
+
+        /// <summary>The nearest in-bounds position.</summary>
+        public GridPosition Clamp(GridPosition p)
+            => new GridPosition(Mathf.Clamp(p.X, 0, Width - 1), Mathf.Clamp(p.Y, 0, Height - 1));
+
+        /// <summary>
         /// Returns the best passable step from `from` toward `target`.
         /// Tries the direct step first, then all 8 neighbours ordered by distance to target.
         /// Returns `from` unchanged if no passable neighbour exists.
