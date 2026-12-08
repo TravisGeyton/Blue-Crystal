@@ -38,7 +38,7 @@ Not touched by pass 1 (pass 2 and 3): conditions and saving throws, monster stat
 **Seed 42 (2 encounters) after pass 2:** Party wins both, 15 and 10 rounds; saves, CS, Prone/stand-up,
 Feared flight, Ongoing Acid ticks, max-damage crits, second-Move, OAs and Defiance all appear in the log.
 
-**Flags from pass 2 (need a ruling, see R16–R19):** no stated duration → save ends; Feared vs Metal (§7)
+**Flags from pass 2 (R16–R19 — all RULED 2026-12-08, closed):** no stated duration → save ends; Feared vs Metal (§7)
 vs Chest Thump vs Moxie (§12); Aggression Weakened vs −2 attacks; §3 doesn't yet state the crit order the
 pass-2 brief gave (hit first, then crit).
 
@@ -313,7 +313,7 @@ Shielding and Rally, but every `Effect_*` is a stub that only writes a log line 
 |---|---|---|---|
 | X.1 | `CombatRunner.cs:472` | PCs get **+1 to hit** on every attack | HIGH |
 | X.2 | `CombatRunner.cs:534` | PCs get **+2 damage** on every hit ("tree damage bonus") | HIGH |
-| X.3 | `CombatRunner.cs:299-311` | On Mosskin's turn, if any non-Downed ally is under 60 % PD, that ally spends a Rally and heals by its Rally value. It costs Mosskin's whole turn, but uses no power, cooldown or rule | HIGH (it's the party's main healing) |
+| ~~X.3~~ — **RULED: intended** (VOL_RULES §12, the 4E healing-word pattern: target spends a Rally) | `CombatRunner.cs:299-311` | On Mosskin's turn, if any non-Downed ally is under 60 % PD, that ally spends a Rally and heals by its Rally value. It costs Mosskin's whole turn, but uses no power, cooldown or rule | HIGH (it's the party's main healing) |
 | ~~X.4~~ | — | moved to G3.7 (a crit is now RULED: maximum damage) | — |
 | ~~X.5~~ | `CombatRunner.cs:473` | Flanking gives +2 to hit — **matches the RULED +2** (R2 closed) | — |
 | ~~X.6~~ | — | moved to G1.10 (Initiative is now ruled) | — |
@@ -357,10 +357,10 @@ Data notes, which disagree with their own descriptions rather than with VOL_RULE
 | R11 | **Rounding** in "highest attribute ÷ 3", "maxPD ÷ 4" and the role multipliers | Small, but the numbers above assume rounding down |
 | R12 | ~~Ongoing damage and Regen~~ — **RULED (VOL_RULES §7)**, implemented in pass 2. are used by PC powers and monster descriptions, but VOL_RULES §7 doesn't define them (only §11's envelope) | Needed for X.10 |
 | R13 | ~~What CD N means~~ — **RULED** (§6: set N on use, tick once per round, usable at 0). The code does exactly that: a CD 3 power used in round 1 is usable in round 4. (This row previously said "every 4th round"; that was wrong.) | closed |
-| R16 | **Default condition duration.** A monster power that names a condition without a duration ("until the end of its next turn") is treated as **save ends**; PC powers likewise unless coded otherwise | Every Prone/Slowed/Weakened without stated text depends on it |
-| R17 | **Feared target defense.** VOL_RULES §7 says Feared attacks target Metal; §12 says Chest Thump is STA vs **Moxie**. Code keeps Moxie (the ability's own line) | Grukka's Chest Thump hit chance |
-| R18 | **Aggression's secondary**: code applies Weakened (half damage), the ability comment says −2 to attacks (§12 open). `// RULING NEEDED` in `CharacterBuilder.cs` | Champion damage output while Aggression lands |
-| R19 | **Crit order text.** The pass-2 brief says "resolve the hit, then roll crit on a hit; natural 20 not special" and the code does that, but VOL_RULES §3 on disk states only the chance and max damage | Add the order to §3 so the doc and code agree |
+| R16 | ~~Default condition duration~~ — **RULED (§3): no stated duration = save ends**; the code already does this. A monster power that names a condition without a duration ("until the end of its next turn") is treated as **save ends**; PC powers likewise unless coded otherwise | Every Prone/Slowed/Weakened without stated text depends on it |
+| R17 | ~~Feared target defense~~ — **RULED (§7): whatever the ability says**; Chest Thump stays vs Moxie. VOL_RULES §7 says Feared attacks target Metal; §12 says Chest Thump is STA vs **Moxie**. Code keeps Moxie (the ability's own line) | Grukka's Chest Thump hit chance |
+| R18 | ~~Aggression's secondary~~ — **RULED (§12): Weakened**; the "−2 to attacks" comment was stale and is removed. code applies Weakened (half damage), the ability comment says −2 to attacks (§12 open). `// RULING NEEDED` in `CharacterBuilder.cs` | Champion damage output while Aggression lands |
+| R19 | ~~Crit order text~~ — **RULED (§3): hit first, only a hit rolls crit, natural 20 not special**; matches the code. The pass-2 brief says "resolve the hit, then roll crit on a hit; natural 20 not special" and the code does that, but VOL_RULES §3 on disk states only the chance and max damage | Add the order to §3 so the doc and code agree |
 | R20 | **Elite +2 saves / Prime +5 saves** (G2.7, G2.8) not applied; saves are a flat d20 11+ for everyone | Pass 3 (tier traits) |
 | R14 | **Provisional roles** added in pass 1 so loading doesn't fail: `Instar_Scout_Minion` and `Instar_Scout_Standard` = **Skirmisher**, `Instar_Forager_Standard` = **Brute**. Marked PROVISIONAL in the XML | Confirm or change; none is in the sim's encounter |
 

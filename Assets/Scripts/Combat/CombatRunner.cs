@@ -611,7 +611,7 @@ namespace BlueCrystal.Combat
                 yield break;
             }
 
-            // Mosskin heals wounded allies before attacking (RULES_GAP X.3: no rule covers this)
+            // Mosskin heals wounded allies before attacking: the target spends a Rally (VOL_RULES §12, intended)
             if (actor.Name.Contains("Mosskin") && turn.CanUseStandard)
             {
                 var wounded = party.Where(p=>p.IsAlive&&!p.IsDowned&&p.CurrentPD<p.MaxPD*0.6f&&p.Rallies>0)
