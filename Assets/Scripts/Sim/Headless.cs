@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using BlueCrystal.Combat;
+using BlueCrystal.Database;
+using UnityEngine;
+
+namespace BlueCrystal.Sim
+{
+    /// <summary>
+    /// Headless combat simulation for Unity batch mode:
+    ///
+    ///   Unity.exe -batchmode -nographics -quit -projectPath &lt;root&gt;
+    ///             -executeMethod BlueCrystal.Sim.Headless.Main
+    ///             [-encounterCount N] [-seed N] [-outDir path]
+    ///
+    /// Writes &lt;outDir&gt;/run_&lt;timestamp&gt;_seed&lt;seed&gt;/combat_log.txt and summary.json,
+    /// and prints "SUMMARY_PATH=&lt;path&gt;" to the Unity log. See docs/HEADLESS.md.
+    /// </summary>
+    public static class Headless
+    {
+        public const string SummaryMarker = "SUMMARY_PATH=";
+
+        public static void Main()
+        {
+            int exitCode;
+            try
+            {
+                var summary = Run(Environment.GetCommandLineArgs());
+                Debug.Log(SummaryMarker + summary);
+                exitCode = 0;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[BlueCrystal.Sim] Headless run failed: " + ex);
+                exitCode = 1;
+            }
+#if UNITY_EDITOR
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(exitCode);
+#endif
+        }
+
+        /// <summary>Run the simulation for the given command line; returns the summary.json path.</summary>
+        public static string Run(string[] args)
+        {
+            int encounterCount = IntArg(args, "-encounterCount", 10);
+            int seedRequested  = IntArg(args, "-seed", 0);
+            string outRoot     = StringArg(args, "-outDir",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                             "BlueCrystal", "CombatLogs", "headless"));
+            if (encounterCount < 1) throw new ArgumentException("-encounterCount must be at least 1");
+
+            // Seed 0 = random, but pick and record a concrete seed so the run can be replayed.
+            int seedUsed = seedRequested != 0 ? seedRequested : NewSeed();
+            UnityEngine.Random.InitState(seedUsed);
+
+            string runDir = Path.Combine(outRoot,
+                $"run_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}_seed{seedUsed}");
+            Directory.CreateDirectory(runDir);
+            string logPath     = Path.Combine(runDir, "combat_log.txt");
+            string summaryPath = Path.Combine(runDir, "summary.json");
+
+            AIBehaviourRegistry.RegisterDefaults();
+            DefLoader.LoadAll();
+
+            CombatRunner runner;
+            using (var log = new FileCombatLog(logPath))
+            {
+                runner = new CombatRunner(log, animate: false)
+                {
+                    SimulationCount = encounterCount,
+                    LoadDefs        = false,   // loaded above
+                };
+                runner.RunSync();
+            }
+
+            File.WriteAllText(summaryPath,
+                SummaryJson(runner, encounterCount, seedRequested, seedUsed, logPath),
+                new UTF8Encoding(false));
+            return summaryPath;
+        }
+
+        static int NewSeed()
+        {
+            var rng = new System.Random(Guid.NewGuid().GetHashCode());
+            int s;
+            do s = rng.Next(int.MinValue, int.MaxValue); while (s == 0);
+            return s;
+        }
+
+        // ── Command line ──────────────────────────────────────────────────────
+
+        static string StringArg(string[] args, string name, string fallback)
+        {
+            for (int i = 0; i < args.Length - 1; i++)
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                    return args[i + 1];
+            return fallback;
+        }
+
+        static int IntArg(string[] args, string name, int fallback)
+        {
+            var s = StringArg(args, name, null);
+            if (s == null) return fallback;
+            if (!int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v))
+                throw new ArgumentException($"{name} expects an integer, got '{s}'");
+            return v;
+        }
+
+        // ── summary.json (hand-written: JsonUtility can't do dictionaries) ────
+
+        static string SummaryJson(CombatRunner runner, int requested, int seedRequested, int seedUsed, string logPath)
+        {
+            var j = new JsonWriter();
+            j.Open('{');
+            j.Prop("seedRequested", seedRequested);
+            j.Prop("seedUsed", seedUsed);
+            j.Prop("encountersRequested", requested);
+            j.Prop("encountersRun", runner.Results.Count);
+            j.Prop("logFile", logPath);
+
+            j.Key("encounters"); j.Open('[');
+            foreach (var e in runner.Results)
+            {
+                j.Open('{');
+                j.Prop("index", e.Index);
+                j.Prop("winner", e.Winner);
+                j.Prop("rounds", e.Rounds);
+
+                j.Key("combatants"); j.Open('[');
+                foreach (var c in e.Combatants) WriteCombatant(j, c);
+                j.Close(']');
+
+                j.Key("damageByAbility"); j.Open('{');
+                foreach (var kv in e.DamageByAbility.OrderByDescending(kv => kv.Value))
+                    j.Prop(kv.Key, kv.Value);
+                j.Close('}');
+
+                j.Key("lowDamageAttacks"); j.Open('[');
+                foreach (var a in e.LowDamageAttacks)
+                {
+                    j.Open('{');
+                    j.Prop("round", a.Round);
+                    j.Prop("attacker", a.Attacker);
+                    j.Prop("target", a.Target);
+                    j.Prop("ability", a.Ability);
+                    j.Prop("damageType", a.DamageType);
+                    j.Prop("raw", a.Raw);
+                    j.Prop("resisted", a.Resisted);
+                    j.Prop("absorbedByShielding", a.Absorbed);
+                    j.Prop("dealt", a.Dealt);
+                    j.Prop("onHit", a.OnHit);
+                    j.Close('}');
+                }
+                j.Close(']');
+                j.Close('}');
+            }
+            j.Close(']');
+
+            j.Key("partyFinal"); j.Open('[');
+            foreach (var c in runner.Party) WriteCombatant(j, CombatantResult.From(c));
+            j.Close(']');
+
+            j.Close('}');
+            return j.ToString();
+        }
+
+        static void WriteCombatant(JsonWriter j, CombatantResult c)
+        {
+            j.Open('{');
+            j.Prop("name", c.Name);
+            j.Prop("side", c.Side);
+            j.Prop("status", c.Status);
+            j.Prop("finalPD", c.FinalPD);
+            j.Prop("maxPD", c.MaxPD);
+            j.Prop("rallies", c.Rallies);
+            j.Close('}');
+        }
+
+        /// <summary>Minimal indented JSON writer.</summary>
+        sealed class JsonWriter
+        {
+            readonly StringBuilder _sb = new StringBuilder();
+            readonly Stack<bool> _first = new Stack<bool>();   // per open container: no element written yet?
+            bool _afterKey;
+
+            void BeforeValue()
+            {
+                if (_afterKey) { _afterKey = false; return; }
+                if (_first.Count == 0) return;
+                if (!_first.Pop()) _sb.Append(',');
+                _first.Push(false);
+                NewLine();
+            }
+
+            void NewLine() { _sb.Append('\n').Append(' ', _first.Count * 2); }
+
+            public void Open(char c) { BeforeValue(); _sb.Append(c); _first.Push(true); }
+
+            public void Close(char c)
+            {
+                bool empty = _first.Pop();
+                if (!empty) NewLine();
+                _sb.Append(c);
+            }
+
+            public void Key(string k) { BeforeValue(); Str(k); _sb.Append(": "); _afterKey = true; }
+
+            public void Prop(string k, string v) { Key(k); BeforeValue(); if (v == null) _sb.Append("null"); else Str(v); }
+            public void Prop(string k, int v)    { Key(k); BeforeValue(); _sb.Append(v.ToString(CultureInfo.InvariantCulture)); }
+            public void Prop(string k, bool v)   { Key(k); BeforeValue(); _sb.Append(v ? "true" : "false"); }
+
+            void Str(string s)
+            {
+                _sb.Append('"');
+                foreach (char ch in s)
+                {
+                    switch (ch)
+                    {
+                        case '"':  _sb.Append("\\\""); break;
+                        case '\\': _sb.Append("\\\\"); break;
+                        case '\n': _sb.Append("\\n");  break;
+                        case '\r': _sb.Append("\\r");  break;
+                        case '\t': _sb.Append("\\t");  break;
+                        default:
+                            if (ch < 0x20) _sb.Append("\\u").Append(((int)ch).ToString("x4"));
+                            else _sb.Append(ch);
+                            break;
+                    }
+                }
+                _sb.Append('"');
+            }
+
+            public override string ToString() => _sb.ToString() + "\n";
+        }
+    }
+}

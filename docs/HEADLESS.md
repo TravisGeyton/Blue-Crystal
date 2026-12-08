@@ -1,0 +1,85 @@
+# Headless combat sim
+
+Runs the combat simulator in Unity batch mode with no UI and no delays, and writes a combat log and a
+`summary.json` you can check from a script.
+
+## Usage
+
+Close the Unity Editor first: batch mode can't open a project the Editor has loaded. `sim.ps1` checks
+for this and stops with exit code 2 if it does.
+
+```powershell
+.\sim.ps1 10 42      # 10 encounters, seed 42
+.\sim.ps1 25         # 25 encounters, random seed
+.\sim.ps1            # 10 encounters, random seed
+```
+
+The script prints the path of `summary.json`. Unity's own output goes to `sim.log` in the project root
+(gitignored). On failure the script prints the last 40 lines of `sim.log` and returns a non-zero exit code.
+
+A run takes as long as Unity's batch-mode startup plus import, usually tens of seconds. The simulation
+itself takes well under a second.
+
+### Calling Unity directly
+
+```
+Unity.exe -batchmode -nographics -quit -projectPath "<project root>"
+          -executeMethod BlueCrystal.Sim.Headless.Main -logFile sim.log
+          [-encounterCount N]   default 10
+          [-seed N]             default 0 = random (the seed actually used is recorded)
+          [-outDir path]        default Documents\BlueCrystal\CombatLogs\headless
+```
+
+## Output
+
+Each run writes to its own folder: `<outDir>\run_<yyyy-MM-dd_HH-mm-ss>_seed<seed>\`
+
+- `combat_log.txt` — the lines CombatUI writes to its log file, in the same `[R<round> <actor>] text`
+  format. There is one file for the whole run, and it also keeps the encounter headers and initiative
+  lines, which CombatUI's per-encounter file drops.
+- `summary.json`:
+
+```jsonc
+{
+  "seedRequested": 42, "seedUsed": 42,
+  "encountersRequested": 10,
+  "encountersRun": 10,          // fewer if the whole party died first (the sim stops there)
+  "logFile": "...combat_log.txt",
+  "encounters": [{
+    "index": 1,
+    "winner": "Party",          // "Party" | "Enemies" | "None (round limit)" (30 rounds; the log says DEFEATED)
+    "rounds": 4,                // last round started
+    "combatants": [{ "name": "...", "side": "Party|Enemy", "status": "Up|Downed|Dead",
+                     "finalPD": 0, "maxPD": 0, "rallies": 0 }],
+    "damageByAbility": { "Blade Strike": 57 },   // PD actually lost, after resistance and shielding
+    "lowDamageAttacks": [{       // each damage application that dealt 0 or 1
+      "round": 2, "attacker": "...", "target": "...", "ability": "...", "damageType": "Slashing",
+      "raw": 1, "resisted": 0, "absorbedByShielding": 0, "dealt": 1, "onHit": true }]
+  }],
+  "partyFinal": [ /* same shape as combatants, after the last encounter */ ]
+}
+```
+
+In `lowDamageAttacks`, a `raw` of 1 usually means an empty `damageFormula` (RollDamage clamps to 1).
+`dealt` 0 or 1 with a high `raw` means resistance or Shielding soaked the hit, which is not a bug.
+Minion-on-minion kills don't pass through damage, so they don't appear.
+
+## How it fits together
+
+- `Combat/CombatRunner.cs` — the simulation, as a plain class. `new CombatRunner(log, animate, host)`.
+  - `animate: true` → `host.StartCoroutine(runner.Run())`. Delays and nested steps behave as they did
+    in the old CombatSimulator.
+  - `animate: false` → `runner.RunSync()` runs every encounter in one call and skips every delay.
+  - The same seed gives the same dice either way: both paths run the same statements in the same order.
+- `Combat/ICombatLog.cs` — the interface the runner reports through, plus `CombatLogFormat`, the
+  line text shared by both implementations.
+  - `CombatUI` is the on-screen implementation.
+  - `FileCombatLog` writes text only. Card, grid and status calls are no-ops.
+- `Combat/CombatSimulator.cs` — the MonoBehaviour on the Canvas. It wraps the runner with
+  `animate: true` and CombatUI, and copies its inspector fields to the runner every frame.
+- `Sim/Headless.cs` — `BlueCrystal.Sim.Headless.Main`: parses arguments, seeds `UnityEngine.Random`,
+  calls `DefLoader.LoadAll()`, runs the sim and writes the summary. It prints
+  `SUMMARY_PATH=<path>` to the Unity log, which is how `sim.ps1` finds the file.
+
+The encounter is still fixed in code (`CombatRunner.BuildEncounter`: Champion Elite plus two Spitters),
+so there's no encounter file argument yet.

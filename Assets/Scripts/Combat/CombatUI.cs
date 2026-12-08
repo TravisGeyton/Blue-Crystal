@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace BlueCrystal.Combat
 {
-    public class CombatUI : MonoBehaviour
+    public class CombatUI : MonoBehaviour, ICombatLog
     {
         public static CombatUI Instance { get; private set; }
 
@@ -222,9 +222,9 @@ namespace BlueCrystal.Combat
             if (_roundText) _roundText.text = $"Round {r}";
             _currentRound = r;
             if (r == 1) OpenLogFile();
-            WriteToFile($"\n{'=',60}");
+            WriteToFile("\n" + CombatLogFormat.RoundRule);
             WriteToFile($"ROUND {r}");
-            WriteToFile($"{'=',60}");
+            WriteToFile(CombatLogFormat.RoundRule);
         }
 
         public void SetStatus(string t, Color? c = null) { if (_statusText) { _statusText.text=t; _statusText.color=c??LGREY; } }
@@ -237,37 +237,37 @@ namespace BlueCrystal.Combat
             while (newLines.Count > MAX_LINES) newLines.RemoveAt(0);
             _logText.text = string.Join("\n", newLines);
             // Write structured line to file
-            WriteToFile($"[R{_currentRound} {_currentActor,-22}] {text.TrimStart()}");
+            WriteToFile(CombatLogFormat.FileLine(_currentRound, _currentActor, text));
         }
 
-        public void LogRound(int r)     => AddLogLine($"== ROUND {r} " + new string('=', 40), GOLD);
+        public void LogRound(int r)     => AddLogLine(CombatLogFormat.Round(r), GOLD);
         public void LogStatus(string t) => AddLogLine(t, DGREY);
-        public void LogRecharge(string n, string a, int r) => AddLogLine($"  [RECHARGE] {n}: {a} recharged (rolled {r})", TEAL);
-        public void LogRally(string n, int h)  => AddLogLine($"    + {n} Rallies for +{h} PD", GREEN);
-        public void LogDowned(string n)        => AddLogLine($"    ! {n} is DOWNED!", AMBER);
-        public void LogDeath(string n, bool m) => AddLogLine($"    X {n} is dead{(m?" (Minion)":"")}", RED);
-        public void LogCondition(string n, string c) => AddLogLine($"    > {n} gains condition: {c}", TEAL);
-        public void LogResist(string n, int r, string dt, int b, int a) => AddLogLine($"    ~ {n} Resist {r} {dt}: {b} -> {a}", DGREY);
+        public void LogRecharge(string n, string a, int r) => AddLogLine(CombatLogFormat.Recharge(n, a, r), TEAL);
+        public void LogRally(string n, int h)  => AddLogLine(CombatLogFormat.Rally(n, h), GREEN);
+        public void LogDowned(string n)        => AddLogLine(CombatLogFormat.Downed(n), AMBER);
+        public void LogDeath(string n, bool m) => AddLogLine(CombatLogFormat.Death(n, m), RED);
+        public void LogCondition(string n, string c) => AddLogLine(CombatLogFormat.Condition(n, c), TEAL);
+        public void LogResist(string n, int r, string dt, int b, int a) => AddLogLine(CombatLogFormat.Resist(n, r, dt, b, a), DGREY);
         public void LogResult(bool won)
         {
             AddLogLine("");
-            AddLogLine(won?"  ** PARTY VICTORIOUS **":"  XX PARTY DEFEATED", won?GREEN:RED);
+            AddLogLine(CombatLogFormat.ResultBanner(won), won?GREEN:RED);
             WriteToFile("");
-            WriteToFile(won ? "RESULT: PARTY VICTORIOUS" : "RESULT: PARTY DEFEATED");
+            WriteToFile(CombatLogFormat.ResultFileLine(won));
             CloseLogFile();
         }
 
         public void LogHit(string atk, string tgt, string ab, int d20, int stat, int bonus, int total, int def, string defName, bool crit)
-            => AddLogLine($"  {atk} > {ab} vs {tgt}:  d20({d20}) + {stat} + {bonus} = {total}  vs  {defName}({def})  >>  HIT{(crit?" CRIT!":"")}", WHITE);
+            => AddLogLine(CombatLogFormat.Hit(atk, tgt, ab, d20, stat, bonus, total, def, defName, crit), WHITE);
 
         public void LogMiss(string atk, string tgt, string ab, int d20, int stat, int bonus, int total, int def, string defName)
-            => AddLogLine($"  {atk} > {ab} vs {tgt}:  d20({d20}) + {stat} + {bonus} = {total}  vs  {defName}({def})  >>  miss", DGREY);
+            => AddLogLine(CombatLogFormat.Miss(atk, tgt, ab, d20, stat, bonus, total, def, defName), DGREY);
 
         public void LogDamage(string tgt, int dmg, string dt, string extra)
-            => AddLogLine($"    - {tgt} takes {dmg} {dt} dmg  {extra}", AMBER);
+            => AddLogLine(CombatLogFormat.Damage(tgt, dmg, dt, extra), AMBER);
 
         public void LogDeathSave(string n, int r, bool ok)
-            => AddLogLine($"  ~ {n} Death Save: {r}  ->  {(ok?"Stabilised":"FAIL - loses 1 LP")}", ok?GREEN:RED);
+            => AddLogLine(CombatLogFormat.DeathSave(n, r, ok), ok?GREEN:RED);
 
         // ── Cards ─────────────────────────────────────────────────────────────
 
