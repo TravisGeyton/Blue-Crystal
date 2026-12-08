@@ -226,6 +226,24 @@ namespace BlueCrystal.Defs
             if (rechargeEl != null)
                 foreach (var el in rechargeEl.Elements("li"))
                     rechargeAbilities.Add(EnemyRechargeAbility.FromXml(el));
+
+            Validate();
+        }
+
+        /// <summary>
+        /// Load-time checks. Throws FormatException; DefLoader reports it as a load error
+        /// and the def is not registered.
+        /// </summary>
+        void Validate()
+        {
+            string where = $"EnemyDef '{defName}'";
+            foreach (var r in resistances.Keys)
+                DamageTypes.Require(r, $"{where} resistances");
+            if (IsMinion)
+                DamageTypes.Require(minionDamageType, $"{where} minionDamageType");
+            foreach (var a in atWillAbilities)      a.damageTypes = DamageFormula.Types(a.damageFormula, $"{where} ability '{a.name}'");
+            foreach (var a in triggeredAbilities)   a.damageTypes = DamageFormula.Types(a.damageFormula, $"{where} ability '{a.name}'");
+            foreach (var a in rechargeAbilities)    a.damageTypes = DamageFormula.Types(a.damageFormula, $"{where} ability '{a.name}'");
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -245,6 +263,8 @@ namespace BlueCrystal.Defs
         public string name;
         public string attackFormula;   // e.g. "AGI vs AD"
         public string damageFormula;   // e.g. "1d6 + AGI Slashing"
+        /// <summary>Damage types named in damageFormula, checked at load (empty = no damage).</summary>
+        public List<string> damageTypes = new List<string>();
         public List<string> effects = new List<string>();
         public string triggerCondition; // For triggered abilities only
         public string description;

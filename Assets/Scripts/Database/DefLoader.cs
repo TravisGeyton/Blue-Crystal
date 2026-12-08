@@ -57,8 +57,18 @@ namespace BlueCrystal.Database
         /// Full load: Core Defs → Mod Defs → Patches → Resolve References.
         /// Call once at game startup, or call Reload() for hot-reload.
         /// </summary>
+        /// <summary>Every error reported by the last LoadAll (bad XML, a def that failed to load, a failed patch).</summary>
+        public static List<string> Errors { get; } = new List<string>();
+
+        static void Error(string message)
+        {
+            Errors.Add(message);
+            Debug.LogError(message);
+        }
+
         public static void LoadAll()
         {
+            Errors.Clear();
             ClearAll();
 
             var coreDefsPath = Path.Combine(Application.streamingAssetsPath, "Data", "Core", "Defs");
@@ -123,7 +133,7 @@ namespace BlueCrystal.Database
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[BlueCrystal] Failed to parse XML: {filePath}\n{ex.Message}");
+                Error($"[BlueCrystal] Failed to parse XML: {filePath}\n{ex.Message}");
                 return;
             }
 
@@ -146,7 +156,7 @@ namespace BlueCrystal.Database
                 try { def = factory(element); }
                 catch (Exception ex)
                 {
-                    Debug.LogError($"[BlueCrystal] Failed to load {typeName} in {filePath}\n{ex.Message}");
+                    Error($"[BlueCrystal] Failed to load {typeName} in {filePath}\n{ex.Message}");
                     continue;
                 }
 
@@ -192,7 +202,7 @@ namespace BlueCrystal.Database
             try { doc = XDocument.Load(filePath); }
             catch (Exception ex)
             {
-                Debug.LogError($"[BlueCrystal] Failed to parse patch file: {filePath}\n{ex.Message}");
+                Error($"[BlueCrystal] Failed to parse patch file: {filePath}\n{ex.Message}");
                 return;
             }
 
@@ -208,7 +218,7 @@ namespace BlueCrystal.Database
                 try { op.Apply(); }
                 catch (Exception ex)
                 {
-                    Debug.LogError($"[BlueCrystal] Patch failed in {modName}/{Path.GetFileName(filePath)}: {ex.Message}");
+                    Error($"[BlueCrystal] Patch failed in {modName}/{Path.GetFileName(filePath)}: {ex.Message}");
                 }
             }
         }

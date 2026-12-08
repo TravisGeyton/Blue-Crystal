@@ -65,6 +65,9 @@ namespace BlueCrystal.Sim
 
             AIBehaviourRegistry.RegisterDefaults();
             DefLoader.LoadAll();
+            if (DefLoader.Errors.Count > 0)
+                throw new InvalidOperationException(
+                    $"{DefLoader.Errors.Count} def load error(s):\n  " + string.Join("\n  ", DefLoader.Errors));
 
             CombatRunner runner;
             using (var log = new FileCombatLog(logPath))

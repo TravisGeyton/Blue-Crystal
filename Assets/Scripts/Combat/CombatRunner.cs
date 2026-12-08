@@ -751,18 +751,41 @@ namespace BlueCrystal.Combat
             ab.WeaponDie      = groups.Count > 0 ? "d" + groups[0].sides : null;
             ab.BonusDice      = groups.Count > 1 ? $"{groups[1].count}d{groups[1].sides}" : null;
         }
-        string ExtractStat(string f){foreach(var s in new[]{"POW","AGI","STA","INT","CUN","PER"})if(f.Contains(s))return s;return "POW";}
-        string ExtractDmgType(string f){foreach(var t in new[]{"Slashing","Crushing","Piercing","Void","Fire","Poison","Sonic","Mind"})if(f.Contains(t))return t;return "Slashing";}
+        /// <summary>
+        /// The damage type of a monster ability, from the types EnemyDef checked at load.
+        /// CombatAbility carries one type; a multi-typed attack needs the all-types resistance
+        /// rule (VoL §4), which is not built yet — refuse rather than drop a type.
+        /// </summary>
+        static string SingleDamageType(EnemyAbilityEntry e, EnemyDef def)
+        {
+            if (e.damageTypes.Count > 1)
+                throw new System.NotSupportedException(
+                    $"{def.defName} '{e.name}' deals {string.Join(" + ", e.damageTypes)}: multi-typed damage is not supported yet");
+            return e.damageTypes.Count == 1 ? e.damageTypes[0] : "";
+        }
 
         // ── Builders ──────────────────────────────────────────────────────────
 
-        List<Combatant> BuildParty() => new List<Combatant>
+        List<Combatant> BuildParty()
         {
-            CharacterBuilder.BuildVorn(),
-            CharacterBuilder.BuildGrukka(),
-            CharacterBuilder.BuildMosskin(),
-            CharacterBuilder.BuildSkarrix()
-        };
+            var party = new List<Combatant>
+            {
+                CharacterBuilder.BuildVorn(),
+                CharacterBuilder.BuildGrukka(),
+                CharacterBuilder.BuildMosskin(),
+                CharacterBuilder.BuildSkarrix()
+            };
+            // The PCs are hard-coded, so check their damage types here ("" = deals no typed damage)
+            foreach (var c in party)
+                foreach (var ab in c.AtWills.Concat(c.CooldownAbilities))
+                {
+                    if (!string.IsNullOrEmpty(ab.DamageType))
+                        DamageTypes.Require(ab.DamageType, $"{c.Name} '{ab.Name}'");
+                    if (!string.IsNullOrEmpty(ab.OngoingDamageType))
+                        DamageTypes.Require(ab.OngoingDamageType, $"{c.Name} '{ab.Name}' ongoing damage");
+                }
+            return party;
+        }
 
         List<Combatant> BuildEncounter()
         {
@@ -798,7 +821,7 @@ namespace BlueCrystal.Combat
                 CooldownType = cooldown > 0 ? $"CD{cooldown}" : "AtWill",
                 Description  = e.description,
                 FixedDamage  = def.IsMinion ? def.minionFixedDamage : 0,
-                DamageType   = def.IsMinion ? def.minionDamageType : "Slashing"
+                DamageType   = def.IsMinion ? def.minionDamageType : ""
             };
 
             // Parse attack formula "AGI vs AD"
@@ -814,8 +837,8 @@ namespace BlueCrystal.Combat
             if (!string.IsNullOrEmpty(e.damageFormula) && !def.IsMinion)
             {
                 SetDice(ab, e.damageFormula);
-                ab.DamageStat     = ExtractStat(e.damageFormula);
-                ab.DamageType     = ExtractDmgType(e.damageFormula);
+                ab.DamageStat     = DamageFormula.Stat(e.damageFormula);
+                ab.DamageType     = SingleDamageType(e, def);
             }
             else if (!def.IsMinion && def.atWillAbilities.Count > 0)
             {
@@ -824,8 +847,8 @@ namespace BlueCrystal.Combat
                 if (!string.IsNullOrEmpty(template.damageFormula))
                 {
                     SetDice(ab, template.damageFormula);
-                    ab.DamageStat     = ExtractStat(template.damageFormula);
-                    ab.DamageType     = ExtractDmgType(template.damageFormula);
+                    ab.DamageStat     = DamageFormula.Stat(template.damageFormula);
+                    ab.DamageType     = SingleDamageType(template, def);
                     // Also use template attack formula if this ability has none
                     if (string.IsNullOrEmpty(ab.AttackStat) &&
                         !string.IsNullOrEmpty(template.attackFormula) &&

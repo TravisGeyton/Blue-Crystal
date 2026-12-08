@@ -3,6 +3,75 @@ using System.Xml.Linq;
 
 namespace BlueCrystal.Defs
 {
+    /// <summary>The fourteen damage types (VoL §4). Spelled and capitalised exactly as on the sheet.</summary>
+    public static class DamageTypes
+    {
+        public static readonly string[] All =
+        {
+            "Piercing", "Slashing", "Crushing",                                              // physical
+            "Acid", "Air", "Earth", "Electricity", "Fire", "Star", "Void", "Water", "Sonic",   // elemental
+            "Mind", "Poison",                                                                  // other
+        };
+
+        public static bool IsKnown(string type) => System.Array.IndexOf(All, type) >= 0;
+
+        /// <summary>Throws FormatException unless the type is one of the fourteen.</summary>
+        public static string Require(string type, string where)
+        {
+            if (!IsKnown(type))
+                throw new System.FormatException($"Unknown damage type '{type}' in {where}. Valid: {string.Join(", ", All)}");
+            return type;
+        }
+    }
+
+    /// <summary>
+    /// Damage formulas as written in EnemyDefs: "2d8 + POW Slashing", "1d8 + INT Acid",
+    /// "3 fixed Slashing", "No damage", or empty. Every word must be dice, a stat, a number,
+    /// "fixed", or one of the fourteen damage types; anything else is a load error.
+    /// </summary>
+    public static class DamageFormula
+    {
+        static readonly string[] Stats = { "POW", "AGI", "STA", "INT", "CUN", "PER" };
+        static readonly Regex DiceToken = new Regex(@"^\d*d\d+$");
+
+        /// <summary>True for an empty formula or "No damage".</summary>
+        public static bool IsNone(string formula)
+            => string.IsNullOrWhiteSpace(formula) ||
+               string.Equals(formula.Trim(), "No damage", System.StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The damage types a formula names, in order. Empty for no-damage formulas.
+        /// Throws FormatException on an unknown word, or on damage with no type.
+        /// </summary>
+        public static System.Collections.Generic.List<string> Types(string formula, string where)
+        {
+            var types = new System.Collections.Generic.List<string>();
+            if (IsNone(formula)) return types;
+            bool dealsDamage = false;
+            foreach (var word in formula.Split(new[] { ' ', '\t', '+', ',', '·', '/' },
+                                               System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (DiceToken.IsMatch(word) || System.Array.IndexOf(Stats, word) >= 0 || int.TryParse(word, out _))
+                    dealsDamage = true;
+                else if (word == "fixed") { }
+                else
+                    types.Add(DamageTypes.Require(word, $"{where}: damage formula '{formula}'"));
+            }
+            if (dealsDamage && types.Count == 0)
+                throw new System.FormatException($"{where}: damage formula '{formula}' names no damage type");
+            return types;
+        }
+
+        /// <summary>The first stat a formula adds ("2d8 + POW Slashing" → POW), or null.</summary>
+        public static string Stat(string formula)
+        {
+            if (IsNone(formula)) return null;
+            foreach (var word in formula.Split(new[] { ' ', '\t', '+', ',' }, System.StringSplitOptions.RemoveEmptyEntries))
+                if (System.Array.IndexOf(Stats, word) >= 0) return word;
+            return null;
+        }
+    }
+
     /// <summary>
     /// Dice notation ("d8", "1d8", "2d8", "4d10"): NdM rolls N dice of M sides; a missing N is 1.
     /// The one place dice are parsed and rolled.
