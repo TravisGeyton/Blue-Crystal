@@ -112,6 +112,15 @@ namespace BlueCrystal.Defs
             return Roll(count, sides);
         }
 
+        /// <summary>The highest a notation can roll (a crit: VoL §3). Empty = 0.</summary>
+        public static int Max(string notation)
+        {
+            if (string.IsNullOrEmpty(notation)) return 0;
+            if (!TryParse(notation, out int count, out int sides))
+                throw new System.FormatException($"Not dice notation: '{notation}'");
+            return count * sides;
+        }
+
         public static int Roll(int count, int sides)
         {
             int t = 0;

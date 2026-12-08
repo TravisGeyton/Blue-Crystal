@@ -703,7 +703,10 @@ namespace BlueCrystal.Combat
                 yield break;
             }
 
-            bool isCrit = hit && (Random.value < 0.05f || target.IsHelpless);
+            // Crit (VoL §3): resolve the hit first, then — on a hit only — roll the crit chance,
+            // 5 % + floor((CUN × 2) ÷ 7). Every hit on a Helpless target crits. A natural 20 is not special.
+            int critPct = CritChancePercent(attacker);
+            bool isCrit = hit && (target.IsHelpless || Random.Range(0, 100) < critPct);
 
             if (hit)
             {
@@ -740,8 +743,8 @@ namespace BlueCrystal.Combat
                 foreach (var t in targets)
                 {
                     if (!t.IsAlive) continue;
-                    int dmg = RollDamage(attacker, ability);
-                    if (isCrit && t == target) dmg *= 2;
+                    // A crit deals the maximum possible damage: every die at max, plus modifiers
+                    int dmg = RollDamage(attacker, ability, max: isCrit && t == target);
                     if (attacker.IsPlayerCharacter) dmg += 2; // tree damage bonus
                     if (attacker.HasCondition("Weakened"))      // Weakened deals half damage (VoL §7)
                     {
@@ -931,15 +934,19 @@ namespace BlueCrystal.Combat
 
         // ── Helpers ───────────────────────────────────────────────────────────
 
-        int RollDamage(Combatant a, CombatAbility ab)
+        /// <param name="max">Crit: every die at its maximum instead of rolled (VoL §3).</param>
+        int RollDamage(Combatant a, CombatAbility ab, bool max = false)
         {
             int t = 0;
-            for (int i = 0; i < ab.WeaponDieCount; i++) t += RollDie(ab.WeaponDie);
+            for (int i = 0; i < ab.WeaponDieCount; i++) t += max ? Dice.Max(ab.WeaponDie) : RollDie(ab.WeaponDie);
             if (!string.IsNullOrEmpty(ab.DamageStat))  t += GetStat(a, ab.DamageStat);
             if (!string.IsNullOrEmpty(ab.DamageStat2)) t += GetStat(a, ab.DamageStat2);
-            if (!string.IsNullOrEmpty(ab.BonusDice))   t += RollDie(ab.BonusDice);
+            if (!string.IsNullOrEmpty(ab.BonusDice))   t += max ? Dice.Max(ab.BonusDice) : RollDie(ab.BonusDice);
             return Mathf.Max(1, t);
         }
+
+        /// <summary>Crit chance in percent: 5 + floor((CUN × 2) ÷ 7) (VoL §3; 15 at the attribute ceiling).</summary>
+        int CritChancePercent(Combatant a) => 5 + (GetStat(a, "CUN") * 2) / 7;
 
         /// <summary>NdM rolls N dice of M sides (Dice.Roll); empty = 0; anything else throws.</summary>
         int RollDie(string die) => Dice.Roll(die);
