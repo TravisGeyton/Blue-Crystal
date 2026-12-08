@@ -79,9 +79,10 @@ target). Implement as written; flag, don't retune.
   2026-09-02) — 15 % at the attribute ceiling; CUN applies to every attack. Every hit against a
   **Helpless** target crits. Expanded crit range on an item converts to +5 % per widened number.
   **A crit deals the maximum possible damage for the attack** (all dice at max, plus modifiers) —
-  RULED 2026-12-08.
+  RULED 2026-12-08. **Order: resolve the hit first; only a hit rolls for crit** (RULED 2026-12-08).
+  A crit never turns a miss into a hit, and a natural 20 has no special meaning.
 - Saving throws: **d20, succeed on 11+.** Conditions marked *save ends* are rolled at the **end** of the
-  affected creature's turn. `UNBOUND (…)` creatures also save at the start of their turn.
+  affected creature's turn. **A condition with no stated duration is *save ends*** (RULED 2026-12-08). `UNBOUND (…)` creatures also save at the start of their turn.
 - **Combat Superiority** (4E combat advantage, from flanking or a granting condition): **+2 to hit** —
   RULED 2026-12-08.
 
@@ -163,7 +164,7 @@ Every condition must be **applied mechanically**, not just tracked. Those the si
 | **Helpless** | grants CS · **all hits against you crit** |
 | **Dominated** | Dazed, and only takes actions the dominator chooses |
 | **Insubstantial** | all damage to you halved |
-| **Feared** | RULED 2026-12-08: on its turn the creature moves away from whatever feared it at full Speed by the most direct route; while Feared it will not move closer to the source. Metal is the defense fear targets. |
+| **Feared** | RULED 2026-12-08: on its turn the creature moves away from whatever feared it at full Speed by the most direct route; while Feared it will not move closer to the source. The defense a fear effect targets is whatever the ability says — there is no fixed "fear defense" (RULED 2026-12-08). |
 | **Unconscious** | Helpless · −5 all defenses · no actions · Prone |
 | **Petrified** | no actions · Resist 20 all · **ends at end of encounter** (RULED 2026-09-12) |
 | **Transformed** | no actions, Speed 0, keeps defenses · save ends · permanent on 3rd failed save |
@@ -233,8 +234,10 @@ attack = 0.66 × D; ongoing N = 0.60 × D; aura = 0.66 × D; gated bonus = 0.50 
 ## 12. Specific ability rulings — RULED 2026-12-08
 
 - **Chest Thump (Actolia racial, CD3Esc):** Close Burst 2, STA vs Moxie. **No damage.** Hit: Feared.
-- **Aggression (Actolia racial, CD3):** Close Burst 3, STA vs Moxie. **No damage.** Hit: Push 1 and the
-  secondary effect (code says Weakened, its comment says −2 to attacks — ⬜ which one is still open).
+- **Aggression (Actolia racial, CD3):** Close Burst 3, STA vs Moxie. **No damage.** Hit: Push 1 and
+  **Weakened** (RULED 2026-12-08; the "−2 to attacks" comment is stale).
+- **Mosskin's heal** making the *target* spend a Rally is **intended** (RULED 2026-12-08) — it is the 4E
+  healing-word pattern: target spends a Rally, regains Rally value plus the ability's bonus.
 - General: an ability with no damage line deals **zero** damage on a hit. The resolver must never
   substitute a default.
 
