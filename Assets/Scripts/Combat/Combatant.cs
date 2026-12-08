@@ -26,6 +26,14 @@ namespace BlueCrystal.Combat
         public List<ActiveCondition>    Conditions  = new List<ActiveCondition>();
         public Dictionary<string, int>  Cooldowns   = new Dictionary<string, int>();
 
+        /// <summary>
+        /// Defiance — universal (VoL §8): Standard Action, CD 5, spend a Rally, recover PD = Rally value,
+        /// +2 all defenses until the start of your next turn; not while Downed. Replaces Resurgence.
+        /// </summary>
+        public CombatAbility Defiance = new CombatAbility { Name = "Defiance", CooldownType = "CD5", IsSelfUtility = true };
+
+        public bool CanUseDefiance => IsAlive && !IsDowned && Rallies > 0 && !Defiance.IsOnCooldown;
+
         public bool IsDowned   => CurrentPD <= 0;
         public bool IsBloodied => CurrentPD <= MaxPD / 2;
         public bool IsDead     => LifePoints <= 0;

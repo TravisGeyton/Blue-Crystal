@@ -274,7 +274,10 @@ namespace BlueCrystal.Combat
                 // boundary, by standing (Prone) or with the encounter (VoL §3, §7).
                 // Cooldowns tick once per round for everyone, players and monsters (VoL §6)
                 foreach (var c in all) if (c.IsAlive)
+                {
                     foreach (var ab in c.CooldownAbilities) ab.TickCooldown();
+                    c.Defiance.TickCooldown();
+                }
                 round++;
                 yield return Wait(RoundDelay);
             }
@@ -548,6 +551,18 @@ namespace BlueCrystal.Combat
             yield return Run(ResolveAttack(actor, target, ability, allies, flanking));
         }
 
+        /// <summary>Defiance: spend a Rally, recover PD = Rally value, +2 all defenses until the start of the user's next turn.</summary>
+        void UseDefiance(Combatant c)
+        {
+            c.Rallies--;
+            int healed = Mathf.Min(c.RallyValue, c.MaxPD - c.CurrentPD);
+            c.CurrentPD += healed;
+            ApplyCondition(c, "Defiance", ConditionEnd.StartOfTurn, c, 2);
+            c.Defiance.Use();
+            _log.LogStatus($"    [DEFIANCE] {c.Name} spends a Rally: +{healed} PD, +2 all defenses until the start of their next turn ({c.Rallies} Rallies left)");
+            _log.UpdateCombatant(c);
+        }
+
         // ── Opportunity Attacks (VoL §5) ──────────────────────────────────────
 
         /// <summary>A movement hook: leaving a square adjacent to an enemy provokes it.</summary>
@@ -587,6 +602,14 @@ namespace BlueCrystal.Combat
         {
             var turn = NewTurn(actor);
             if (!TurnPrelude(actor, turn)) yield break;
+
+            // Defiance when Wounded (at or below half PD): Standard Action, CD 5, spend a Rally (VoL §8)
+            if (actor.IsBloodied && actor.CanUseDefiance && turn.CanUseStandard)
+            {
+                turn.SpendStandard();
+                UseDefiance(actor);
+                yield break;
+            }
 
             // Mosskin heals wounded allies before attacking (RULES_GAP X.3: no rule covers this)
             if (actor.Name.Contains("Mosskin") && turn.CanUseStandard)
@@ -1030,6 +1053,9 @@ namespace BlueCrystal.Combat
 
             if (attacker != null && c.HasCondition("Prone") && !_grid.IsInMeleeRange(attacker, c, 1))
                 baseVal += 2;
+
+            // Defiance: +2 to all four defenses until the start of the user's next turn
+            baseVal += c.GetCondition("Defiance")?.Value ?? 0;
 
             return baseVal;
         }

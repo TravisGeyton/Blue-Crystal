@@ -104,6 +104,17 @@ namespace BlueCrystal.Combat
             ab.Range = reach;
         }
 
+        /// <summary>
+        /// VoL §8: Rally value = max PD ÷ 4; Rallies per Expedition = 5 + highest attribute ÷ 3
+        /// (rounded down). Was max PD ÷ 4 + STA + 11 and max(STA, 2).
+        /// </summary>
+        static void SetRallies(Combatant c)
+        {
+            int highest = Mathf.Max(Mathf.Max(c.POW, c.AGI), Mathf.Max(Mathf.Max(c.STA, c.INT), Mathf.Max(c.CUN, c.PER)));
+            c.Rallies    = 5 + highest / 3;
+            c.RallyValue = c.MaxPD / 4;
+        }
+
         static int S(Combatant c, string stat) => stat switch
         {
             "POW" => c.POW, "AGI" => c.AGI, "STA" => c.STA,
@@ -132,8 +143,7 @@ namespace BlueCrystal.Combat
             c.Metal  = 10 + Mathf.Max(c.POW, c.STA);
             c.MaxPD  = c.CurrentPD = 91;
             c.LifePoints  = c.STA;
-            c.Rallies     = Mathf.Max(c.STA, 2);
-            c.RallyValue  = (c.MaxPD / 4) + c.STA + 11;
+            SetRallies(c);
             c.Speed       = 7;
 
             // ── RACIAL: Lycopex ───────────────────────────────────────────────
@@ -211,8 +221,7 @@ namespace BlueCrystal.Combat
             c.Metal  = 10 + Mathf.Max(c.POW, c.STA) + 1; // Scale +1 Metal
             c.MaxPD  = c.CurrentPD = 123;
             c.LifePoints  = c.STA;
-            c.Rallies     = Mathf.Max(c.STA, 2);
-            c.RallyValue  = (c.MaxPD / 4) + c.STA + 11;
+            SetRallies(c);
             c.Speed       = 6;
 
             // ── RACIAL: Actolia ───────────────────────────────────────────────
@@ -296,8 +305,7 @@ namespace BlueCrystal.Combat
             c.Metal  = 10 + Mathf.Max(c.POW, c.STA);
             c.MaxPD  = c.CurrentPD = 134;
             c.LifePoints  = c.STA;
-            c.Rallies     = Mathf.Max(c.STA, 2);
-            c.RallyValue  = (c.MaxPD / 4) + c.STA + 11;
+            SetRallies(c);
             c.Speed       = 8;
 
             // Racial resistances
@@ -386,8 +394,7 @@ namespace BlueCrystal.Combat
             c.Metal  = 10 + Mathf.Max(c.POW, c.STA);
             c.MaxPD  = c.CurrentPD = 102;
             c.LifePoints  = c.STA;
-            c.Rallies     = Mathf.Max(c.STA, 2);
-            c.RallyValue  = (c.MaxPD / 4) + c.STA + 11;
+            SetRallies(c);
             c.Speed       = 8; // Extra Light +2
 
             c.Resistances["Mind"] = 5; // Extyn racial passive
