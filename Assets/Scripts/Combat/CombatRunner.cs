@@ -352,18 +352,163 @@ namespace BlueCrystal.Combat
             });
         }
 
+        // ── Turn structure ────────────────────────────────────────────────────
+
+        /// <summary>
+        /// What a creature has left to spend this turn (VoL §5): one Standard and one Move.
+        /// Dazed: only one action in total. Stunned: none.
+        /// </summary>
+        class TurnBudget
+        {
+            public bool Standard = true, Move = true;
+            public int  Actions  = 2;
+            /// <summary>Set when Feared moved it this turn: it may not move closer to this creature.</summary>
+            public Combatant FearedOf;
+
+            public bool CanUseMove     => Move && Actions > 0;
+            public bool CanUseStandard => Standard && Actions > 0;
+            public void SpendMove()     { Move = false; Actions--; }
+            public void SpendStandard() { Standard = false; Actions--; }
+        }
+
+        TurnBudget NewTurn(Combatant actor) => new TurnBudget
+        {
+            Actions = actor.HasCondition("Stunned") ? 0 : actor.HasCondition("Dazed") ? 1 : 2,
+        };
+
+        bool InReach(Combatant a, Combatant t, int reach) => _grid.IsInMeleeRange(a, t, reach);
+
+        void ShowMove(Combatant actor, List<GridPosition> path)
+        {
+            if (path == null || path.Count == 0) return;
+            Visual?.HighlightPath(path);
+            Visual?.UpdateToken(actor);
+        }
+
+        /// <summary>
+        /// The start of every acting turn: Stunned does nothing; Feared spends the Move fleeing its
+        /// source at full Speed by the most direct route (a Prone creature must stand first, which
+        /// uses that Move). Returns false when the turn is over.
+        /// </summary>
+        bool TurnPrelude(Combatant actor, TurnBudget turn)
+        {
+            if (actor.HasCondition("Stunned"))
+            {
+                _log.LogStatus($"  {actor.Name} is Stunned — no actions.");
+                return false;
+            }
+            if (actor.HasCondition("Dazed"))
+                _log.LogStatus($"  {actor.Name} is Dazed — one action this turn.");
+
+            var fear = actor.GetCondition("Feared");
+            if (fear != null && fear.Source != null && fear.Source.IsAlive && _grid.IsOnGrid(fear.Source))
+            {
+                turn.FearedOf = fear.Source;
+                if (actor.HasCondition("Prone"))
+                    StandUp(actor, turn);
+                else if (turn.CanUseMove && actor.CanMove)
+                {
+                    turn.SpendMove();
+                    var path = _grid.MoveAwayFrom(actor, _grid.GetPosition(fear.Source),
+                                                  actor.EffectiveSpeed, int.MaxValue);
+                    _log.LogStatus(path.Count > 0
+                        ? $"    {actor.Name} flees {path.Count} space(s) from {fear.Source.Name} (Feared)"
+                        : $"    {actor.Name} is Feared but has nowhere farther to go — stays put");
+                    ShowMove(actor, path);
+                }
+            }
+            return turn.Actions > 0;
+        }
+
+        /// <summary>Standing from Prone costs the whole Move Action (VoL §5, §7).</summary>
+        bool StandUp(Combatant actor, TurnBudget turn)
+        {
+            if (!turn.CanUseMove) return false;
+            turn.SpendMove();
+            actor.Conditions.RemoveAll(c => c.Name == "Prone");
+            _log.LogStatus($"    {actor.Name} stands up (Move Action).");
+            return true;
+        }
+
+        /// <summary>
+        /// Move (if needed and allowed) so `ability` reaches `target`, then attack with the Standard
+        /// Action. If the target still can't be reached, attack another foe already in reach
+        /// (`pickInReach`), else report it.
+        /// </summary>
+        IEnumerator Engage(Combatant actor, CombatAbility ability, Combatant target,
+                           List<Combatant> allies, List<Combatant> foes, TurnBudget turn,
+                           System.Func<List<Combatant>, Combatant> pickInReach)
+        {
+            int reach = ability.Reach;
+
+            // Prone: stand first — unless Dazed with its one action better spent attacking from the ground
+            if (actor.HasCondition("Prone") && (turn.Actions >= 2 || !InReach(actor, target, reach)))
+                StandUp(actor, turn);
+
+            bool mayMove = turn.FearedOf == null && actor.CanMove && !actor.HasCondition("Prone");
+            if (mayMove && turn.CanUseMove)
+            {
+                List<GridPosition> path = null;
+                if (actor.Role == "Artillery" && ability.IsRanged && InReach(actor, target, 1))
+                {
+                    path = _grid.MoveAwayFrom(actor, _grid.GetPosition(target), actor.EffectiveSpeed, reach);
+                    if (path.Count > 0)
+                    {
+                        turn.SpendMove();
+                        _log.LogStatus($"    {actor.Name} backs away {path.Count} space(s) from {target.Name}");
+                    }
+                }
+                else if (!InReach(actor, target, reach))
+                {
+                    turn.SpendMove();
+                    path = _grid.MoveToward(actor, _grid.GetPosition(target), actor.EffectiveSpeed, reach);
+                    if (path.Count > 0)
+                        _log.LogStatus($"    {actor.Name} moves {path.Count} space(s) toward {target.Name}" +
+                                       (actor.HasCondition("Slowed") ? " (Slowed)" : ""));
+                }
+                if (path != null && path.Count > 0)
+                {
+                    ShowMove(actor, path);
+                    yield return Wait(ActionDelay * 0.5f);
+                }
+            }
+
+            if (!turn.CanUseStandard) yield break;
+
+            if (!InReach(actor, target, reach))
+            {
+                var alt = pickInReach(foes.Where(f => f.IsAlive && !f.IsDowned && InReach(actor, f, reach)).ToList());
+                if (alt == null)
+                {
+                    _log.LogStatus($"    {actor.Name} couldn't reach {target.Name}" +
+                                   (!actor.CanMove ? " (can't move)" : ""));
+                    yield break;
+                }
+                target = alt;
+            }
+
+            turn.SpendStandard();
+            bool flanking = _grid.HasFlankingBonus(actor, target, allies);
+            Visual?.HighlightAttack(target);
+            yield return Run(ResolveAttack(actor, target, ability, allies, flanking));
+        }
+
         // ── Player Turn ───────────────────────────────────────────────────────
 
         IEnumerator PlayerTurn(Combatant actor, List<Combatant> enemies,
                                 List<Combatant> party)
         {
-            // Mosskin heals wounded allies before attacking
-            if (actor.Name.Contains("Mosskin"))
+            var turn = NewTurn(actor);
+            if (!TurnPrelude(actor, turn)) yield break;
+
+            // Mosskin heals wounded allies before attacking (RULES_GAP X.3: no rule covers this)
+            if (actor.Name.Contains("Mosskin") && turn.CanUseStandard)
             {
                 var wounded = party.Where(p=>p.IsAlive&&!p.IsDowned&&p.CurrentPD<p.MaxPD*0.6f&&p.Rallies>0)
                                    .OrderBy(p=>p.CurrentPD).FirstOrDefault();
                 if (wounded != null)
                 {
+                    turn.SpendStandard();
                     wounded.Rallies--;
                     int h = wounded.RallyValue;
                     wounded.CurrentPD = Mathf.Min(wounded.CurrentPD+h, wounded.MaxPD);
@@ -378,48 +523,31 @@ namespace BlueCrystal.Combat
                        ?? actor.AtWills.FirstOrDefault();
             if (ability == null) yield break;
 
-            int  range    = ability.Reach;
-
             // Always refresh live enemies at the moment of acting
-            // (other combatants may have killed some since turn order started)
             var liveEnemies = enemies.Where(e=>e.IsAlive&&!e.IsDowned).ToList();
-            if (!liveEnemies.Any()) yield break;
-
-            // Find nearest enemy to move toward / attack
             var nearest = _grid.GetNearest(actor, liveEnemies);
             if (nearest == null) yield break;
 
-            // STEP 1: Move toward nearest enemy if not already in range
-            if (!_grid.IsInMeleeRange(actor, nearest, range))
+            // Self-utility powers need no target: use it (Standard), then close in with the Move
+            if (ability.IsSelfUtility)
             {
-                var path = _grid.MoveToward(actor, _grid.GetPosition(nearest),
-                                             actor.Speed, range);
-                if (path.Count > 0)
+                if (!turn.CanUseStandard) yield break;
+                turn.SpendStandard();
+                yield return Run(ResolveAttack(actor, nearest, ability, party, false));
+                if (actor.HasCondition("Prone")) StandUp(actor, turn);
+                if (turn.CanUseMove && actor.CanMove && turn.FearedOf == null && !InReach(actor, nearest, 1))
                 {
-                    _log.LogStatus($"  {actor.Name} moves {path.Count} space(s) toward {nearest.Name}");
-                    Visual?.HighlightPath(path);
-                    Visual?.UpdateToken(actor);
-                    yield return Wait(ActionDelay * 0.5f);
+                    turn.SpendMove();
+                    var path = _grid.MoveToward(actor, _grid.GetPosition(nearest), actor.EffectiveSpeed, 1);
+                    if (path.Count > 0) _log.LogStatus($"  {actor.Name} moves {path.Count} space(s) toward {nearest.Name}");
+                    ShowMove(actor, path);
                 }
-            }
-
-            // STEP 2: Refresh live enemies and find best attack target after moving
-            liveEnemies = enemies.Where(e=>e.IsAlive&&!e.IsDowned).ToList();
-            var target = liveEnemies
-                .Where(e => _grid.IsInMeleeRange(actor, e, range))
-                .OrderBy(e => e.CurrentPD) // focus lowest HP
-                .FirstOrDefault();
-
-            if (target == null)
-            {
-                _log.LogStatus($"  {actor.Name} moved but still out of range.");
                 yield break;
             }
 
-            // STEP 3: Attack
-            bool flanking = _grid.HasFlankingBonus(actor, target, party);
-            Visual?.HighlightAttack(target);
-            yield return Run(ResolveAttack(actor, target, ability, party, flanking));
+            // Move toward the nearest, then hit whoever in reach has the lowest PD
+            yield return Run(Engage(actor, ability, nearest, party, enemies, turn,
+                inReach => inReach.OrderBy(e => e.CurrentPD).FirstOrDefault()));
         }
 
         // ── Enemy Turn ────────────────────────────────────────────────────────
@@ -427,8 +555,8 @@ namespace BlueCrystal.Combat
         IEnumerator EnemyTurn(Combatant actor, List<Combatant> party,
                                List<Combatant> enemies)
         {
-            if (actor.HasCondition("Stunned")||actor.HasCondition("Immobilized"))
-            { _log.LogStatus($"  {actor.Name} is held — skips turn."); yield break; }
+            var turn = NewTurn(actor);
+            if (!TurnPrelude(actor, turn)) yield break;
 
             // Get AI behaviour from def
             var def = DefDatabase<EnemyDef>.GetNamedSilent(
@@ -448,59 +576,33 @@ namespace BlueCrystal.Combat
             var decision = ai.Decide(actor, _grid, liveParty,
                 enemies.Where(e=>e.IsAlive&&e!=actor).ToList());
 
+            // Feared: it already fled; it may still attack from where it stands, never moving closer
+            if (turn.FearedOf != null && decision.Action != AIDecision.ActionType.Attack)
+                decision = AIDecision.MakeAttack(_grid.GetNearest(actor, liveParty),
+                    AIUtil.BestAbility(actor), "Feared — attacks from where it stands if it can");
+
             _log.LogStatus($"  [{behaviourKey}] {actor.Name}: {decision.Reasoning}");
 
+            var allies = enemies.Where(e=>e.IsAlive&&e!=actor).ToList();
             switch (decision.Action)
             {
                 case AIDecision.ActionType.Attack:
                     if (decision.Target != null && decision.Ability != null)
-                    {
-                        // Move Action first (VoL §5: Move + Standard): close to the ability's reach,
-                        // or — Artillery with a ranged ability — back away from an adjacent target.
-                        int range = decision.Ability.Reach;
-                        var targetPos = _grid.GetPosition(decision.Target);
-                        List<GridPosition> path = null;
-                        if (actor.Role == "Artillery" && decision.Ability.IsRanged &&
-                            _grid.IsInMeleeRange(actor, decision.Target, 1))
-                        {
-                            path = _grid.MoveAwayFrom(actor, targetPos, actor.Speed, range);
-                            if (path.Count > 0)
-                                _log.LogStatus($"    {actor.Name} backs away {path.Count} space(s) from {decision.Target.Name}");
-                        }
-                        else if (!_grid.IsInMeleeRange(actor, decision.Target, range))
-                        {
-                            path = _grid.MoveToward(actor, targetPos, actor.Speed, range);
-                            if (path.Count > 0)
-                                _log.LogStatus($"    {actor.Name} moves {path.Count} space(s) toward {decision.Target.Name}");
-                        }
-                        if (path != null && path.Count > 0)
-                        {
-                            Visual?.HighlightPath(path);
-                            Visual?.UpdateToken(actor);
-                            yield return Wait(ActionDelay * 0.5f);
-                        }
-
-                        if (_grid.IsInMeleeRange(actor, decision.Target, range))
-                        {
-                            bool flanking = _grid.HasFlankingBonus(actor, decision.Target,
-                                enemies.Where(e=>e.IsAlive&&e!=actor).ToList());
-                            Visual?.HighlightAttack(decision.Target);
-                            yield return Run(ResolveAttack(actor, decision.Target,
-                                decision.Ability, enemies, flanking));
-                        }
-                        else
-                            _log.LogStatus($"    {actor.Name} couldn't reach {decision.Target.Name}");
-                    }
+                        yield return Run(Engage(actor, decision.Ability, decision.Target, allies, party, turn,
+                            inReach => inReach.OrderBy(p => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(p)))
+                                              .FirstOrDefault()));
                     break;
 
                 case AIDecision.ActionType.Move:
                 case AIDecision.ActionType.Retreat:
+                    if (actor.HasCondition("Prone")) StandUp(actor, turn);
+                    if (!turn.CanUseMove || !actor.CanMove || turn.FearedOf != null) break;
+                    turn.SpendMove();
                     var movePath = _grid.MoveToward(actor, decision.MoveDestination,
-                                                     actor.Speed, decision.StopAtRange);
+                                                     actor.EffectiveSpeed, decision.StopAtRange);
                     if (movePath.Count > 0)
                     {
-                        Visual?.HighlightPath(movePath);
-                        Visual?.UpdateToken(actor);
+                        ShowMove(actor, movePath);
                         _log.LogStatus($"    {actor.Name} moves {movePath.Count} spaces");
                     }
                     break;
@@ -533,18 +635,23 @@ namespace BlueCrystal.Combat
             // Pick weakest target defense
             string defName = ability.TargetDefense;
             if (!string.IsNullOrEmpty(ability.TargetDefense2))
-                defName = GetDefense(target, ability.TargetDefense) <= GetDefense(target, ability.TargetDefense2)
+                defName = GetDefense(target, ability.TargetDefense, attacker) <= GetDefense(target, ability.TargetDefense2, attacker)
                     ? ability.TargetDefense : ability.TargetDefense2;
 
             int d20     = Random.Range(1, 21);
             int atkVal  = GetStat(attacker, atkStat);
-            int def     = GetDefense(target, defName);
+            int def     = GetDefense(target, defName, attacker);
+            // Combat Superiority = +2 to hit, from flanking or a condition on the target; never both (VoL §3)
+            string cs   = hasFlanking ? "flanking" : target.CombatSuperiorityReason;
+            int penalty = attacker.AttackPenalty;
             int bonus   = (attacker.IsPlayerCharacter ? 1 : 0)
-                        + (hasFlanking ? 2 : 0);
+                        + (cs != null ? 2 : 0)
+                        + penalty;
             int total   = d20 + atkVal + bonus;
             bool hit    = total >= def;
 
-            if (hasFlanking) _log.LogStatus($"    [FLANKING] +2 to hit!");
+            if (cs != null) _log.LogStatus($"    [CS: {cs}] +2 to hit");
+            if (penalty != 0) _log.LogStatus($"    [{string.Join(", ", attacker.Conditions.Where(c => c.Name is "Restrained" or "Prone" or "Blinded").Select(c => c.Name))}] {penalty} to hit");
 
             // Minion fixed damage path
             if (attacker.IsMinion && ability.FixedDamage > 0)
@@ -562,7 +669,7 @@ namespace BlueCrystal.Combat
                 yield break;
             }
 
-            bool isCrit = hit && (Random.value < 0.05f || target.HasCondition("Helpless"));
+            bool isCrit = hit && (Random.value < 0.05f || target.IsHelpless);
 
             if (hit)
             {
@@ -602,6 +709,11 @@ namespace BlueCrystal.Combat
                     int dmg = RollDamage(attacker, ability);
                     if (isCrit && t == target) dmg *= 2;
                     if (attacker.IsPlayerCharacter) dmg += 2; // tree damage bonus
+                    if (attacker.HasCondition("Weakened"))      // Weakened deals half damage (VoL §7)
+                    {
+                        _log.LogStatus($"    [Weakened] {attacker.Name} deals half: {dmg} -> {dmg / 2}");
+                        dmg /= 2;
+                    }
                     ApplyDamage(t, dmg, ability.DamageType, isCrit && t == target, attacker, ability.Name, true);
 
                     if (!string.IsNullOrEmpty(ability.ConditionApplied) && t.IsAlive)
@@ -799,7 +911,8 @@ namespace BlueCrystal.Combat
 
         int GetStat(Combatant c,string s)=>s switch{"POW"=>c.POW,"AGI"=>c.AGI,"STA"=>c.STA,"INT"=>c.INT,"CUN"=>c.CUN,"PER"=>c.PER,_=>1};
 
-        int GetDefense(Combatant c, string d)
+        /// <param name="attacker">If given: Prone gives +2 to all defenses against a non-adjacent attacker (VoL §7).</param>
+        int GetDefense(Combatant c, string d, Combatant attacker = null)
         {
             int baseVal = d switch
             {
@@ -816,6 +929,9 @@ namespace BlueCrystal.Combat
                 var penalty = c.Conditions.FirstOrDefault(x => x.Name == "MoxiePenalty");
                 if (penalty != null) baseVal -= penalty.Value;
             }
+
+            if (attacker != null && c.HasCondition("Prone") && !_grid.IsInMeleeRange(attacker, c, 1))
+                baseVal += 2;
 
             return baseVal;
         }

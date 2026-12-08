@@ -114,6 +114,7 @@ namespace BlueCrystal.Combat
         {
             if (!TryGetPosition(attacker, out var aPos)) return false;
             if (!TryGetPosition(target,   out var tPos)) return false;
+            if (!attacker.CanFlank) return false;   // Stunned / Blinded cannot flank (VoL §7)
 
             // Attacker must be adjacent
             if (aPos.DistanceTo(tPos) > 1) return false;
@@ -121,7 +122,7 @@ namespace BlueCrystal.Combat
             // Check if any ally occupies a flanking position
             foreach (var ally in allies)
             {
-                if (ally == attacker || !ally.IsAlive || ally.IsDowned) continue;
+                if (ally == attacker || !ally.CanFlank) continue;
                 if (!TryGetPosition(ally, out var allyPos)) continue;
                 if (allyPos.DistanceTo(tPos) > 1) continue;
 

@@ -38,6 +38,36 @@ namespace BlueCrystal.Combat
         public bool HasCondition(string name)
             => Conditions.Any(c => c.Name == name);
 
+        // ── Condition effects (VoL §7) ────────────────────────────────────────
+
+        /// <summary>Helpless: hits against it crit. Downed = Downed + Helpless (VoL §8).</summary>
+        public bool IsHelpless => IsDowned || HasCondition("Helpless") || HasCondition("Unconscious");
+
+        /// <summary>Conditions that grant Combat Superiority to anyone attacking this creature.</summary>
+        public string CombatSuperiorityReason =>
+            IsHelpless                   ? "Helpless" :
+            HasCondition("Stunned")      ? "Stunned" :
+            HasCondition("Dazed")        ? "Dazed" :
+            HasCondition("Restrained")   ? "Restrained" :
+            HasCondition("Prone")        ? "Prone" :
+            HasCondition("Blinded")      ? "Blinded" : null;
+
+        /// <summary>Immobilized, Restrained (and Stunned, which takes no actions) cannot move.</summary>
+        public bool CanMove => !HasCondition("Immobilized") && !HasCondition("Restrained") && !HasCondition("Stunned");
+
+        /// <summary>Speed after conditions: 0 if it can't move; Slowed = Speed 2.</summary>
+        public int EffectiveSpeed => !CanMove ? 0 : HasCondition("Slowed") ? Mathf.Min(Speed, 2) : Speed;
+
+        /// <summary>Stunned and Blinded creatures cannot flank (as attacker or as the flanking ally).</summary>
+        public bool CanFlank => IsAlive && !IsDowned && !HasCondition("Stunned") && !HasCondition("Blinded");
+
+        /// <summary>Dazed, Stunned (and Downed) creatures make no Opportunity Actions.</summary>
+        public bool CanTakeOpportunityActions => IsAlive && !IsDowned && !HasCondition("Dazed") && !HasCondition("Stunned");
+
+        /// <summary>Restrained −2, Prone −2, Blinded −5 to this creature's attack rolls.</summary>
+        public int AttackPenalty =>
+            (HasCondition("Restrained") ? -2 : 0) + (HasCondition("Prone") ? -2 : 0) + (HasCondition("Blinded") ? -5 : 0);
+
         public ActiveCondition GetCondition(string name)
             => Conditions.FirstOrDefault(c => c.Name == name);
 
