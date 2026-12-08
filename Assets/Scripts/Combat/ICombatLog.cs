@@ -25,7 +25,6 @@ namespace BlueCrystal.Combat
         void AddLogLine(string text, Color? colour = null);
         void LogRound(int round);
         void LogStatus(string text);
-        void LogRecharge(string name, string ability, int roll);
         void LogRally(string name, int healed);
         void LogDowned(string name);
         void LogDeath(string name, bool minion);
@@ -54,7 +53,6 @@ namespace BlueCrystal.Combat
         public static string RoundRule => new string('=', 60);
 
         public static string Round(int r) => $"== ROUND {r} " + new string('=', 40);
-        public static string Recharge(string n, string a, int r) => $"  [RECHARGE] {n}: {a} recharged (rolled {r})";
         public static string Rally(string n, int h) => $"    + {n} Rallies for +{h} PD";
         public static string Downed(string n) => $"    ! {n} is DOWNED!";
         public static string Death(string n, bool m) => $"    X {n} is dead{(m ? " (Minion)" : "")}";

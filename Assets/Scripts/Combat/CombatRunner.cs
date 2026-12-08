@@ -149,14 +149,10 @@ namespace BlueCrystal.Combat
 
                 _cur.Combatants = all.Select(CombatantResult.From).ToList();
 
-                // Between encounters — reset enemy cooldowns, restore minion Rally minimum
-                // Party keeps current PD and Rallies (attrition is the point)
+                // Between encounters the party keeps current PD, Rallies and cooldowns
+                // (attrition is the point; a CD 10 outlasts an encounter — VoL §6).
                 foreach (var c in party.Where(p => p.IsAlive))
-                {
-                    // Reset cooldowns between encounters but NOT HP or Rallies
-                    foreach (var ab in c.Recharges) ab.IsAvailable = false;
                     c.Conditions.Clear();
-                }
 
                 if (encounter < SimulationCount)
                 {
@@ -254,12 +250,10 @@ namespace BlueCrystal.Combat
                 }
 
                 foreach (var c in all) if (c.IsAlive && !c.IsDowned)
-                {
                     c.TickConditions();
-                    // Tick cooldowns for player characters
-                    if (c.IsPlayerCharacter)
-                        foreach (var ab in c.Recharges) ab.TickCooldown();
-                }
+                // Cooldowns tick once per round for everyone, players and monsters (VoL §6)
+                foreach (var c in all) if (c.IsAlive)
+                    foreach (var ab in c.CooldownAbilities) ab.TickCooldown();
                 round++;
                 yield return Wait(RoundDelay);
             }
@@ -279,16 +273,7 @@ namespace BlueCrystal.Combat
             if (c.IsPrime)
                 for (int i=c.Conditions.Count-1; i>=0; i--)
                     if (c.TrySave()) { _log.LogStatus($"  [PRIME SAVE] {c.Name} saves vs {c.Conditions[i].Name}"); c.Conditions.RemoveAt(i); }
-
-            // Recharge rolls are NPC-only — PC abilities use flat cooldown ticking
-            if (!c.IsPlayerCharacter)
-            {
-                foreach (var ab in c.Recharges.Where(a => !a.IsAvailable))
-                {
-                    int roll = Random.Range(1, 7);
-                    if (roll >= ab.RechargeOn) { ab.IsAvailable = true; _log.LogRecharge(c.Name, ab.Name, roll); }
-                }
-            }
+            // No recharge rolls: every cooldown is a countdown, ticked at the end of the round (VoL §6).
         }
 
         // ── Player Turn ───────────────────────────────────────────────────────
@@ -312,9 +297,8 @@ namespace BlueCrystal.Combat
                 }
             }
 
-            // Pick best ability — PCs use cooldown ticking, not recharge rolls
-            // Prefer a CD ability that's off cooldown, fall back to at-will
-            var ability = actor.Recharges.FirstOrDefault(a => !a.IsOnCooldown)
+            // Pick best ability: a CD ability that's off cooldown, else an at-will
+            var ability = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown)
                        ?? actor.AtWills.FirstOrDefault();
             if (ability == null) yield break;
 
@@ -790,16 +774,16 @@ namespace BlueCrystal.Combat
           c.MaxPD=c.CurrentPD=def.IsMinion?1:def.pd; c.LifePoints=def.IsMinion?1:def.lifePoints;
           foreach(var kvp in def.resistances) c.Resistances[kvp.Key]=kvp.Value;
           foreach(var a in def.atWillAbilities){var ab=ParseAbility(a,def,0);if(ab!=null)c.AtWills.Add(ab);}
-          foreach(var a in def.rechargeAbilities){var ab=ParseAbility(a,def,a.rechargeOn);if(ab!=null){ab.IsAvailable=false;c.Recharges.Add(ab);}}
+          foreach(var a in def.rechargeAbilities){var ab=ParseAbility(a,def,a.cooldown);if(ab!=null)c.CooldownAbilities.Add(ab);}
           return c; }
 
-        CombatAbility ParseAbility(EnemyAbilityEntry e, EnemyDef def, int rechargeOn)
+        /// <param name="cooldown">0 = at-will; N = CD N (starts the encounter ready).</param>
+        CombatAbility ParseAbility(EnemyAbilityEntry e, EnemyDef def, int cooldown)
         {
             var ab = new CombatAbility
             {
                 Name         = e.name,
-                RechargeOn   = rechargeOn,
-                IsAvailable  = rechargeOn == 0,
+                CooldownType = cooldown > 0 ? $"CD{cooldown}" : "AtWill",
                 Description  = e.description,
                 FixedDamage  = def.IsMinion ? def.minionFixedDamage : 0,
                 DamageType   = def.IsMinion ? def.minionDamageType : "Slashing"

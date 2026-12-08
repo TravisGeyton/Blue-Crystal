@@ -46,7 +46,6 @@ namespace BlueCrystal.Combat
                 OngoingDamageStat= ongoingStat,
                 OngoingDamageType= ongoingType,
                 CooldownType     = "AtWill",
-                IsAvailable      = true,
             };
         }
 
@@ -87,7 +86,6 @@ namespace BlueCrystal.Combat
                 VulnerabilityAmount = vulnAmt,
                 VulnerabilityType   = vulnType,
                 MissDamage        = missFlat,
-                IsAvailable       = true,
             };
         }
 
@@ -138,15 +136,15 @@ namespace BlueCrystal.Combat
                 isSelf: true, condition: "Concealed"));
 
             // Tier 1: Prey (CD3) — Opp/Std; engage mechanic
-            c.Recharges.Add(CD("Prey (Racial)", "CD3", "PER", "Metal", 1, "d4", "AGI",
+            c.CooldownAbilities.Add(CD("Prey (Racial)", "CD3", "PER", "Metal", 1, "d4", "AGI",
                 "Piercing", forced: "Slide1"));
 
             // Tier 2: Vicious Howl (CD5) — Close Blast 3 PER vs Metal; Prone
-            c.Recharges.Add(CD("Vicious Howl (Racial)", "CD5", "PER", "Metal", 1, "d6",
+            c.CooldownAbilities.Add(CD("Vicious Howl (Racial)", "CD5", "PER", "Metal", 1, "d6",
                 "", "Sonic", bonus: "1d6", condition: "Prone", burst: 3));
 
             // Tier 3: Bloodthirsty Pack (CD10) — 1-2 allies shift+attack
-            c.Recharges.Add(CD("Bloodthirsty Pack (Racial)", "CD10", "", "", 0, "", "",
+            c.CooldownAbilities.Add(CD("Bloodthirsty Pack (Racial)", "CD10", "", "", 0, "", "",
                 "", isSelf: true));
 
             // ── SLOT 1: Two-Handed ────────────────────────────────────────────
@@ -159,15 +157,15 @@ namespace BlueCrystal.Combat
                 "Slashing", bonus: "1d8", forced: "Push1"));
 
             // Utility: Unstoppable (CD3Esc) — gain 2d6+STA Shielding; stand from Prone free
-            c.Recharges.Add(CD("Unstoppable", "CD3Esc", "", "", 0, "", "", "",
+            c.CooldownAbilities.Add(CD("Unstoppable", "CD3Esc", "", "", 0, "", "", "",
                 isSelf: true, shieldStat: "STA"));
 
             // CD5: Unstoppable Attacks — 2[W]+POW; Regen STA while on CD
-            c.Recharges.Add(CD("Unstoppable Attacks", "CD5", "POW", "AD", 2, "d12",
+            c.CooldownAbilities.Add(CD("Unstoppable Attacks", "CD5", "POW", "AD", 2, "d12",
                 "POW", "Slashing", regenStat: "STA"));
 
             // CD10: Expertise — 3[W]+POW; target Prone; push +2 on CD
-            c.Recharges.Add(CD("Expertise", "CD10", "POW", "AD", 3, "d12", "POW",
+            c.CooldownAbilities.Add(CD("Expertise", "CD10", "POW", "AD", 3, "d12", "POW",
                 "Slashing", condition: "Prone", forced: "Push2"));
 
             return c;
@@ -208,19 +206,19 @@ namespace BlueCrystal.Combat
                 "Slashing"));
 
             // Utility: Chest Thump (CD3Esc) — Close Burst 2 STA vs Moxie; Feared
-            c.Recharges.Add(CD("Chest Thump (Racial)", "CD3Esc", "STA", "Moxie",
+            c.CooldownAbilities.Add(CD("Chest Thump (Racial)", "CD3Esc", "STA", "Moxie",
                 0, "", "", "", burst: 2, condition: "Feared"));
 
             // Tier 1: Frenzy (CD3) — Close Burst 1 STA vs AD, 2d8+POW all enemies
-            c.Recharges.Add(CD("Frenzy (Racial)", "CD3", "STA", "AD", 2, "d8",
+            c.CooldownAbilities.Add(CD("Frenzy (Racial)", "CD3", "STA", "AD", 2, "d8",
                 "POW", "Crushing", burst: 1));
 
             // Tier 2: Aggression (CD3) — Close Burst 3 STA vs Moxie; push 1; -2 attacks
-            c.Recharges.Add(CD("Aggression (Racial)", "CD3", "STA", "Moxie",
+            c.CooldownAbilities.Add(CD("Aggression (Racial)", "CD3", "STA", "Moxie",
                 0, "", "", "", burst: 3, forced: "Push1", condition: "Weakened"));
 
             // Tier 3: Crush (CD10) — 2 free Claw attacks; if both hit +4d10+STA
-            c.Recharges.Add(CD("Crush (Racial)", "CD10", "STA", "AD", 1, "d8",
+            c.CooldownAbilities.Add(CD("Crush (Racial)", "CD10", "STA", "AD", 1, "d8",
                 "POW", "Slashing", bonus: "4d10"));
 
             // ── SLOT 1: Crushing ──────────────────────────────────────────────
@@ -236,15 +234,15 @@ namespace BlueCrystal.Combat
                 "Crushing", dmgStat2: "STA"));
 
             // Utility: Staggering Smash (CD3Esc) — 2[W]+POW; Prone
-            c.Recharges.Add(CD("Staggering Smash", "CD3Esc", "POW", "AD", 2, "d6",
+            c.CooldownAbilities.Add(CD("Staggering Smash", "CD3Esc", "POW", "AD", 2, "d6",
                 "POW", "Crushing", condition: "Prone"));
 
             // CD3: Hammer Slam — Burst 3; 1[W]+POW to all
-            c.Recharges.Add(CD("Hammer Slam", "CD3", "POW", "AD", 1, "d6",
+            c.CooldownAbilities.Add(CD("Hammer Slam", "CD3", "POW", "AD", 1, "d6",
                 "POW", "Crushing", burst: 3));
 
             // CD10: Avalanche — 1[W]+POW; Slowed; 5-turn Regen+AD+saves aura
-            c.Recharges.Add(CD("Avalanche", "CD10", "POW", "AD", 1, "d6",
+            c.CooldownAbilities.Add(CD("Avalanche", "CD10", "POW", "AD", 1, "d6",
                 "POW", "Crushing", condition: "Slowed",
                 regenStat: "STA", regenFlat: 0));
 
@@ -292,19 +290,19 @@ namespace BlueCrystal.Combat
                 "Piercing", ongoingStat: "STA", ongoingType: "Poison"));
 
             // Utility: Healing Spores (CD3Esc) — Burst 5; self or ally Rallies
-            c.Recharges.Add(CD("Healing Spores (Racial)", "CD3Esc", "", "", 0, "",
+            c.CooldownAbilities.Add(CD("Healing Spores (Racial)", "CD3Esc", "", "", 0, "",
                 "", "", isSelf: true, rally: true, burst: 5));
 
             // Tier 1: Spore Cloud (CD5) — Close Burst 10 INT vs Moxie; 1d6+STA Mind; Dazed
-            c.Recharges.Add(CD("Spore Cloud (Racial)", "CD5", "INT", "Moxie", 1,
+            c.CooldownAbilities.Add(CD("Spore Cloud (Racial)", "CD5", "INT", "Moxie", 1,
                 "d6", "STA", "Mind", burst: 10, condition: "Dazed"));
 
             // Tier 2: Entangle (CD3) — Melee 3 INT vs Metal; 2d6+STA; Slowed
-            c.Recharges.Add(CD("Entangle (Racial)", "CD3", "INT", "Metal", 2, "d6",
+            c.CooldownAbilities.Add(CD("Entangle (Racial)", "CD3", "INT", "Metal", 2, "d6",
                 "STA", "Piercing", condition: "Slowed"));
 
             // Tier 3: Fragrance (CD10) — Close Blast 5 INT vs Moxie; Stunned cascade
-            c.Recharges.Add(CD("Fragrance (Racial)", "CD10", "INT", "Moxie", 0, "",
+            c.CooldownAbilities.Add(CD("Fragrance (Racial)", "CD10", "INT", "Moxie", 0, "",
                 "INT", "Mind", burst: 5, condition: "Stunned"));
 
             // ── SLOT 1: Healing ───────────────────────────────────────────────
@@ -317,19 +315,19 @@ namespace BlueCrystal.Combat
                 "Slashing", ongoingStat: "CUN", ongoingType: "Slashing"));
 
             // Utility: Get Up and Fight (CD3Esc) — self/adj 1 Rally
-            c.Recharges.Add(CD("Get Up and Fight", "CD3Esc", "", "", 0, "", "", "",
+            c.CooldownAbilities.Add(CD("Get Up and Fight", "CD3Esc", "", "", 0, "", "", "",
                 isSelf: true, rally: true));
 
             // CD3 Tier1: Battlefield Medicine — reset Rally cooldown on self/adj
-            c.Recharges.Add(CD("Battlefield Medicine", "CD3", "", "", 0, "", "", "",
+            c.CooldownAbilities.Add(CD("Battlefield Medicine", "CD3", "", "", 0, "", "", "",
                 isSelf: true, rally: true));
 
             // CD3 Tier2: Surgical Slice — CUN vs AD, 1[W]+CUN; Weakened
-            c.Recharges.Add(CD("Surgical Slice", "CD3", "CUN", "AD", 1, "d6",
+            c.CooldownAbilities.Add(CD("Surgical Slice", "CD3", "CUN", "AD", 1, "d6",
                 "CUN", "Slashing", condition: "Weakened"));
 
             // CD10 Tier3: Triage — self/adj restore PD = Rally Value (no Rally used)
-            c.Recharges.Add(CD("Triage", "CD10", "", "", 0, "", "", "",
+            c.CooldownAbilities.Add(CD("Triage", "CD10", "", "", 0, "", "", "",
                 isSelf: true, rally: false)); // special: heals rally value without consuming rally
 
             return c;
@@ -372,19 +370,19 @@ namespace BlueCrystal.Combat
                 "Piercing", ongoingStat: "INT", ongoingType: "Acid"));
 
             // Utility: Memory of the Extyn (CD3Esc) — free reaction: re-roll miss/failed save
-            c.Recharges.Add(CD("Memory of the Extyn (Racial)", "CD3Esc", "", "", 0,
+            c.CooldownAbilities.Add(CD("Memory of the Extyn (Racial)", "CD3Esc", "", "", 0,
                 "", "", "", isSelf: true));
 
             // Tier 1: Exothermic Reaction (CD5) — Blast 3 CUN vs Reflex; 1d8+INT Fire
-            c.Recharges.Add(CD("Exothermic Reaction (Racial)", "CD5", "CUN", "Reflex",
+            c.CooldownAbilities.Add(CD("Exothermic Reaction (Racial)", "CD5", "CUN", "Reflex",
                 1, "d8", "INT", "Fire", burst: 3));
 
             // Tier 2: Incessant Buzzing (CD3) — Close Blast 2 CUN vs Moxie; 1d10+INT Sonic; Dazed
-            c.Recharges.Add(CD("Incessant Buzzing (Racial)", "CD3", "CUN", "Moxie",
+            c.CooldownAbilities.Add(CD("Incessant Buzzing (Racial)", "CD3", "CUN", "Moxie",
                 1, "d10", "INT", "Sonic", burst: 2, condition: "Dazed"));
 
             // Tier 3: Secreted Resin (CD10) — Line 10 CUN vs Reflex; 2d10+INT Crushing; Immobilized
-            c.Recharges.Add(CD("Secreted Resin (Racial)", "CD10", "CUN", "Reflex",
+            c.CooldownAbilities.Add(CD("Secreted Resin (Racial)", "CD10", "CUN", "Reflex",
                 2, "d10", "INT", "Crushing", condition: "Immobilized"));
 
             // ── SLOT 1: Void ──────────────────────────────────────────────────
@@ -402,17 +400,17 @@ namespace BlueCrystal.Combat
                 "STA", "Void", condition: "MoxiePenalty"));
 
             // Utility: Fold Space (CD3Esc) — teleport 5 spaces; +2 AD
-            c.Recharges.Add(CD("Fold Space", "CD3Esc", "", "", 0, "", "", "",
+            c.CooldownAbilities.Add(CD("Fold Space", "CD3Esc", "", "", 0, "", "", "",
                 isSelf: true));
 
             // CD5: Entropic Leach — INT vs Reflex, range 20; Rally + gain 1d6+INT PD;
             //      target loses equal PD
-            c.Recharges.Add(CD("Entropic Leach", "CD5", "INT", "Reflex", 1, "d6",
+            c.CooldownAbilities.Add(CD("Entropic Leach", "CD5", "INT", "Reflex", 1, "d6",
                 "INT", "Void", rally: true, selfHeal: "INT"));
 
             // CD10: Black Hole — Burst 5 concentration; 5d6+INT Void to centre;
             //       all in burst Slowed; pulled 2 toward centre each turn
-            c.Recharges.Add(CD("Black Hole", "CD10", "INT", "Reflex", 5, "d6",
+            c.CooldownAbilities.Add(CD("Black Hole", "CD10", "INT", "Reflex", 5, "d6",
                 "INT", "Void", burst: 5, condition: "Slowed", forced: "Pull2"));
 
             return c;

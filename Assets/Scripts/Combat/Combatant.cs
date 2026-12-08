@@ -18,7 +18,8 @@ namespace BlueCrystal.Combat
 
         public List<CombatAbility>      AtWills     = new List<CombatAbility>();
         public List<CombatAbility>      Triggered   = new List<CombatAbility>();
-        public List<CombatAbility>      Recharges   = new List<CombatAbility>();
+        /// <summary>Abilities with a flat cooldown (CD N) — players and monsters alike; nobody rolls recharge.</summary>
+        public List<CombatAbility>      CooldownAbilities = new List<CombatAbility>();
         public Dictionary<string, int>  Resistances = new Dictionary<string, int>();
         public List<ActiveCondition>    Conditions  = new List<ActiveCondition>();
         public Dictionary<string, int>  Cooldowns   = new Dictionary<string, int>();
@@ -81,8 +82,6 @@ namespace BlueCrystal.Combat
         public string ForcedMovement;
         public bool   GrantsRally;
         public int    FixedDamage;
-        public int    RechargeOn;
-        public bool   IsAvailable = true;
         public string Description;
 
         // ── Extended fields ───────────────────────────────────────────────────
@@ -135,14 +134,14 @@ namespace BlueCrystal.Combat
         /// <summary>Damage type for vulnerability</summary>
         public string VulnerabilityType;
 
-        /// <summary>Cooldown type: AtWill, CD2, CD3, CD3Esc, CD5, CD10</summary>
+        /// <summary>
+        /// "AtWill", or "CD&lt;N&gt;" (e.g. CD2, CD3, CD6, CD10), or "CD&lt;N&gt;Esc" (escalating: N, N+1, N+2 ...).
+        /// VoL §6: using the ability sets the cooldown to N; it ticks down once per round; usable at 0.
+        /// </summary>
         public string CooldownType = "AtWill";
 
-        /// <summary>Current cooldown counter (counts down each turn)</summary>
+        /// <summary>Rounds until usable again. 0 = usable.</summary>
         public int CurrentCooldown;
-
-        /// <summary>Base cooldown value</summary>
-        public int CooldownValue;
 
         /// <summary>For escalating cooldowns — how many times used this dungeon</summary>
         public int UseCount;
@@ -152,20 +151,25 @@ namespace BlueCrystal.Combat
         public void Use()
         {
             UseCount++;
-            switch (CooldownType)
-            {
-                case "CD3":    CurrentCooldown = 3; break;
-                case "CD3Esc": CurrentCooldown = 3 + (UseCount - 1); break;
-                case "CD5":    CurrentCooldown = 5; break;
-                case "CD10":   CurrentCooldown = 10; break;
-                case "Recharge6": IsAvailable = false; break;
-                case "Recharge56": IsAvailable = false; break;
-            }
+            CurrentCooldown = CooldownLength(CooldownType, UseCount);
         }
 
+        /// <summary>Called once per round, at the end of the round.</summary>
         public void TickCooldown()
         {
             if (CurrentCooldown > 0) CurrentCooldown--;
+        }
+
+        /// <summary>The cooldown a use sets: 0 for AtWill, N for CDN, N + (uses − 1) for CDNEsc.</summary>
+        public static int CooldownLength(string cooldownType, int useCount)
+        {
+            if (string.IsNullOrEmpty(cooldownType) || cooldownType == "AtWill") return 0;
+            bool esc = cooldownType.EndsWith("Esc");
+            string digits = cooldownType.StartsWith("CD") && cooldownType.Length > 2 + (esc ? 3 : 0)
+                ? cooldownType.Substring(2, cooldownType.Length - 2 - (esc ? 3 : 0)) : "";
+            if (!int.TryParse(digits, out int n) || n < 1)
+                throw new System.ArgumentException($"Unknown cooldown type '{cooldownType}'");
+            return esc ? n + (useCount - 1) : n;
         }
     }
 }

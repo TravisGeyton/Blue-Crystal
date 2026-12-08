@@ -67,7 +67,6 @@ namespace BlueCrystal.Combat
 
         public void LogRound(int r)     => AddLogLine(CombatLogFormat.Round(r));
         public void LogStatus(string t) => AddLogLine(t);
-        public void LogRecharge(string n, string a, int r) => AddLogLine(CombatLogFormat.Recharge(n, a, r));
         public void LogRally(string n, int h)  => AddLogLine(CombatLogFormat.Rally(n, h));
         public void LogDowned(string n)        => AddLogLine(CombatLogFormat.Downed(n));
         public void LogDeath(string n, bool m) => AddLogLine(CombatLogFormat.Death(n, m));

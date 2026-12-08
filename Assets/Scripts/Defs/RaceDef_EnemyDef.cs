@@ -149,8 +149,8 @@ namespace BlueCrystal.Defs
         public List<EnemyAbilityEntry> triggeredAbilities = new List<EnemyAbilityEntry>();
 
         /// <summary>
-        /// Abilities with a recharge mechanic.
-        /// Roll d6 at start of turn — recharges on listed values.
+        /// Abilities with a flat cooldown (XML list name kept from 4E). No recharge dice —
+        /// see EnemyRechargeAbility.
         /// </summary>
         public List<EnemyRechargeAbility> rechargeAbilities = new List<EnemyRechargeAbility>();
 
@@ -267,17 +267,31 @@ namespace BlueCrystal.Defs
         }
     }
 
-    /// <summary>Recharge ability embedded in an EnemyDef.</summary>
+    /// <summary>
+    /// Cooldown ability embedded in an EnemyDef (the XML list is still called rechargeAbilities).
+    /// VoL §6: nobody rolls recharge dice. Using the ability sets CD = cooldown; it ticks down
+    /// once per round and is usable at 0.
+    /// </summary>
     public class EnemyRechargeAbility : EnemyAbilityEntry
     {
+        /// <summary>Flat cooldown in rounds (CD N).</summary>
+        public int cooldown = 6;
+
         /// <summary>
-        /// Minimum d6 roll needed to recharge at start of turn.
-        /// e.g. 6 = recharges on 1-in-6. 5 = recharges on 1-2-in-6 (5 or 6).
+        /// The VoL ladder for 4E recharge values: CD = round(6 ÷ faces), faces = 7 − rechargeOn.
+        /// Recharge 4–6 → CD 2 · 5–6 → CD 3 · 6 → CD 6.
         /// </summary>
-        public int rechargeOn = 6;
+        public static int CooldownFromRechargeOn(int rechargeOn)
+        {
+            if (rechargeOn < 2 || rechargeOn > 6)
+                throw new System.FormatException($"rechargeOn must be 2–6, got {rechargeOn}");
+            return (int)System.Math.Round(6.0 / (7 - rechargeOn), System.MidpointRounding.AwayFromZero);
+        }
 
-        public bool IsRecharged(int dieRoll) => dieRoll >= rechargeOn;
-
+        /// <summary>
+        /// Reads &lt;cooldown&gt;N&lt;/cooldown&gt;, or converts a legacy &lt;rechargeOn&gt; by the ladder.
+        /// Neither present = CD 6 (the old default of recharge 6).
+        /// </summary>
         public new static EnemyRechargeAbility FromXml(XElement el)
         {
             var entry = new EnemyRechargeAbility
@@ -286,8 +300,21 @@ namespace BlueCrystal.Defs
                 attackFormula    = el.Element("attackFormula")?.Value ?? "",
                 damageFormula    = el.Element("damageFormula")?.Value ?? "",
                 description      = el.Element("description")?.Value ?? "",
-                rechargeOn       = int.TryParse(el.Element("rechargeOn")?.Value, out int r) ? r : 6,
             };
+            var cdEl = el.Element("cooldown");
+            var roEl = el.Element("rechargeOn");
+            if (cdEl != null)
+            {
+                if (!int.TryParse(cdEl.Value.Trim(), out int cd) || cd < 1)
+                    throw new System.FormatException($"Ability '{entry.name}': cooldown must be a positive integer, got '{cdEl.Value}'");
+                entry.cooldown = cd;
+            }
+            else if (roEl != null)
+            {
+                if (!int.TryParse(roEl.Value.Trim(), out int ro))
+                    throw new System.FormatException($"Ability '{entry.name}': rechargeOn must be an integer, got '{roEl.Value}'");
+                entry.cooldown = CooldownFromRechargeOn(ro);
+            }
             var effectsEl = el.Element("effects");
             if (effectsEl != null)
                 foreach (var li in effectsEl.Elements("li"))

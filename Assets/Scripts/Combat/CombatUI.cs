@@ -83,7 +83,7 @@ namespace BlueCrystal.Combat
             ColorSwatch(legend, DGREY,  "Miss");
             ColorSwatch(legend, RED,    "Death");
             ColorSwatch(legend, GREEN,  "Heal/Victory");
-            ColorSwatch(legend, TEAL,   "Condition/Recharge");
+            ColorSwatch(legend, TEAL,   "Condition");
 
             // ── Combat area ───────────────────────────────────────────────────
             var combat = Obj("Combat", root); SetH(combat, 360); HL(combat, 0, 8);
@@ -246,7 +246,6 @@ namespace BlueCrystal.Combat
 
         public void LogRound(int r)     => AddLogLine(CombatLogFormat.Round(r), GOLD);
         public void LogStatus(string t) => AddLogLine(t, DGREY);
-        public void LogRecharge(string n, string a, int r) => AddLogLine(CombatLogFormat.Recharge(n, a, r), TEAL);
         public void LogRally(string n, int h)  => AddLogLine(CombatLogFormat.Rally(n, h), GREEN);
         public void LogDowned(string n)        => AddLogLine(CombatLogFormat.Downed(n), AMBER);
         public void LogDeath(string n, bool m) => AddLogLine(CombatLogFormat.Death(n, m), RED);

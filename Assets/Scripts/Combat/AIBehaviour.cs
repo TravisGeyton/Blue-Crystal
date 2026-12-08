@@ -114,8 +114,8 @@ namespace BlueCrystal.Combat
         protected CombatAbility GetBestAbility(Combatant self, CombatGrid grid,
                                                  Combatant target)
         {
-            // Prefer recharge ability if available and in range
-            var recharge = self.Recharges.FirstOrDefault(a => a.IsAvailable);
+            // Prefer a cooldown ability that is ready (CD 0)
+            var recharge = self.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown);
             if (recharge != null) return recharge;
 
             // Pick at-will that can reach target
@@ -286,14 +286,13 @@ namespace BlueCrystal.Combat
                 }
             }
 
-            // Use pheromone burst (recharge) if available — even at range
-            var recharge = self.Recharges.FirstOrDefault(a => a.IsAvailable);
+            // Use pheromone burst (cooldown) if ready — even at range
+            var recharge = self.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown);
             if (recharge != null)
             {
                 var burstTarget = grid.GetNearest(self, enemies);
                 if (burstTarget != null)
                 {
-                    recharge.IsAvailable = false;
                     return AIDecision.MakeAttack(burstTarget, recharge,
                         "Scout uses Pheromone Burst!");
                 }
