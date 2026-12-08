@@ -92,6 +92,15 @@ namespace BlueCrystal.Defs
         /// <summary>Minion | Standard | Elite | Prime</summary>
         public string enemyType = "Standard";
 
+        /// <summary>
+        /// Monster role (VoL §2) — required. A def without a valid role fails to load;
+        /// it is a data error, not a default.
+        /// </summary>
+        public string role;
+
+        public static readonly string[] Roles =
+            { "Brute", "Soldier", "Skirmisher", "Controller", "Lurker", "Artillery" };
+
         /// <summary>Dungeon level this enemy is designed for.</summary>
         public int dungeonLevel = 1;
 
@@ -179,6 +188,7 @@ namespace BlueCrystal.Defs
         {
             base.LoadFromXml(xml);
             enemyType       = ReadString(xml, "enemyType", "Standard");
+            role            = ReadString(xml, "role").Trim();
             aiBehaviour     = ReadString(xml, "aiBehaviour", "Aggressive");
             dungeonLevel    = ReadInt   (xml, "dungeonLevel", 1);
             epCost          = ReadInt   (xml, "epCost");
@@ -237,6 +247,10 @@ namespace BlueCrystal.Defs
         void Validate()
         {
             string where = $"EnemyDef '{defName}'";
+            if (string.IsNullOrEmpty(role))
+                throw new System.FormatException($"{where} has no <role>. Every monster needs one of: {string.Join(", ", Roles)}");
+            if (System.Array.IndexOf(Roles, role) < 0)
+                throw new System.FormatException($"{where}: unknown role '{role}'. Valid: {string.Join(", ", Roles)}");
             foreach (var r in resistances.Keys)
                 DamageTypes.Require(r, $"{where} resistances");
             if (IsMinion)

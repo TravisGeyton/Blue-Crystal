@@ -16,6 +16,7 @@
     <label>Instar Scout (Minion)</label>
     <description>The smallest Instar caste. Their claws are built for climbing, repurposed as weapons only when cornered. Dangerous in numbers. Alone, nothing.</description>
     <enemyType>Minion</enemyType>
+    <role>Skirmisher</role>  <!-- PROVISIONAL (2026-12-08): needs a ruling from Travis -->
     <aiBehaviour>Mindless</aiBehaviour>
     <dungeonLevel>1</dungeonLevel>
     <epCost>25</epCost>
@@ -85,6 +86,7 @@
     <label>Instar Scout</label>
     <description>Built for speed and information, not combat. They measure, observe, and retreat. A Scout that tags the party and escapes is more dangerous than one that fights.</description>
     <enemyType>Standard</enemyType>
+    <role>Skirmisher</role>  <!-- PROVISIONAL (2026-12-08): needs a ruling from Travis -->
     <aiBehaviour>Scout</aiBehaviour>
     <dungeonLevel>1</dungeonLevel>
     <epCost>100</epCost>
@@ -161,6 +163,7 @@
     <label>Instar Forager</label>
     <description>Doesn't want to fight. Wants to carry food back to the hive. The mandibles are built for carrying — but they can crush through light armour.</description>
     <enemyType>Standard</enemyType>
+    <role>Brute</role>  <!-- PROVISIONAL (2026-12-08): needs a ruling from Travis -->
     <aiBehaviour>Prey</aiBehaviour>
     <dungeonLevel>1</dungeonLevel>
     <epCost>100</epCost>
@@ -238,6 +241,7 @@
     <label>Instar Soldier</label>
     <description>Soldiers are called by Scout pheromones. They arrive fast, hit hard, and coordinate instinctively. Target them before Coordinated Assault can fire.</description>
     <enemyType>Standard</enemyType>
+    <role>Soldier</role>  <!-- RULED 2026-12-08 (VOL_RULES §2) -->
     <aiBehaviour>Aggressive</aiBehaviour>
     <dungeonLevel>2</dungeonLevel>
     <epCost>125</epCost>
@@ -321,6 +325,7 @@
     <label>Instar Soldier (Veteran)</label>
     <description>A battle-hardened Soldier that has survived enough encounters to develop reinforced carapace plating and honed instincts. Larger, faster, and considerably more dangerous than the units found near the hive's outer perimeter.</description>
     <enemyType>Standard</enemyType>
+    <role>Soldier</role>  <!-- RULED 2026-12-08 (VOL_RULES §2) -->
     <aiBehaviour>Aggressive</aiBehaviour>
     <dungeonLevel>11</dungeonLevel>
     <epCost>600</epCost>
@@ -395,6 +400,7 @@
     <label>Instar Soldier (Champion)</label>
     <description>A Champion-caste Soldier. These rare individuals have survived dozens of engagements and developed unique adaptations — heavier plating, a second stinger on the fore-limb, and a pheromone signature that coordinates nearby troops with terrifying efficiency.</description>
     <enemyType>Elite</enemyType>
+    <role>Soldier</role>  <!-- RULED 2026-12-08 (VOL_RULES §2) -->
     <aiBehaviour>Aggressive</aiBehaviour>
     <dungeonLevel>11</dungeonLevel>
     <epCost>1200</epCost>
@@ -482,6 +488,7 @@
     <label>Instar Spitter</label>
     <description>A ranged acid-delivery caste. Four locomotion limbs, two modified forelimbs ending in acid gland nozzles rather than claws. The elongated thorax houses pressurised acid reservoirs. Spitters never close to melee willingly — they maintain range and dissolve their targets at a distance.</description>
     <enemyType>Standard</enemyType>
+    <role>Artillery</role>  <!-- RULED 2026-12-08 (VOL_RULES §2) -->
     <aiBehaviour>Predator</aiBehaviour>
     <dungeonLevel>1</dungeonLevel>
     <epCost>100</epCost>
@@ -559,6 +566,7 @@
     <label>Instar Spitter (Veteran)</label>
     <description>A veteran Spitter with enlarged acid reservoirs and improved targeting instincts. Their acid output has grown caustic enough to eat through medium armour and leave lasting chemical burns even on targets that resist the initial blast.</description>
     <enemyType>Standard</enemyType>
+    <role>Artillery</role>  <!-- RULED 2026-12-08 (VOL_RULES §2) -->
     <aiBehaviour>Predator</aiBehaviour>
     <dungeonLevel>11</dungeonLevel>
     <epCost>600</epCost>
