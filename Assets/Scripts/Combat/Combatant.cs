@@ -161,6 +161,14 @@ namespace BlueCrystal.Combat
 
         public bool IsRanged => Reach > 1;
 
+        /// <summary>
+        /// False for an ability with no damage line (Chest Thump, Aggression, Shove): it deals zero
+        /// damage on a hit — the resolver never substitutes a default (VoL §12).
+        /// </summary>
+        public bool HasDamageLine =>
+            (WeaponDieCount > 0 && !string.IsNullOrEmpty(WeaponDie)) || !string.IsNullOrEmpty(DamageStat) ||
+            !string.IsNullOrEmpty(DamageStat2) || !string.IsNullOrEmpty(BonusDice) || FixedDamage > 0;
+
         // ── Extended fields ───────────────────────────────────────────────────
 
         /// <summary>Second attack stat option (synergy abilities let attacker pick highest)</summary>

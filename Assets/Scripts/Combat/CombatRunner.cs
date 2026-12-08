@@ -743,6 +743,8 @@ namespace BlueCrystal.Combat
                 foreach (var t in targets)
                 {
                     if (!t.IsAlive) continue;
+                    if (ability.HasDamageLine)
+                    {
                     // A crit deals the maximum possible damage: every die at max, plus modifiers
                     int dmg = RollDamage(attacker, ability, max: isCrit && t == target);
                     if (attacker.IsPlayerCharacter) dmg += 2; // tree damage bonus
@@ -752,6 +754,7 @@ namespace BlueCrystal.Combat
                         dmg /= 2;
                     }
                     ApplyDamage(t, dmg, ability.DamageType, isCrit && t == target, attacker, ability.Name, true);
+                    }   // no damage line: zero damage, effects only (VoL §12)
 
                     if (!string.IsNullOrEmpty(ability.ConditionApplied) && t.IsAlive)
                     {
@@ -776,15 +779,15 @@ namespace BlueCrystal.Combat
 
                     if (!string.IsNullOrEmpty(ability.ForcedMovement) && t.IsAlive)
                     {
-                        var parts  = ability.ForcedMovement.Split(new char[0]);
-                        string mt  = parts[0];
-                        int spaces = parts.Length > 1
-                            ? int.Parse(new string(System.Linq.Enumerable.Where(
-                                parts[parts.Length-1], char.IsDigit).ToArray()))
-                            : 1;
+                        // "Push1", "Pull2", "Slide1", "Push 2": type, then spaces (default 1).
+                        // (The old split on whitespace read "Push1" as the type, so nothing was ever pushed.)
+                        var fm = System.Text.RegularExpressions.Regex.Match(ability.ForcedMovement.Trim(), @"^(Push|Pull|Slide)\s*(\d*)$");
+                        if (!fm.Success) throw new System.FormatException($"Bad forced movement '{ability.ForcedMovement}' on {ability.Name}");
+                        string mt  = fm.Groups[1].Value;
+                        int spaces = fm.Groups[2].Value.Length > 0 ? int.Parse(fm.Groups[2].Value) : 1;
                         var src = _grid.GetPosition(attacker);
                         int moved = _grid.ForcedMove(t, src, mt, spaces);
-                        if (moved > 0) _log.LogStatus($"    {t.Name} {mt.ToLower()}ed {moved} space(s).");
+                        if (moved > 0) _log.LogStatus($"    {t.Name} {(mt == "Slide" ? "slid" : mt.ToLower() + "ed")} {moved} space(s).");
                     }
                 }
 

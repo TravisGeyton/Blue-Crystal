@@ -205,7 +205,7 @@ namespace BlueCrystal.Combat
             c.AtWills.Add(AW("Claw (Racial)", "STA", "AD", 1, "d8", "POW",
                 "Slashing"));
 
-            // Utility: Chest Thump (CD3Esc) — Close Burst 2 STA vs Moxie; Feared
+            // Utility: Chest Thump (CD3Esc) — Close Burst 2 STA vs Moxie; no damage; Feared (VOL_RULES §12)
             c.CooldownAbilities.Add(CD("Chest Thump (Racial)", "CD3Esc", "STA", "Moxie",
                 0, "", "", "", burst: 2, condition: "Feared"));
 
@@ -213,7 +213,8 @@ namespace BlueCrystal.Combat
             c.CooldownAbilities.Add(CD("Frenzy (Racial)", "CD3", "STA", "AD", 2, "d8",
                 "POW", "Crushing", burst: 1));
 
-            // Tier 2: Aggression (CD3) — Close Burst 3 STA vs Moxie; push 1; -2 attacks
+            // Tier 2: Aggression (CD3) — Close Burst 3 STA vs Moxie; no damage; push 1; -2 attacks
+            // RULING NEEDED: the code applies Weakened, the comment says −2 to attacks (VOL_RULES §12, open)
             c.CooldownAbilities.Add(CD("Aggression (Racial)", "CD3", "STA", "Moxie",
                 0, "", "", "", burst: 3, forced: "Push1", condition: "Weakened"));
 
