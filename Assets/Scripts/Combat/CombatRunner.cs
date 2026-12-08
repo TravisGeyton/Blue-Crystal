@@ -712,8 +712,8 @@ namespace BlueCrystal.Combat
             return Mathf.Max(1, t);
         }
 
-        int RollDie(string die)
-        { if(string.IsNullOrEmpty(die))return 0; int count=1; string dt=die; if(die.Contains("d")){var pts=die.Split('d');if(pts.Length==2){count=pts[0].Length>0?int.Parse(pts[0]):1;dt="d"+pts[1];}} int sides=dt switch{"d4"=>4,"d6"=>6,"d8"=>8,"d10"=>10,"d12"=>12,_=>6}; int t=0; for(int i=0;i<count;i++) t+=Random.Range(1,sides+1); return t; }
+        /// <summary>NdM rolls N dice of M sides (Dice.Roll); empty = 0; anything else throws.</summary>
+        int RollDie(string die) => Dice.Roll(die);
 
         int GetStat(Combatant c,string s)=>s switch{"POW"=>c.POW,"AGI"=>c.AGI,"STA"=>c.STA,"INT"=>c.INT,"CUN"=>c.CUN,"PER"=>c.PER,_=>1};
 
@@ -738,7 +738,19 @@ namespace BlueCrystal.Combat
             return baseVal;
         }
 
-        string ExtractDie(string f){foreach(var d in new[]{"2d6","2d4","d12","d10","d8","d6","d4"})if(f.Contains(d))return d;return "d6";}
+        /// <summary>
+        /// Dice in a damage formula: the first group sets WeaponDieCount × WeaponDie
+        /// ("2d8 + POW" → 2 × d8), a second group goes to BonusDice. No dice = no dice rolled.
+        /// </summary>
+        static void SetDice(CombatAbility ab, string formula)
+        {
+            var groups = Dice.FindAll(formula);
+            if (groups.Count > 2)
+                throw new System.FormatException($"More than two dice groups in '{formula}'");
+            ab.WeaponDieCount = groups.Count > 0 ? groups[0].count : 0;
+            ab.WeaponDie      = groups.Count > 0 ? "d" + groups[0].sides : null;
+            ab.BonusDice      = groups.Count > 1 ? $"{groups[1].count}d{groups[1].sides}" : null;
+        }
         string ExtractStat(string f){foreach(var s in new[]{"POW","AGI","STA","INT","CUN","PER"})if(f.Contains(s))return s;return "POW";}
         string ExtractDmgType(string f){foreach(var t in new[]{"Slashing","Crushing","Piercing","Void","Fire","Poison","Sonic","Mind"})if(f.Contains(t))return t;return "Slashing";}
 
@@ -801,10 +813,9 @@ namespace BlueCrystal.Combat
             // This fixes Coordinated Assault which makes a "free Blade Strike" but has no formula
             if (!string.IsNullOrEmpty(e.damageFormula) && !def.IsMinion)
             {
-                ab.WeaponDie      = ExtractDie(e.damageFormula);
+                SetDice(ab, e.damageFormula);
                 ab.DamageStat     = ExtractStat(e.damageFormula);
                 ab.DamageType     = ExtractDmgType(e.damageFormula);
-                ab.WeaponDieCount = 1;
             }
             else if (!def.IsMinion && def.atWillAbilities.Count > 0)
             {
@@ -812,10 +823,9 @@ namespace BlueCrystal.Combat
                 var template = def.atWillAbilities[0];
                 if (!string.IsNullOrEmpty(template.damageFormula))
                 {
-                    ab.WeaponDie      = ExtractDie(template.damageFormula);
+                    SetDice(ab, template.damageFormula);
                     ab.DamageStat     = ExtractStat(template.damageFormula);
                     ab.DamageType     = ExtractDmgType(template.damageFormula);
-                    ab.WeaponDieCount = 1;
                     // Also use template attack formula if this ability has none
                     if (string.IsNullOrEmpty(ab.AttackStat) &&
                         !string.IsNullOrEmpty(template.attackFormula) &&

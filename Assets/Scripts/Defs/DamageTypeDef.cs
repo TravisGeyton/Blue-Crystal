@@ -1,7 +1,63 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace BlueCrystal.Defs
 {
+    /// <summary>
+    /// Dice notation ("d8", "1d8", "2d8", "4d10"): NdM rolls N dice of M sides; a missing N is 1.
+    /// The one place dice are parsed and rolled.
+    /// </summary>
+    public static class Dice
+    {
+        static readonly Regex Whole  = new Regex(@"^\s*(\d*)d(\d+)\s*$");
+        static readonly Regex InText = new Regex(@"(?<![A-Za-z0-9])(\d*)d(\d+)(?![A-Za-z0-9])");
+
+        public static bool TryParse(string notation, out int count, out int sides)
+        {
+            count = sides = 0;
+            if (string.IsNullOrEmpty(notation)) return false;
+            var m = Whole.Match(notation);
+            return m.Success && Read(m, out count, out sides);
+        }
+
+        /// <summary>Every dice group in a formula, in order (e.g. "2d8 + POW Slashing" → (2, 8)).</summary>
+        public static System.Collections.Generic.List<(int count, int sides)> FindAll(string text)
+        {
+            var found = new System.Collections.Generic.List<(int, int)>();
+            if (string.IsNullOrEmpty(text)) return found;
+            foreach (Match m in InText.Matches(text))
+            {
+                if (!Read(m, out int c, out int s))
+                    throw new System.FormatException($"Bad dice '{m.Value}' in '{text}'");
+                found.Add((c, s));
+            }
+            return found;
+        }
+
+        /// <summary>Roll a notation. Empty = 0. Anything that isn't NdM throws.</summary>
+        public static int Roll(string notation)
+        {
+            if (string.IsNullOrEmpty(notation)) return 0;
+            if (!TryParse(notation, out int count, out int sides))
+                throw new System.FormatException($"Not dice notation: '{notation}'");
+            return Roll(count, sides);
+        }
+
+        public static int Roll(int count, int sides)
+        {
+            int t = 0;
+            for (int i = 0; i < count; i++) t += UnityEngine.Random.Range(1, sides + 1);
+            return t;
+        }
+
+        static bool Read(Match m, out int count, out int sides)
+        {
+            count = m.Groups[1].Value.Length > 0 ? int.Parse(m.Groups[1].Value) : 1;
+            sides = int.Parse(m.Groups[2].Value);
+            return count >= 1 && sides >= 2;
+        }
+    }
+
     /// <summary>
     /// Defines a damage type. All damage has a type — types interact with
     /// resistances and with the Instar adaptation system between cycles.
