@@ -116,11 +116,11 @@ Target at L11 (STEP 1):
 |---|---|---|---|---|
 | G3.1 | `CombatRunner.cs:811-813` (`ParseAbility`) | `"POW vs AD or AGI vs Reflex"` is split on `" vs "`; only `POW vs AD` survives, so the second pairing is silently dropped (Champion Strike, Blade Strike) | the attacker chooses the **most favourable pairing** the ability allows | MEDIUM (~±5–15 % hit chance per target) |
 | G3.2 | `CombatRunner.ResolveAttack` (`isCrit`) | Crit = flat 5 % random roll **on a hit** (`Random.value < 0.05f`); CUN plays no part | **5 % + floor((CUN × 2) ÷ 7)** % (RULED revision; 15 % at the attribute ceiling), CUN applies to every attack | MEDIUM |
-| G3.7 | `CombatRunner.ResolveAttack` (`dmg *= 2`) | A crit doubles the whole damage roll, stat bonus included (was X.4) | a crit deals **maximum damage** (RULED 2026-12-08, Travis's pass-1 brief) | MEDIUM |
+| G3.7 | `CombatRunner.ResolveAttack` (`dmg *= 2`) | A crit doubles the whole damage roll, stat bonus included (was X.4) | a crit deals **maximum damage**: all dice at max, plus modifiers (VOL_RULES §3, RULED 2026-12-08) | MEDIUM |
 | G3.3 | `CombatRunner.cs:495`; nothing applies Helpless | Helpless → crit is implemented, but no code ever applies Helpless (Downed should, §8) | every hit against a Helpless target crits | MEDIUM (enemies never target Downed PCs; see X.8) |
 | G3.4 | `Combatant.cs:51-59`; `CombatRunner.cs:256-258` | **No saving throws** for *save ends*. Every condition is removed by a duration counter at the end of the **round** (duration 1, `CombatRunner.cs:543`), so a condition applied after the target's turn expires before the target ever acts under it | *save ends* = d20 11+ at the **end of the affected creature's turn** | HIGH (decides whether Stunned/Immobilized do anything) |
 | G3.5 | `CombatRunner.cs:279-281` | Start-of-turn saves are given to Primes | start-of-turn saves are for `UNBOUND (…)` creatures | MEDIUM |
-| G3.6 | `CombatRunner.cs:473`; `CombatGrid.cs:113-159` | Combat Superiority only from flanking; Dazed, Stunned, Restrained, Prone, Blinded, Helpless and Unconscious grant none. Stunned/Blinded allies still count for flanking | CS from those conditions; Stunned and Blinded **cannot flank** | HIGH |
+| G3.6 | `CombatRunner.cs:473`; `CombatGrid.cs:113-159` | Combat Superiority only from flanking; Dazed, Stunned, Restrained, Prone, Blinded, Helpless and Unconscious grant none. Stunned/Blinded allies still count for flanking | CS (+2 to hit, RULED) from those conditions too; Stunned and Blinded **cannot flank** | HIGH |
 
 Correct already: d20 + stat ≥ defense to hit (`CombatRunner.cs:469-475`), and saves are d20 11+ (`Combatant.cs:61`).
 
@@ -140,8 +140,7 @@ Correct already: Shielding is highest-wins (`CombatRunner.cs:580-590, 632-641`) 
 (`CombatRunner.cs:677`). The 14 DamageTypeDefs exist.
 
 Instar damage type is **per attack** (RULED 2026-12-08, R4 closed): Piercing stingers, Crushing mandibles
-and charge, Acid for the Spitter, as the defs declare. VOL_RULES.md §4 still says "Instar attacks are
-Slashing" — see R15.
+and charge, Acid for the Spitter, as the defs declare (VOL_RULES §4).
 
 ### §5 Action economy (STATED)
 
@@ -329,7 +328,7 @@ Data notes, which disagree with their own descriptions rather than with VOL_RULE
 | id | question | why it matters to the code |
 |---|---|---|
 | R1 | **§2 attack rows UNDER REVIEW** (they conflict with `VoL_Defence_Formula`). Code: the monster attack bonus is an attribute (Champion POW +6; Spitter INT +8). Table at L11: +18 vs AD and +15 vs the three (Artillery ranged +20 / +17) | Implementing §2 means choosing an attack row. VOL_RULES says implement as written and flag it — confirm that's still the plan |
-| R2 | ~~Flanking modifier~~ — **RULED +2** (code already +2). Still open: does CS from conditions use the same +2? | Needed for G3.6 |
+| R2 | ~~Flanking modifier~~ — **RULED: Combat Superiority = +2 to hit**, from flanking or a granting condition (VOL_RULES §3). Code already gives +2 for flanking | closed; CS from conditions is gap G3.6 |
 | R3 | ~~Crit damage~~ — **RULED: maximum damage**; chance 5 % + floor((CUN × 2) ÷ 7). Still open: does a crit always hit? | G3.2, G3.7 |
 | R4 | ~~Instar damage type~~ — **RULED: per attack** | closed |
 | R5 | ~~Monster recharge vs CD~~ — **RULED: countdown for everyone, no dice** | closed by pass 1 |
@@ -342,7 +341,6 @@ Data notes, which disagree with their own descriptions rather than with VOL_RULE
 | R12 | **Ongoing damage and Regen** are used by PC powers and monster descriptions, but VOL_RULES §7 doesn't define them (only §11's envelope) | Needed for X.10 |
 | R13 | ~~What CD N means~~ — **RULED** (§6: set N on use, tick once per round, usable at 0). The code does exactly that: a CD 3 power used in round 1 is usable in round 4. (This row previously said "every 4th round"; that was wrong.) | closed |
 | R14 | **Provisional roles** added in pass 1 so loading doesn't fail: `Instar_Scout_Minion` and `Instar_Scout_Standard` = **Skirmisher**, `Instar_Forager_Standard` = **Brute**. Marked PROVISIONAL in the XML | Confirm or change; none is in the sim's encounter |
-| R15 | **VOL_RULES.md lags the pass-1 brief** in three places: §3 still says what a crit does "is not written down" and that the flanking modifier is "the GDD's"; §4 still says "Instar attacks are Slashing". This list follows the brief (max damage, +2, per attack) | Update VOL_RULES.md, or tell me the brief was wrong |
 
 ---
 
