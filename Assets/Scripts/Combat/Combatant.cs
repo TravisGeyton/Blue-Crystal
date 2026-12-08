@@ -199,6 +199,9 @@ namespace BlueCrystal.Combat
         /// <summary>Ongoing damage type</summary>
         public string OngoingDamageType;
 
+        /// <summary>Flat ongoing damage (monster text "Ongoing 10 Poison"); used when OngoingDamageStat is empty.</summary>
+        public int OngoingDamageFlat;
+
         /// <summary>Regeneration stat while on cooldown</summary>
         public string RegenStat;
 

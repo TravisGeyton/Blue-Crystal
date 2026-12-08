@@ -227,7 +227,14 @@ namespace BlueCrystal.Combat
 
                     Visual?.SetCurrentActor(combatant);
                     _actor = combatant;
+                    _log.SetCurrentActorName(combatant.Name);
                     StartOfTurn(combatant, all);
+                    if (!combatant.IsAlive)   // killed by ongoing damage
+                    {
+                        _actor = null;
+                        if (!party.Any(c=>c.IsAlive) || !enemies.Any(c=>c.IsAlive)) goto End;
+                        continue;
+                    }
 
                     if (combatant.IsDowned)
                     {
@@ -289,6 +296,33 @@ namespace BlueCrystal.Combat
                         _log.LogStatus($"    {x.Name}: {cond} ends (start of {c.Name}'s turn)");
                     }
                 }
+
+            // Ongoing N [type]: N damage of that type at the start of the turn; resistance applies to
+            // each tick; save ends. One per type (highest wins), different types stack (VoL §7).
+            if (!c.IsDowned)
+                foreach (var ong in c.Conditions.Where(x => x.Name.StartsWith("Ongoing ")).ToList())
+                {
+                    string type = ong.Name.Substring("Ongoing ".Length);
+                    _log.LogStatus($"    [ONGOING] {c.Name} takes ongoing {ong.Value} {type}");
+                    ApplyDamage(c, ong.Value, type, false, ong.Source, ong.Name, true);
+                    if (c.IsDowned) break;
+                }
+
+            // Regeneration N: regain N PD at the start of the turn; not while Downed (VoL §7).
+            // Sources: a "Regeneration" condition, or a power whose Regen lasts while it is on cooldown.
+            if (!c.IsDowned && c.IsAlive)
+            {
+                int regen = c.GetCondition("Regeneration")?.Value ?? 0;
+                foreach (var ab in c.CooldownAbilities.Where(a => a.IsOnCooldown && !string.IsNullOrEmpty(a.RegenStat)))
+                    regen = Mathf.Max(regen, ab.RegenFlat > 0 ? ab.RegenFlat : GetStat(c, ab.RegenStat));
+                int healed = Mathf.Min(regen, c.MaxPD - c.CurrentPD);
+                if (healed > 0)
+                {
+                    c.CurrentPD += healed;
+                    _log.LogStatus($"    [REGEN] {c.Name} regains {healed} PD (Regeneration {regen})");
+                    _log.UpdateCombatant(c);
+                }
+            }
 
             if (c.IsPrime)   // RULES_GAP G3.5: VoL gives start-of-turn saves to UNBOUND creatures, not Primes
                 for (int i=c.Conditions.Count-1; i>=0; i--)
@@ -729,9 +763,10 @@ namespace BlueCrystal.Combat
                         _log.LogCondition(t.Name, displayName);
                     }
 
-                    if (!string.IsNullOrEmpty(ability.OngoingDamageStat) && t.IsAlive)
+                    if ((!string.IsNullOrEmpty(ability.OngoingDamageStat) || ability.OngoingDamageFlat > 0) && t.IsAlive)
                     {
-                        int ongoingAmt = GetStat(attacker, ability.OngoingDamageStat);
+                        int ongoingAmt = !string.IsNullOrEmpty(ability.OngoingDamageStat)
+                            ? GetStat(attacker, ability.OngoingDamageStat) : ability.OngoingDamageFlat;
                         _log.LogStatus($"    {t.Name} gains ongoing {ongoingAmt} {ability.OngoingDamageType} dmg (save ends).");
                         ApplyCondition(t, $"Ongoing {ability.OngoingDamageType}", ConditionEnd.SaveEnds, attacker, ongoingAmt);
                     }
@@ -780,9 +815,9 @@ namespace BlueCrystal.Combat
                     _log.UpdateCombatant(attacker);
                 }
 
-                // Regen while on cooldown
-                if (!string.IsNullOrEmpty(ability.RegenStat) && ability.RegenStat != "")
-                    _log.LogStatus($"    {attacker.Name} gains Regen {GetStat(attacker, ability.RegenStat)} while {ability.Name} is on cooldown.");
+                // Regen while on cooldown — applied at the start of each of the attacker's turns (StartOfTurn)
+                if (!string.IsNullOrEmpty(ability.RegenStat))
+                    _log.LogStatus($"    {attacker.Name} gains Regeneration {GetStat(attacker, ability.RegenStat)} while {ability.Name} is on cooldown.");
             }
             else
             {
@@ -971,6 +1006,22 @@ namespace BlueCrystal.Combat
             return ConditionEnd.SaveEnds;
         }
 
+        static readonly System.Text.RegularExpressions.Regex OngoingText =
+            new System.Text.RegularExpressions.Regex(@"\bOngoing (\d+|POW|AGI|STA|INT|CUN|PER) (\w+) damage");
+
+        /// <summary>
+        /// "Ongoing 10 Poison damage (save ends)" / "Ongoing INT Acid damage" in a monster ability's
+        /// description becomes its ongoing damage (VoL §7: save ends). The type must be one of the 14.
+        /// </summary>
+        static void SetStatedOngoing(CombatAbility ab, EnemyAbilityEntry e, EnemyDef def)
+        {
+            var m = OngoingText.Match(e.description ?? "");
+            if (!m.Success) return;
+            ab.OngoingDamageType = DamageTypes.Require(m.Groups[2].Value, $"{def.defName} '{e.name}' ongoing damage");
+            if (int.TryParse(m.Groups[1].Value, out int n)) ab.OngoingDamageFlat = n;
+            else ab.OngoingDamageStat = m.Groups[1].Value;
+        }
+
         /// <summary>A monster ability's reach: "Range N" in its attack formula or description, else melee (1).</summary>
         static int StatedRange(EnemyAbilityEntry e)
         {
@@ -1052,6 +1103,7 @@ namespace BlueCrystal.Combat
                 FixedDamage  = def.IsMinion ? def.minionFixedDamage : 0,
                 DamageType   = def.IsMinion ? def.minionDamageType : ""
             };
+            SetStatedOngoing(ab, e, def);
 
             // Parse attack formula "AGI vs AD"
             if (!string.IsNullOrEmpty(e.attackFormula) && e.attackFormula.Contains(" vs "))
