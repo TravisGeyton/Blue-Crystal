@@ -159,7 +159,11 @@ namespace BlueCrystal.Combat
         {
             if (_gridContainer == null) return;
             Canvas.ForceUpdateCanvases();
-            var gv = _gridContainer.gameObject.AddComponent<GridVisual>();
+            // Reuse the grid visual between encounters; adding a new one each time stacked grids.
+            // Explicit == null, not ??, because of Unity's fake-null objects.
+            var gv = _gridContainer.GetComponent<GridVisual>();
+            if (gv == null) gv = _gridContainer.gameObject.AddComponent<GridVisual>();
+            else gv.Clear();
             // Give GridVisual a frame to get its rect
             StartCoroutine(DelayedGridInit(gv, grid, all));
         }

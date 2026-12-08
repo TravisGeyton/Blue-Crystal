@@ -50,8 +50,8 @@ namespace BlueCrystal.Combat
         public static string FileLine(int round, string actor, string text)
             => $"[R{round} {actor,-22}] {text.TrimStart()}";
 
-        /// <summary>Rule line in the file's round header. (Pads '=' to width 60; it is not 60 '=' characters.)</summary>
-        public static string RoundRule => $"{'=',60}";
+        /// <summary>Rule line in the file's round header: 60 '=' characters.</summary>
+        public static string RoundRule => new string('=', 60);
 
         public static string Round(int r) => $"== ROUND {r} " + new string('=', 40);
         public static string Recharge(string n, string a, int r) => $"  [RECHARGE] {n}: {a} recharged (rolled {r})";

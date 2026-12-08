@@ -112,9 +112,9 @@ namespace BlueCrystal.Combat
                     yield break;
                 }
 
-                _log.AddLogLine($"\n{'#',60}", Color.yellow);
+                _log.AddLogLine("\n" + new string('#', 60), Color.yellow);
                 _log.AddLogLine($"  ENCOUNTER {encounter} of {SimulationCount}", Color.yellow);
-                _log.AddLogLine($"{'#',60}", Color.yellow);
+                _log.AddLogLine(new string('#', 60), Color.yellow);
 
                 // Log party status coming in
                 foreach (var c in party.Where(p => p.IsAlive))

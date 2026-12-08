@@ -107,6 +107,28 @@ namespace BlueCrystal.Combat
             }
         }
 
+        /// <summary>
+        /// Remove every cell and token and forget the grid, so Initialise can be called
+        /// again for the next encounter on the same component.
+        /// </summary>
+        public void Clear()
+        {
+            if (_cells != null)
+                foreach (var cell in _cells)
+                    if (cell != null) Destroy(cell.gameObject);
+            foreach (var token in _tokens.Values)
+                if (token != null) Destroy(token.gameObject);
+
+            _tokens.Clear();
+            _tokenLabels.Clear();
+            _cells           = null;
+            _cellImages      = null;
+            _grid            = null;
+            _currentActor    = null;
+            _attackTarget    = null;
+            _highlightedPath = new List<GridPosition>();
+        }
+
         // ─────────────────────────────────────────────────────────────────────
         // TOKEN MANAGEMENT
         // ─────────────────────────────────────────────────────────────────────

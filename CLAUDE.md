@@ -62,8 +62,6 @@ The authoritative rules are in the design docs, not in this file. If they disagr
 - The Unity code predates most of the VoL conversion: Monster Math (stats from level + role + tier), the all-types resistance rule, the CD ladder for NPCs, Heroic Opportunities, the Downed/death-save loop. A rules re-sync is planned and needs a gap list first.
 - `Assets/StreamingAssets/Data/Core/Defs/{WeaponDefs,ArmourDefs,...}` — a literal brace-named folder from a bad `mkdir`; and `Assets/Streaming Assets/` (with a space) is an empty stray. Both safe to delete, with their `.meta`.
 - PC abilities in `CharacterBuilder.cs` should migrate to `AbilityDefs/*.xml`.
-- `CombatUI.InitialiseGrid` adds a new `GridVisual` component every encounter, so grids from earlier encounters stack up on screen.
-- Divider format strings `$"{'=',60}"` (`CombatLogFormat.RoundRule`) and `$"{'#',60}"` (encounter banner in `CombatRunner`) pad a single character to width 60 instead of drawing a 60-character line.
 
 ## Verifying your work
 
