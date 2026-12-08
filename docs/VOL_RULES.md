@@ -168,6 +168,12 @@ Every condition must be **applied mechanically**, not just tracked. Those the si
 | **Petrified** | no actions · Resist 20 all · **ends at end of encounter** (RULED 2026-09-12) |
 | **Transformed** | no actions, Speed 0, keeps defenses · save ends · permanent on 3rd failed save |
 
+**Ongoing N [type]** — STATED (4E baseline, kept): take N damage of that type at the **start** of your
+turn; save ends. Resistance and Vulnerable apply to each tick. Two ongoings of the same type don't
+stack — highest wins; different types stack.
+**Regeneration N** — STATED (`VoL_Lore_Part2` §8bd.1): regain N PD at the **start** of your turn,
+unconditionally unless the block says otherwise. Regen does not work while Downed.
+
 Others defined on the sheet: Confused, Dazzled, Deafened, Engaged, Exhausted, Fatigued, Nauseated,
 Shaken, Surprised, Invisible. `Dying` in the old table is **stale**: the state is **Downed** (§8).
 
@@ -224,6 +230,16 @@ attack = 0.66 × D; ongoing N = 0.60 × D; aura = 0.66 × D; gated bonus = 0.50 
 
 ---
 
+## 12. Specific ability rulings — RULED 2026-12-08
+
+- **Chest Thump (Actolia racial, CD3Esc):** Close Burst 2, STA vs Moxie. **No damage.** Hit: Feared.
+- **Aggression (Actolia racial, CD3):** Close Burst 3, STA vs Moxie. **No damage.** Hit: Push 1 and the
+  secondary effect (code says Weakened, its comment says −2 to attacks — ⬜ which one is still open).
+- General: an ability with no damage line deals **zero** damage on a hit. The resolver must never
+  substitute a default.
+
+---
+
 ## Things the code must NOT do
 
 - Build monster stats from attributes (§2). Attributes on an EnemyDef are flavour until the re-sync
@@ -232,6 +248,7 @@ attack = 0.66 × D; ongoing N = 0.60 × D; aura = 0.66 × D; gated bonus = 0.50 
 - Add Vulnerables or Shieldings together (§4).
 - Roll recharge dice for anyone — every cooldown is a countdown (§6).
 - Treat a successful death save as progress (§8).
+- Deal damage from an ability that has no damage line (§12).
 - Roll injuries for NPCs or monsters, or let a PC take Life Point damage without an injury roll (§8).
 - Let anything "Dying" exist — the state is Downed (§8).
 - Charge half movement to stand from Prone — it is the whole Move Action (§5).
