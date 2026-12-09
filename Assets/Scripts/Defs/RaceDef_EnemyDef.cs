@@ -105,6 +105,14 @@ namespace BlueCrystal.Defs
         public int dungeonLevel = 1;
 
         /// <summary>
+        /// Monster Level (VoL §2) — required; every number comes from level + role + tier (MonsterMath).
+        /// Set from dungeonLevel when added (RULES_GAP R10).
+        /// </summary>
+        public int level;
+
+        public static readonly string[] Tiers = { "Minion", "Standard", "Elite", "Prime" };
+
+        /// <summary>
         /// AI behaviour key. Maps to a registered IAIBehaviour in AIBehaviourRegistry.
         /// e.g. "Aggressive" | "Scout" | "Predator" | "Prey" | "Mindless"
         /// </summary>
@@ -117,9 +125,9 @@ namespace BlueCrystal.Defs
 
         public int pow, agi, sta, intel, cun, per;
 
-        // ── Calculated defenses ───────────────────────────────────────────────
-        // Stored directly rather than derived — enemies don't have armor/equipment
-        // in the same way players do. Exoskeleton bonus already included in AD.
+        // ── Legacy numbers: FLAVOUR ONLY ──────────────────────────────────────
+        // Attributes, defenses and pd are no longer read by combat: MonsterMath derives every
+        // number from level + role + tier (VoL §2). Kept so the defs still load and read.
 
         public int ad;
         public int reflex;
@@ -191,6 +199,7 @@ namespace BlueCrystal.Defs
             role            = ReadString(xml, "role").Trim();
             aiBehaviour     = ReadString(xml, "aiBehaviour", "Aggressive");
             dungeonLevel    = ReadInt   (xml, "dungeonLevel", 1);
+            level           = ReadInt   (xml, "level");
             epCost          = ReadInt   (xml, "epCost");
             pow             = ReadInt   (xml, "pow", 1);
             agi             = ReadInt   (xml, "agi", 1);
@@ -251,6 +260,10 @@ namespace BlueCrystal.Defs
                 throw new System.FormatException($"{where} has no <role>. Every monster needs one of: {string.Join(", ", Roles)}");
             if (System.Array.IndexOf(Roles, role) < 0)
                 throw new System.FormatException($"{where}: unknown role '{role}'. Valid: {string.Join(", ", Roles)}");
+            if (level < 1)
+                throw new System.FormatException($"{where} has no <level> (or it is below 1). Every monster needs one (VoL §2)");
+            if (System.Array.IndexOf(Tiers, enemyType) < 0)
+                throw new System.FormatException($"{where}: unknown enemyType '{enemyType}'. Valid: {string.Join(", ", Tiers)}");
             foreach (var r in resistances.Keys)
                 DamageTypes.Require(r, $"{where} resistances");
             if (IsMinion)
@@ -266,7 +279,6 @@ namespace BlueCrystal.Defs
         public bool IsStandard => enemyType == "Standard";
         public bool IsElite    => enemyType == "Elite";
         public bool IsPrime    => enemyType == "Prime";
-        public int  Initiative => agi + per;
         public int  GetResistance(string damageType)
             => resistances.TryGetValue(damageType, out int r) ? r : 0;
     }

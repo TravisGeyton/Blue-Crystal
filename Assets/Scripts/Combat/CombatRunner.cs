@@ -335,7 +335,7 @@ namespace BlueCrystal.Combat
 
             if (c.IsPrime)   // RULES_GAP G3.5: VoL gives start-of-turn saves to UNBOUND creatures, not Primes
                 for (int i=c.Conditions.Count-1; i>=0; i--)
-                    if (c.Conditions[i].Ends == ConditionEnd.SaveEnds && Combatant.RollSave(out _))
+                    if (c.Conditions[i].Ends == ConditionEnd.SaveEnds && Combatant.RollSave(out _, c.SaveBonus))
                     { _log.LogStatus($"  [PRIME SAVE] {c.Name} saves vs {c.Conditions[i].Name}"); c.Conditions.RemoveAt(i); }
             // No recharge rolls: every cooldown is a countdown, ticked at the end of the round (VoL §6).
         }
@@ -360,8 +360,9 @@ namespace BlueCrystal.Combat
             {
                 var cond = c.Conditions[i];
                 if (cond.Ends != ConditionEnd.SaveEnds) continue;
-                bool ok = Combatant.RollSave(out int roll);
-                _log.LogStatus($"    [SAVE] {c.Name} vs {cond}: d20({roll}) -> {(ok ? "saved, ends" : "fails")}");
+                bool ok = Combatant.RollSave(out int roll, c.SaveBonus);
+                string sb = c.SaveBonus != 0 ? $" + {c.SaveBonus}" : "";
+                _log.LogStatus($"    [SAVE] {c.Name} vs {cond}: d20({roll}){sb} -> {(ok ? "saved, ends" : "fails")}");
                 if (ok) c.Conditions.RemoveAt(i);
             }
             _log.UpdateCombatant(c);
@@ -721,6 +722,26 @@ namespace BlueCrystal.Combat
                     _log.LogStatus($"    {actor.Name} waits.");
                     break;
             }
+
+            // Elite 2 / Prime 3 attacks per round (VoL §2): the extra attacks come after its action,
+            // from where it stands, against the nearest foe in reach. Not while Dazed (one action).
+            int attacks = MonsterMath.AttacksPerRound(actor.Tier);
+            for (int i = 1; i < attacks; i++)
+            {
+                if (!actor.IsAlive || actor.IsDowned || actor.HasCondition("Stunned") || actor.HasCondition("Dazed")) break;
+                var ability = AIUtil.BestAbility(actor);
+                if (ability == null) break;
+                var foe = party.Where(p => p.IsAlive && !p.IsDowned && InReach(actor, p, ability.Reach))
+                               .OrderBy(p => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(p))).FirstOrDefault();
+                if (foe == null) { _log.LogStatus($"    [{actor.Tier}] {actor.Name}: no target in reach for attack {i + 1}"); break; }
+                _log.LogStatus($"    [{actor.Tier}] {actor.Name} attack {i + 1} of {attacks}: {ability.Name}");
+                if (ability.ProvokesWhenAdjacent &&
+                    !ProvokeOpportunityAttacks(actor, _grid.GetPosition(actor), "attacks at range while adjacent"))
+                    break;
+                bool flanking = _grid.HasFlankingBonus(actor, foe, allies);
+                Visual?.HighlightAttack(foe);
+                yield return Run(ResolveAttack(actor, foe, ability, allies, flanking));
+            }
         }
 
         // ── Attack Resolution ─────────────────────────────────────────────────
@@ -749,7 +770,10 @@ namespace BlueCrystal.Combat
                     ? ability.TargetDefense : ability.TargetDefense2;
 
             int d20     = Random.Range(1, 21);
-            int atkVal  = GetStat(attacker, atkStat);
+            // PCs: the attribute. Monsters: the §2 attack row for the defense targeted (MonsterMath).
+            int atkVal  = attacker.IsPlayerCharacter
+                ? GetStat(attacker, atkStat)
+                : MonsterMath.AttackBonus(attacker.Level, attacker.Role, defName, ability.IsRanged, ability.MultiTarget);
             int def     = GetDefense(target, defName, attacker);
             // Combat Superiority = +2 to hit, from flanking or a condition on the target; never both (VoL §3)
             string cs   = hasFlanking ? "flanking" : target.CombatSuperiorityReason;
@@ -1021,6 +1045,7 @@ namespace BlueCrystal.Combat
             if (!string.IsNullOrEmpty(ab.DamageStat))  t += GetStat(a, ab.DamageStat);
             if (!string.IsNullOrEmpty(ab.DamageStat2)) t += GetStat(a, ab.DamageStat2);
             if (!string.IsNullOrEmpty(ab.BonusDice))   t += max ? Dice.Max(ab.BonusDice) : RollDie(ab.BonusDice);
+            t += ab.FlatDamageBonus;   // monsters (VoL §2)
             return Mathf.Max(1, t);
         }
 
@@ -1107,8 +1132,9 @@ namespace BlueCrystal.Combat
             var m = OngoingText.Match(e.description ?? "");
             if (!m.Success) return;
             ab.OngoingDamageType = DamageTypes.Require(m.Groups[2].Value, $"{def.defName} '{e.name}' ongoing damage");
-            if (int.TryParse(m.Groups[1].Value, out int n)) ab.OngoingDamageFlat = n;
-            else ab.OngoingDamageStat = m.Groups[1].Value;
+            // A stated number stands; an attribute ("Ongoing INT Acid") can't — monster attributes are
+            // flavour — so it takes the §11 envelope, 0.60 × damage per hit (FLAGGED).
+            ab.OngoingDamageFlat = int.TryParse(m.Groups[1].Value, out int n) ? n : MonsterMath.OngoingFromEnvelope(def.role, def.level);
         }
 
         /// <summary>A monster ability's reach: "Range N" in its attack formula or description, else melee (1).</summary>
@@ -1172,12 +1198,52 @@ namespace BlueCrystal.Combat
         }
 
         Combatant BuildEnemy(EnemyDef def, string name)
-        { var c=new Combatant{Name=name,Role=def.role,IsPlayerCharacter=false,IsMinion=def.IsMinion,IsPrime=def.IsPrime,POW=def.pow,AGI=def.agi,STA=def.sta,INT=def.intel,CUN=def.cun,PER=def.per,Initiative=def.Initiative,AD=def.ad,Reflex=def.reflex,Moxie=def.moxie,Metal=def.metal,Speed=def.speed};
-          c.MaxPD=c.CurrentPD=def.IsMinion?1:def.pd; c.LifePoints=def.IsMinion?1:def.lifePoints;
+        {
+            // VoL §2: every number from level + role + tier (MonsterMath). The def's attributes,
+            // defenses and pd are flavour; monster attributes stay 0, so nothing can read them.
+            // Initiative: no monster rule yet (VOL_RULES §1) — d20 + 0 (FLAGGED).
+            var c = new Combatant
+            {
+                Name = name, Role = def.role, IsPlayerCharacter = false,
+                IsMinion = def.IsMinion, IsPrime = def.IsPrime, Level = def.level, Tier = def.enemyType,
+                Initiative = 0,
+                AD     = MonsterMath.ActiveDefense(def.role, def.level),
+                Reflex = MonsterMath.Defense(def.role, def.level, "Reflex"),
+                Metal  = MonsterMath.Defense(def.role, def.level, "Metal"),
+                Moxie  = MonsterMath.Defense(def.role, def.level, "Moxie"),
+                Speed  = def.speed,
+            };
+            c.MaxPD = c.CurrentPD = MonsterMath.PD(def.role, def.level, def.enemyType);
+            c.LifePoints = def.IsMinion ? 1 : def.lifePoints;
           foreach(var kvp in def.resistances) c.Resistances[kvp.Key]=kvp.Value;
           foreach(var a in def.atWillAbilities){var ab=ParseAbility(a,def,0);if(ab!=null)c.AtWills.Add(ab);}
           foreach(var a in def.rechargeAbilities){var ab=ParseAbility(a,def,a.cooldown);if(ab!=null)c.CooldownAbilities.Add(ab);}
-          return c; }
+          return c;
+        }
+
+        static readonly System.Text.RegularExpressions.Regex AreaText =
+            new System.Text.RegularExpressions.Regex(@"\b(Burst|Blast)\s+\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// Monster damage (VoL §2): the formula keeps its dice; the attribute modifier is replaced by a flat
+        /// number so the average equals MonsterMath.DamagePerHit (floor). A Minion deals half, flat, no dice.
+        /// </summary>
+        static void SetMonsterDamage(CombatAbility ab, EnemyDef def, bool recharge)
+        {
+            if (!(ab.WeaponDieCount > 0 || !string.IsNullOrEmpty(ab.DamageStat) || def.IsMinion)) return; // no damage line
+            float target = MonsterMath.DamagePerHit(def.role, def.level, def.enemyType, recharge, ab.MultiTarget, ab.IsRanged);
+            ab.DamageStat = null;
+            if (def.IsMinion)
+            {
+                ab.WeaponDieCount = 0; ab.WeaponDie = null; ab.BonusDice = null;
+                ab.FixedDamage = Mathf.Max(1, Mathf.FloorToInt(target));
+                return;
+            }
+            float dice = 0;
+            if (ab.WeaponDieCount > 0 && Dice.TryParse(ab.WeaponDie, out _, out int s1)) dice += ab.WeaponDieCount * (s1 + 1) / 2f;
+            if (!string.IsNullOrEmpty(ab.BonusDice) && Dice.TryParse(ab.BonusDice, out int n2, out int s2)) dice += n2 * (s2 + 1) / 2f;
+            ab.FlatDamageBonus = Mathf.FloorToInt(target - dice);
+        }
 
         /// <param name="cooldown">0 = at-will; N = CD N (starts the encounter ready).</param>
         CombatAbility ParseAbility(EnemyAbilityEntry e, EnemyDef def, int cooldown)
@@ -1190,9 +1256,9 @@ namespace BlueCrystal.Combat
                 Range        = StatedRange(e),
                 Kind         = StatedRange(e) > 1 ? AttackKind.Ranged : AttackKind.Melee,
                 ConditionEnds= StatedConditionEnd(e),
-                FixedDamage  = def.IsMinion ? def.minionFixedDamage : 0,
                 DamageType   = def.IsMinion ? def.minionDamageType : ""
             };
+            ab.MultiTarget = AreaText.IsMatch(e.description ?? "") || AreaText.IsMatch(e.attackFormula ?? "");
             SetStatedOngoing(ab, e, def);
 
             // Parse attack formula "AGI vs AD"
@@ -1239,6 +1305,7 @@ namespace BlueCrystal.Combat
                 else if (fx.StartsWith("Push") || fx.StartsWith("Pull") || fx.StartsWith("Slide"))
                     ab.ForcedMovement = fx;
             }
+            SetMonsterDamage(ab, def, recharge: cooldown > 0);
             return ab;
         }
     }

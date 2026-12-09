@@ -19,6 +19,7 @@
     <role>Skirmisher</role>  <!-- PROVISIONAL (2026-12-08): needs a ruling from Travis -->
     <aiBehaviour>Mindless</aiBehaviour>
     <dungeonLevel>1</dungeonLevel>
+    <level>1</level>  <!-- VoL §2: monster Level (= dungeonLevel, RULES_GAP R10) -->
     <epCost>25</epCost>
 
     <!-- Stats -->
@@ -89,6 +90,7 @@
     <role>Skirmisher</role>  <!-- PROVISIONAL (2026-12-08): needs a ruling from Travis -->
     <aiBehaviour>Scout</aiBehaviour>
     <dungeonLevel>1</dungeonLevel>
+    <level>1</level>  <!-- VoL §2: monster Level (= dungeonLevel, RULES_GAP R10) -->
     <epCost>100</epCost>
 
     <pow>1</pow>
@@ -166,6 +168,7 @@
     <role>Brute</role>  <!-- PROVISIONAL (2026-12-08): needs a ruling from Travis -->
     <aiBehaviour>Prey</aiBehaviour>
     <dungeonLevel>1</dungeonLevel>
+    <level>1</level>  <!-- VoL §2: monster Level (= dungeonLevel, RULES_GAP R10) -->
     <epCost>100</epCost>
 
     <pow>3</pow>
@@ -244,6 +247,7 @@
     <role>Soldier</role>  <!-- RULED 2026-12-08 (VOL_RULES §2) -->
     <aiBehaviour>Aggressive</aiBehaviour>
     <dungeonLevel>2</dungeonLevel>
+    <level>2</level>  <!-- VoL §2: monster Level (= dungeonLevel, RULES_GAP R10) -->
     <epCost>125</epCost>
 
     <pow>3</pow>
@@ -328,6 +332,7 @@
     <role>Soldier</role>  <!-- RULED 2026-12-08 (VOL_RULES §2) -->
     <aiBehaviour>Aggressive</aiBehaviour>
     <dungeonLevel>11</dungeonLevel>
+    <level>11</level>  <!-- VoL §2: monster Level (= dungeonLevel, RULES_GAP R10) -->
     <epCost>600</epCost>
 
     <pow>6</pow>
@@ -403,6 +408,7 @@
     <role>Soldier</role>  <!-- RULED 2026-12-08 (VOL_RULES §2) -->
     <aiBehaviour>Aggressive</aiBehaviour>
     <dungeonLevel>11</dungeonLevel>
+    <level>11</level>  <!-- VoL §2: monster Level (= dungeonLevel, RULES_GAP R10) -->
     <epCost>1200</epCost>
 
     <pow>6</pow>
@@ -491,6 +497,7 @@
     <role>Artillery</role>  <!-- RULED 2026-12-08 (VOL_RULES §2) -->
     <aiBehaviour>Predator</aiBehaviour>
     <dungeonLevel>1</dungeonLevel>
+    <level>1</level>  <!-- VoL §2: monster Level (= dungeonLevel, RULES_GAP R10) -->
     <epCost>100</epCost>
 
     <pow>1</pow>
@@ -569,6 +576,7 @@
     <role>Artillery</role>  <!-- RULED 2026-12-08 (VOL_RULES §2) -->
     <aiBehaviour>Predator</aiBehaviour>
     <dungeonLevel>11</dungeonLevel>
+    <level>11</level>  <!-- VoL §2: monster Level (= dungeonLevel, RULES_GAP R10) -->
     <epCost>600</epCost>
 
     <pow>2</pow>

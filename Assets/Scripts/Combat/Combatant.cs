@@ -10,6 +10,9 @@ namespace BlueCrystal.Combat
         public bool   IsPlayerCharacter;
         public bool   IsMinion;
         public bool   IsPrime;
+        /// <summary>Monsters: Level and Tier (Minion / Standard / Elite / Prime) drive MonsterMath (VoL §2). 0 for PCs.</summary>
+        public int    Level;
+        public string Tier = "Standard";
         /// <summary>Monster role (VoL §2): Brute, Soldier, Skirmisher, Controller, Lurker, Artillery. Null for PCs.</summary>
         public string Role;
 
@@ -97,7 +100,10 @@ namespace BlueCrystal.Combat
         }
 
         /// <summary>Saving throw: d20, succeed on 11+ (VoL §3).</summary>
-        public static bool RollSave(out int roll) { roll = Random.Range(1, 21); return roll >= 11; }
+        public static bool RollSave(out int roll, int bonus = 0) { roll = Random.Range(1, 21); return roll + bonus >= 11; }
+
+        /// <summary>Saving-throw bonus: Elite +2, Prime +5 (VoL §2); PCs 0.</summary>
+        public int SaveBonus => IsPlayerCharacter ? 0 : MonsterMath.SaveBonus(Tier);
     }
 
     public enum AttackKind { Unspecified, Melee, Ranged, Close }
@@ -148,6 +154,12 @@ namespace BlueCrystal.Combat
         public string ForcedMovement;
         public bool   GrantsRally;
         public int    FixedDamage;
+
+        /// <summary>Monsters: flat damage added to the formula's dice so the average matches MonsterMath (VoL §2).</summary>
+        public int    FlatDamageBonus;
+
+        /// <summary>Monsters: hits more than one target (burst/blast) — −2 to hit, ×0.75 damage (VoL §2).</summary>
+        public bool   MultiTarget;
         public string Description;
 
         /// <summary>
@@ -192,7 +204,7 @@ namespace BlueCrystal.Combat
         /// </summary>
         public bool HasDamageLine =>
             (WeaponDieCount > 0 && !string.IsNullOrEmpty(WeaponDie)) || !string.IsNullOrEmpty(DamageStat) ||
-            !string.IsNullOrEmpty(DamageStat2) || !string.IsNullOrEmpty(BonusDice) || FixedDamage > 0;
+            !string.IsNullOrEmpty(DamageStat2) || !string.IsNullOrEmpty(BonusDice) || FixedDamage > 0 || FlatDamageBonus > 0;
 
         // ── Extended fields ───────────────────────────────────────────────────
 
