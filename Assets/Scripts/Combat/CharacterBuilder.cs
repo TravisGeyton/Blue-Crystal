@@ -142,6 +142,30 @@ namespace BlueCrystal.Combat
         static readonly string[] Stats = { "POW", "AGI", "STA", "INT", "CUN", "PER" };
 
         /// <summary>
+        /// Load-time unit check (throws on failure; the headless sim then exits non-zero).
+        /// 1. Vorn at level 1 against the §1 formulas worked by hand:
+        ///    attributes 1 base + Lycopex (AGI +3, PER +2, CUN +1) + free AGI +1, PER +1
+        ///      = POW 1, AGI 5, STA 1, INT 1, CUN 2, PER 4 (14 points)
+        ///    AD     = 14 + 0 + floor(5/5) + Leather 3 + Combat Reflexes 1 = 19
+        ///    Reflex = 14 + 0 + floor(5/5) + Combat Reflexes 1             = 16
+        ///    Metal  = 14 + 0 + floor(1/5) = 14;  Moxie = 14 + floor(4/5) = 14
+        ///    PD     = 20 + 2×1 + 0 = 22;  Rally value 22/4 = 5;  Rallies 5 + 5/3 = 6
+        ///    Initiative +floor(4/3) = +1;  Speed Lycopex 6 + Leather 1 = 7
+        /// 2. Every PC builds at every level 1–32 within the attribute rules (SetAttributes throws).
+        /// </summary>
+        public static void SelfCheck()
+        {
+            var v = BuildVorn(1);
+            var got  = new[] { v.POW, v.AGI, v.STA, v.INT, v.CUN, v.PER, v.AD, v.Reflex, v.Metal, v.Moxie, v.MaxPD, v.RallyValue, v.Rallies, v.Initiative, v.Speed };
+            var want = new[] { 1,     5,     1,     1,     2,     4,     19,   16,       14,      14,      22,      5,            6,         1,            7       };
+            if (!got.SequenceEqual(want))
+                throw new System.InvalidOperationException(
+                    "CharacterBuilder.SelfCheck: Vorn L1 is [" + string.Join(", ", got) + "], formula gives [" + string.Join(", ", want) + "] " +
+                    "(POW AGI STA INT CUN PER AD Reflex Metal Moxie PD RallyValue Rallies Init Speed)");
+            for (int lv = 1; lv <= 32; lv++) { BuildVorn(lv); BuildGrukka(lv); BuildMosskin(lv); BuildSkarrix(lv); }
+        }
+
+        /// <summary>
         /// Attributes per VoL §1: 1 base each, plus the species bonuses (RaceDef), +2 free, +2 per level.
         /// Allocation (Travis, 2026-12-08 — PROVISIONAL until builds are designed): the free +2 goes +1/+1
         /// to the first two priority stats; each level's +2 goes to two different priority stats in
@@ -178,13 +202,16 @@ namespace BlueCrystal.Combat
         }
 
         /// <summary>
-        /// Defences, PD, initiative and Rallies from the §1/§8 formulas. Passive bonuses (Combat
+        /// Defences, PD, initiative, Rallies and Speed from the §1/§8 formulas. Passive bonuses (Combat
         /// Reflexes) are added by the caller afterwards.
         /// </summary>
-        static void Derive(Combatant c, int level, string armour)
+        static void Derive(Combatant c, int level, string race, string armour)
         {
             var ar = DefDatabase<ArmourDef>.GetNamedSilent(armour)
                   ?? throw new System.InvalidOperationException($"{c.Name}: no ArmourDef '{armour}'");
+            var rd = DefDatabase<RaceDef>.GetNamedSilent(race)
+                  ?? throw new System.InvalidOperationException($"{c.Name}: no RaceDef '{race}'");
+            c.Speed      = rd.baseSpeed + ar.speedModifier;
             c.AD         = PcFormula.ActiveDefense(level, c.AGI, ar);
             c.Reflex     = PcFormula.Defence(level, Mathf.Max(c.AGI, c.INT));
             c.Metal      = PcFormula.Defence(level, Mathf.Max(c.POW, c.STA));
@@ -204,22 +231,19 @@ namespace BlueCrystal.Combat
         };
 
         // ═════════════════════════════════════════════════════════════════════
-        // VORN — Lycopex / Two-Handed  (Level 11)
-        // Stat increases: +1 AGI (L3), +1 PER (L6), +1 POW (L9)
-        // PD: 10+1 start + 10×avg(2d6+1) = 91
+        // VORN — Lycopex / Two-Handed, Leather Armour. Priorities AGI, PER, POW.
         // ═════════════════════════════════════════════════════════════════════
 
-        public static Combatant BuildVorn()
+        public static Combatant BuildVorn(int level = PartyLevel)
         {
             var c = new Combatant
             {
                 Name = "Vorn  (Lycopex/2H)",
                 IsPlayerCharacter = true,
             };
-            SetAttributes(c, PartyLevel, "Lycopex", "AGI", "PER", "POW");
-            Derive(c, PartyLevel, "LeatherArmour");
+            SetAttributes(c, level, "Lycopex", "AGI", "PER", "POW");
+            Derive(c, level, "Lycopex", "LeatherArmour");
             c.AD++; c.Reflex++;   // Combat Reflexes passive: +1 AD, +1 Reflex
-            c.Speed       = 7;
 
             // ── RACIAL: Lycopex ───────────────────────────────────────────────
             // AW1: Bite — PER vs AD, 1d10+AGI Piercing
@@ -276,22 +300,19 @@ namespace BlueCrystal.Combat
         }
 
         // ═════════════════════════════════════════════════════════════════════
-        // GRUKKA — Actolia / Crushing  (Level 11)
-        // Stat increases: +1 POW (L3), +1 POW (L6), +1 STA (L9)
-        // PD: 13 start + 10×avg(2d6+3) = 123
+        // GRUKKA — Actolia / Crushing, Scale Armour. Priorities POW, STA.
         // ═════════════════════════════════════════════════════════════════════
 
-        public static Combatant BuildGrukka()
+        public static Combatant BuildGrukka(int level = PartyLevel)
         {
             var c = new Combatant
             {
                 Name = "Grukka (Actolia/Crush)",
                 IsPlayerCharacter = true,
             };
-            SetAttributes(c, PartyLevel, "Actolia", "POW", "STA");
+            SetAttributes(c, level, "Actolia", "POW", "STA");
             // Scale's +1 is to Metal *saves* (ArmourDef.metalSaveBonus), not the Metal defense the old code raised
-            Derive(c, PartyLevel, "ScaleArmour");
-            c.Speed       = 6;
+            Derive(c, level, "Actolia", "ScaleArmour");
 
             // ── RACIAL: Actolia ───────────────────────────────────────────────
             // AW1: Punch — STA vs AD, 1[W]+1d6+POW+lvl; +2 to hit same target
@@ -353,21 +374,18 @@ namespace BlueCrystal.Combat
         }
 
         // ═════════════════════════════════════════════════════════════════════
-        // MOSSKIN — Verdanthos / Healing  (Level 11)
-        // Stat increases: +1 INT (L3), +1 STA (L6), +1 CUN (L9)
-        // PD: 14 start + 10×avg(2d6+4) = 134
+        // MOSSKIN — Verdanthos / Healing, Gambeson. Priorities INT, STA, CUN.
         // ═════════════════════════════════════════════════════════════════════
 
-        public static Combatant BuildMosskin()
+        public static Combatant BuildMosskin(int level = PartyLevel)
         {
             var c = new Combatant
             {
                 Name = "Mosskin (Verdanthos/Heal)",
                 IsPlayerCharacter = true,
             };
-            SetAttributes(c, PartyLevel, "Verdanthos", "INT", "STA", "CUN");
-            Derive(c, PartyLevel, "Gambeson");
-            c.Speed       = 8;
+            SetAttributes(c, level, "Verdanthos", "INT", "STA", "CUN");
+            Derive(c, level, "Verdanthos", "Gambeson");   // Speed 5 + 2 = 7 (was 8, RULES_GAP G1.7)
 
             // Racial resistances
             c.Resistances["Slashing"] = 5;
@@ -435,21 +453,18 @@ namespace BlueCrystal.Combat
         }
 
         // ═════════════════════════════════════════════════════════════════════
-        // SKARRIX — Extyn / Void  (Level 11)
-        // Stat increases: +1 INT (L3), +1 INT (L6), +1 CUN (L9)
-        // PD: 12 start + 10×avg(2d6+2) = 102
+        // SKARRIX — Extyn / Void, Cloth Robes. Priorities INT, CUN.
         // ═════════════════════════════════════════════════════════════════════
 
-        public static Combatant BuildSkarrix()
+        public static Combatant BuildSkarrix(int level = PartyLevel)
         {
             var c = new Combatant
             {
                 Name = "Skarrix (Extyn/Void)",
                 IsPlayerCharacter = true,
             };
-            SetAttributes(c, PartyLevel, "Extyn", "INT", "CUN");
-            Derive(c, PartyLevel, "ClothRobes");
-            c.Speed       = 8; // Extra Light +2
+            SetAttributes(c, level, "Extyn", "INT", "CUN");
+            Derive(c, level, "Extyn", "ClothRobes");
 
             c.Resistances["Mind"] = 5; // Extyn racial passive
 

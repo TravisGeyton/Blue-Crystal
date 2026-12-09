@@ -1163,6 +1163,7 @@ namespace BlueCrystal.Combat
 
         List<Combatant> BuildParty()
         {
+            CharacterBuilder.SelfCheck();   // Vorn L1 = the §1 formulas; all PCs valid at L1–32
             var party = new List<Combatant>
             {
                 CharacterBuilder.BuildVorn(),

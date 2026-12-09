@@ -7,6 +7,9 @@
     <description>Canine race. Not the strongest in the valley — the one who was already behind you when you checked.</description>
     <analogue>Wolf / Canine</analogue>
 
+    <!-- VoL §1: base Speed by species (Verdanthos 5, Theranyx 7, all others 6); armour adds its modifier -->
+    <baseSpeed>6</baseSpeed>
+
     <!-- Stat array: +3 AGI, +2 PER, +1 CUN. All other stats = 1 base. -->
     <agiBonus>3</agiBonus>
     <perBonus>2</perBonus>
@@ -32,6 +35,9 @@
     <label>Actolia</label>
     <description>Bear-gorilla race. The only species whose first instinct is to hit harder. Everything else is a detail.</description>
     <analogue>Bear / Gorilla</analogue>
+
+    <!-- VoL §1: base Speed by species (Verdanthos 5, Theranyx 7, all others 6); armour adds its modifier -->
+    <baseSpeed>6</baseSpeed>
     <powBonus>3</powBonus>
     <staBonus>2</staBonus>
     <agiBonus>1</agiBonus>
@@ -53,6 +59,9 @@
     <label>Verdanthos</label>
     <description>Plant-based race. Old in a way that is hard to explain. Patient in a way that is easy to understand.</description>
     <analogue>Plant</analogue>
+
+    <!-- VoL §1: base Speed by species (Verdanthos 5, Theranyx 7, all others 6); armour adds its modifier -->
+    <baseSpeed>5</baseSpeed>
     <staBonus>3</staBonus>
     <intBonus>2</intBonus>
     <perBonus>1</perBonus>
@@ -74,6 +83,9 @@
     <label>Extyn</label>
     <description>Insect race. They chose to remember. They chose to build. They chose to stay themselves.</description>
     <analogue>Ant / Insect</analogue>
+
+    <!-- VoL §1: base Speed by species (Verdanthos 5, Theranyx 7, all others 6); armour adds its modifier -->
+    <baseSpeed>6</baseSpeed>
     <intBonus>3</intBonus>
     <cunBonus>2</cunBonus>
     <staBonus>1</staBonus>

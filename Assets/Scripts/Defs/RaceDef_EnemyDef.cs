@@ -20,6 +20,9 @@ namespace BlueCrystal.Defs
         public int cunBonus;
         public int perBonus;
 
+        /// <summary>Base Speed by species (VoL §1); armour adds its speedModifier. Required.</summary>
+        public int baseSpeed;
+
         // ── Attack stat rules (from Racial GDD) ───────────────────────────────
 
         /// <summary>
@@ -57,6 +60,9 @@ namespace BlueCrystal.Defs
             intBonus        = ReadInt   (xml, "intBonus");
             cunBonus        = ReadInt   (xml, "cunBonus");
             perBonus        = ReadInt   (xml, "perBonus");
+            baseSpeed       = ReadInt   (xml, "baseSpeed");
+            if (baseSpeed < 1)
+                throw new System.FormatException($"RaceDef '{defName}' has no <baseSpeed> (VoL §1: Verdanthos 5, Theranyx 7, others 6)");
             racialToHitStat = ReadString(xml, "racialToHitStat");
             racialDamageStat= ReadString(xml, "racialDamageStat");
             analogue        = ReadString(xml, "analogue");
