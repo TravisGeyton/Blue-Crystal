@@ -111,7 +111,7 @@ namespace BlueCrystal.Defs
         public int dungeonLevel = 1;
 
         /// <summary>
-        /// Monster Level (VoL §2) — required; every number comes from level + role + tier (MonsterMath).
+        /// Monster Level (VoL §2) — required; defenses, PD, attack and damage come from level + role + tier (MonsterMath).
         /// Set from dungeonLevel when added (RULES_GAP R10).
         /// </summary>
         public int level;
@@ -128,12 +128,14 @@ namespace BlueCrystal.Defs
         public int epCost;
 
         // ── Stats ─────────────────────────────────────────────────────────────
+        // Attributes are live (VoL §2): Life Points = STA, and any rule or ability that names one
+        // ("Ongoing INT Acid") reads it. They never feed defenses, PD, attack or damage.
 
         public int pow, agi, sta, intel, cun, per;
 
         // ── Legacy numbers: FLAVOUR ONLY ──────────────────────────────────────
-        // Attributes, defenses and pd are no longer read by combat: MonsterMath derives every
-        // number from level + role + tier (VoL §2). Kept so the defs still load and read.
+        // Defenses, pd and lifePoints are not read by combat: MonsterMath derives defenses and PD
+        // from level + role + tier, and Life Points = STA (VoL §2). Kept so the defs still load.
 
         public int ad;
         public int reflex;

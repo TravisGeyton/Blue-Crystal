@@ -1006,9 +1006,13 @@ namespace BlueCrystal.Combat
                 target.CurrentPD = 0;
                 if (!target.IsPlayerCharacter) { target.LifePoints=0; _log.LogDeath(target.Name,target.IsMinion); _log.MarkDead(target); _grid.Remove(target); }
                 else if (!wasDowned) _log.LogDowned(target.Name);
-                // Damage to a PC who is already Downed: VoL §8 states no effect (no Life Point loss is
-                // stated), so none is applied — RULES_GAP R21, needs a ruling.
-                else _log.LogStatus($"    {target.Name} is already Downed: no further effect (R21)");
+                else
+                {
+                    // VoL §8: damage to a Downed PC is applied and forces a death save immediately.
+                    _log.LogStatus($"    {target.Name} is damaged while Downed: forced death save");
+                    DeathSave(target);
+                    if (!target.IsAlive) { _grid.Remove(target); Visual?.UpdateToken(target); }
+                }
             }
         }
 
@@ -1031,10 +1035,17 @@ namespace BlueCrystal.Combat
 
         IEnumerator ResolveDeathSave(Combatant c)
         {
+            DeathSave(c);
+            yield return null;
+        }
+
+        /// <summary>d20, 11+ (VoL §8). Failure costs a Life Point (Injury Table not built, R6).</summary>
+        void DeathSave(Combatant c)
+        {
             int roll=Random.Range(1,21); bool ok=roll>=11;
             _log.LogDeathSave(c.Name,roll,ok);
             if (!ok) { c.LifePoints--; if (c.LifePoints<=0) _log.LogDeath(c.Name,false); }
-            yield return null;
+            _log.UpdateCombatant(c);
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -1051,8 +1062,9 @@ namespace BlueCrystal.Combat
             return Mathf.Max(1, t);
         }
 
-        /// <summary>Crit chance in percent: 5 + floor((CUN × 2) ÷ 7) (VoL §3; 15 at the attribute ceiling).</summary>
-        int CritChancePercent(Combatant a) => 5 + (GetStat(a, "CUN") * 2) / 7;
+        /// <summary>Crit chance in percent: PCs 5 + floor((CUN × 2) ÷ 7) (VoL §3; 15 at the attribute
+        /// ceiling); monsters a flat 5 (VoL §2).</summary>
+        int CritChancePercent(Combatant a) => a.IsPlayerCharacter ? 5 + (GetStat(a, "CUN") * 2) / 7 : 5;
 
         /// <summary>NdM rolls N dice of M sides (Dice.Roll); empty = 0; anything else throws.</summary>
         int RollDie(string die) => Dice.Roll(die);
@@ -1134,9 +1146,9 @@ namespace BlueCrystal.Combat
             var m = OngoingText.Match(e.description ?? "");
             if (!m.Success) return;
             ab.OngoingDamageType = DamageTypes.Require(m.Groups[2].Value, $"{def.defName} '{e.name}' ongoing damage");
-            // A stated number stands; an attribute ("Ongoing INT Acid") can't — monster attributes are
-            // flavour — so it takes the §11 envelope, 0.60 × damage per hit (FLAGGED).
-            ab.OngoingDamageFlat = int.TryParse(m.Groups[1].Value, out int n) ? n : MonsterMath.OngoingFromEnvelope(def.role, def.level);
+            // A stated number stands; an attribute ("Ongoing INT Acid") means the monster's own (VoL §2).
+            if (int.TryParse(m.Groups[1].Value, out int n)) ab.OngoingDamageFlat = n;
+            else ab.OngoingDamageStat = m.Groups[1].Value;
         }
 
         /// <summary>A monster ability's reach: "Range N" in its attack formula or description, else melee (1).</summary>
@@ -1202,13 +1214,15 @@ namespace BlueCrystal.Combat
 
         Combatant BuildEnemy(EnemyDef def, string name)
         {
-            // VoL §2: every number from level + role + tier (MonsterMath). The def's attributes,
-            // defenses and pd are flavour; monster attributes stay 0, so nothing can read them.
-            // Initiative: no monster rule yet (VOL_RULES §1) — d20 + 0 (FLAGGED).
+            // VoL §2: defenses, PD, attack and damage from level + role + tier (MonsterMath), never
+            // from attributes. The attributes are real and used wherever a rule or ability names them
+            // (Life Points = STA, "Ongoing INT Acid"). The def's defenses and pd are flavour.
+            // Initiative: no monster rule yet (VOL_RULES §2) — d20 + 0 (FLAGGED, R24).
             var c = new Combatant
             {
                 Name = name, Role = def.role, IsPlayerCharacter = false,
                 IsMinion = def.IsMinion, IsPrime = def.IsPrime, Level = def.level, Tier = def.enemyType,
+                POW = def.pow, AGI = def.agi, STA = def.sta, INT = def.intel, CUN = def.cun, PER = def.per,
                 Initiative = 0,
                 AD     = MonsterMath.ActiveDefense(def.role, def.level),
                 Reflex = MonsterMath.Defense(def.role, def.level, "Reflex"),
@@ -1217,7 +1231,7 @@ namespace BlueCrystal.Combat
                 Speed  = def.speed,
             };
             c.MaxPD = c.CurrentPD = MonsterMath.PD(def.role, def.level, def.enemyType);
-            c.LifePoints = def.IsMinion ? 1 : def.lifePoints;
+            c.LifePoints = def.sta;   // VoL §2: Life Points = STA
           foreach(var kvp in def.resistances) c.Resistances[kvp.Key]=kvp.Value;
           foreach(var a in def.atWillAbilities){var ab=ParseAbility(a,def,0);if(ab!=null)c.AtWills.Add(ab);}
           foreach(var a in def.rechargeAbilities){var ab=ParseAbility(a,def,a.cooldown);if(ab!=null)c.CooldownAbilities.Add(ab);}

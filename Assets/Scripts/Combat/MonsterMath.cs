@@ -3,7 +3,8 @@ using UnityEngine;
 namespace BlueCrystal.Combat
 {
     /// <summary>
-    /// VoL §2: every monster number derives from Level (L), Role and Tier — never from attributes.
+    /// VoL §2: a monster's defenses, PD, attack and damage derive from Level (L), Role and Tier — never
+    /// from attributes. Its attributes are live for everything else (CombatRunner.BuildEnemy).
     /// The whole table lives here. Rounding is down throughout (RULES_GAP R11).
     ///
     /// ⚠ The ATTACK ROWS are UNDER REVIEW in VOL_RULES §2 (they conflict with VoL_Defence_Formula).
@@ -99,13 +100,6 @@ namespace BlueCrystal.Combat
             if (tier == "Minion")                  d *= 0.5f;
             return d;
         }
-
-        /// <summary>
-        /// Ongoing damage for a monster power whose text names an attribute ("Ongoing INT Acid"):
-        /// attributes are flavour, so it uses the §11 envelope, ongoing N = 0.60 × D (FLAGGED).
-        /// </summary>
-        public static int OngoingFromEnvelope(string role, int level)
-            => Mathf.FloorToInt(0.60f * BaselineDamage(level) * DamageMultiplier(role));
 
         // ── Tier traits ───────────────────────────────────────────────────────
         public static int AttacksPerRound(string tier) => tier switch { "Elite" => 2, "Prime" => 3, _ => 1 };

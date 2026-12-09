@@ -40,7 +40,11 @@ Defence = 14 + (level − 1) + floor(attribute ÷ 5)
 
 ## 2. Monster numbers come from level + role + tier — LOCKED (`VoL_Monster_Math`)
 
-**Monsters are not built from attributes.** Every number derives from Level (L), Role and Tier.
+**A monster's defenses, PD, attack bonuses and damage derive from Level (L), Role and Tier** — never
+from its attributes. **Its attributes are real and still used** wherever a rule or ability names them:
+Life Points = STA, "Ongoing INT Acid" means its INT, skill checks, attribute-keyed riders. **Its gear
+is flavour** (`VoL_Conversion_Baseline` §8a). (Corrected 2026-12-09 — the first version of this file
+said attributes were flavour, which is wrong; code that zeroed monster attributes must be reverted.)
 `STEP = floor((L − 1) / 8)`.
 
 | | Brute | Soldier | Skirmisher | Controller | Lurker | Artillery |
@@ -58,6 +62,9 @@ Artillery Moxie/Reflex/Metal.
 
 **Every monster def carries a `role`** (RULED 2026-12-08). Current assignments: Soldier caste → Soldier,
 Spitter → Artillery. A def without a role is a data error, not a default.
+
+**Monster crit chance is a flat 5 %** (RULED 2026-12-09) — monsters have no CUN. ⬜ Monster initiative
+still unruled (code uses d20 + 0).
 
 Tiers: **Minion** PD 1, damage half, flat, no dice · **Standard** baseline · **Elite** PD ×2, 2 attacks per
 round, +2 saves, 1 Heroic Opportunity · **Prime** (4E solo) PD ×4, 3 attacks per round, +5 saves,
@@ -192,6 +199,10 @@ Shaken, Surprised, Invisible. `Dying` in the old table is **stale**: the state i
   changes — still Downed, still Helpless. Failure: **roll on the Injury Table**, which resolves it (up,
   crippled, or dead). Being healed while Downed skips the table. There is no stabilise state and no
   three-strikes.
+- **Damage while Downed — RULED 2026-12-09:** damage to a Downed character is applied normally (it
+  is not discarded), and being damaged while Downed **forces a death save immediately**, in addition to
+  the one every turn. A failed forced save works like any failed death save (Life Point loss → Injury
+  Table).
 - **Life Points and the Injury Table — RULED 2026-12-08:** every time a character takes Life Point
   damage, they roll on the Injury Table. A failed death save is one way Life Point damage happens; it
   is not the only one. **The Injury Table is player-only** — NPCs and monsters never roll on it; at
@@ -245,8 +256,8 @@ attack = 0.66 × D; ongoing N = 0.60 × D; aura = 0.66 × D; gated bonus = 0.50 
 
 ## Things the code must NOT do
 
-- Build monster stats from attributes (§2). Attributes on an EnemyDef are flavour until the re-sync
-  decides otherwise.
+- Derive a monster's defenses, PD, attack or damage from its attributes (§2) — or zero its attributes;
+  they are live for everything else.
 - Apply resistance to a multi-typed attack unless every type is resisted (§4).
 - Add Vulnerables or Shieldings together (§4).
 - Roll recharge dice for anyone — every cooldown is a countdown (§6).
