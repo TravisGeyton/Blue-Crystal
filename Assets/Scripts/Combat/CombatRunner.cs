@@ -1172,7 +1172,7 @@ namespace BlueCrystal.Combat
         }
 
         Combatant BuildEnemy(EnemyDef def, string name)
-        { var c=new Combatant{Name=name,Role=def.role,IsPlayerCharacter=false,IsMinion=def.IsMinion,IsPrime=def.IsPrime,POW=def.pow,AGI=def.agi,STA=def.sta,INT=def.intel,CUN=def.cun,PER=def.per,AD=def.ad,Reflex=def.reflex,Moxie=def.moxie,Metal=def.metal,Speed=def.speed};
+        { var c=new Combatant{Name=name,Role=def.role,IsPlayerCharacter=false,IsMinion=def.IsMinion,IsPrime=def.IsPrime,POW=def.pow,AGI=def.agi,STA=def.sta,INT=def.intel,CUN=def.cun,PER=def.per,Initiative=def.Initiative,AD=def.ad,Reflex=def.reflex,Moxie=def.moxie,Metal=def.metal,Speed=def.speed};
           c.MaxPD=c.CurrentPD=def.IsMinion?1:def.pd; c.LifePoints=def.IsMinion?1:def.lifePoints;
           foreach(var kvp in def.resistances) c.Resistances[kvp.Key]=kvp.Value;
           foreach(var a in def.atWillAbilities){var ab=ParseAbility(a,def,0);if(ab!=null)c.AtWills.Add(ab);}

@@ -38,7 +38,8 @@ namespace BlueCrystal.Combat
         public bool IsBloodied => CurrentPD <= MaxPD / 2;
         public bool IsDead     => LifePoints <= 0;
         public bool IsAlive    => !IsDead;
-        public int  Initiative => AGI + PER;
+        /// <summary>Added to the d20 initiative roll. PCs: floor(PER ÷ 3) (VoL §1); set by the builders.</summary>
+        public int  Initiative;
 
         public int GetResistance(string damageType)
             => Resistances.TryGetValue(damageType, out int r) ? r : 0;

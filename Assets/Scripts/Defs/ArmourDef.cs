@@ -19,6 +19,13 @@ namespace BlueCrystal.Defs
         /// <summary>Flat bonus added to AD while wearing this armour.</summary>
         public int adBonus;
 
+        /// <summary>
+        /// Cap on the AGI term of Active Defense (VoL §1: min(floor(AGI ÷ 5), cap)). No armour def carries
+        /// one yet, so a missing &lt;maxAgiCap&gt; means uncapped (Uncapped). FLAGGED: needs values per armour.
+        /// </summary>
+        public int maxAgiCap = Uncapped;
+        public const int Uncapped = int.MaxValue;
+
         /// <summary>Speed modifier. Positive = faster (ExtraLight +2, Light +1).</summary>
         public int speedModifier;
 
@@ -53,6 +60,7 @@ namespace BlueCrystal.Defs
             category        = ReadString(xml, "category", "Light");
             adBonus         = ReadInt   (xml, "adBonus");
             speedModifier   = ReadInt   (xml, "speedModifier");
+            maxAgiCap       = ReadInt   (xml, "maxAgiCap", Uncapped);
             metalSaveBonus  = ReadInt   (xml, "metalSaveBonus");
             reflexSaveBonus = ReadInt   (xml, "reflexSaveBonus");
             fortify         = ReadInt   (xml, "fortify");

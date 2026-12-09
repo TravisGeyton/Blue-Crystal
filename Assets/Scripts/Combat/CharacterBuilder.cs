@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
+using BlueCrystal.Database;
+using BlueCrystal.Defs;
 using UnityEngine;
 
 namespace BlueCrystal.Combat
@@ -14,8 +16,41 @@ namespace BlueCrystal.Combat
     ///   Racial: AW1, AW2, Utility(CD3Esc), Passive, Tier1, Tier2, Tier3(CD10)
     ///   Slot 1: AW1, AW2, Utility(CD3Esc), Passive, CD5, PassiveB, CD10
     /// </summary>
+    /// <summary>
+    /// The PC formulas of VoL §1 and §8, in one place. Rounding is down throughout (RULES_GAP R11).
+    /// </summary>
+    public static class PcFormula
+    {
+        /// <summary>Reflex / Metal / Moxie: 14 + (L−1) + floor(attribute ÷ 5).</summary>
+        public static int Defence(int level, int attribute) => 14 + (level - 1) + attribute / 5;
+
+        /// <summary>AD: 14 + (L−1) + min(floor(AGI ÷ 5), armour's Max-AGI cap) + armour bonus.</summary>
+        public static int ActiveDefense(int level, int agi, ArmourDef armour)
+            => 14 + (level - 1) + Mathf.Min(agi / 5, armour.maxAgiCap) + armour.adBonus;
+
+        /// <summary>PC PD: 20 + 2×STA + 5×(L−1). Not on the Defence Formula.</summary>
+        public static int PD(int level, int sta) => 20 + 2 * sta + 5 * (level - 1);
+
+        /// <summary>Initiative bonus: floor(PER ÷ 3); AGI does not contribute.</summary>
+        public static int Initiative(int per) => per / 3;
+
+        /// <summary>Rally value = max PD ÷ 4.</summary>
+        public static int RallyValue(int maxPD) => maxPD / 4;
+
+        /// <summary>Rallies per Expedition = 5 + highest attribute ÷ 3.</summary>
+        public static int Rallies(int highestAttribute) => 5 + highestAttribute / 3;
+
+        /// <summary>Attribute points at level L: 6 × 1 base + 6 species + 2 free + 2 per level after the first.</summary>
+        public static int AttributePoints(int level) => 6 + 6 + 2 + 2 * (level - 1);
+
+        /// <summary>No attribute may exceed level + 5 (Travis, 2026-12-08).</summary>
+        public static int AttributeCap(int level) => level + 5;
+    }
+
     public static class CharacterBuilder
     {
+        /// <summary>The level the sim's party is built at.</summary>
+        public const int PartyLevel = 11;
         // ── Helper shorthands ─────────────────────────────────────────────────
 
         static CombatAbility AW(string name, string atkStat, string def,
@@ -104,15 +139,62 @@ namespace BlueCrystal.Combat
             ab.Range = reach;
         }
 
+        static readonly string[] Stats = { "POW", "AGI", "STA", "INT", "CUN", "PER" };
+
         /// <summary>
-        /// VoL §8: Rally value = max PD ÷ 4; Rallies per Expedition = 5 + highest attribute ÷ 3
-        /// (rounded down). Was max PD ÷ 4 + STA + 11 and max(STA, 2).
+        /// Attributes per VoL §1: 1 base each, plus the species bonuses (RaceDef), +2 free, +2 per level.
+        /// Allocation (Travis, 2026-12-08 — PROVISIONAL until builds are designed): the free +2 goes +1/+1
+        /// to the first two priority stats; each level's +2 goes to two different priority stats in
+        /// rotation (no attribute gains more than 1 per level), never above level + 5.
+        /// Priorities are the stat increases the old level-11 builds listed.
         /// </summary>
-        static void SetRallies(Combatant c)
+        static void SetAttributes(Combatant c, int level, string race, params string[] priorities)
         {
-            int highest = Mathf.Max(Mathf.Max(c.POW, c.AGI), Mathf.Max(Mathf.Max(c.STA, c.INT), Mathf.Max(c.CUN, c.PER)));
-            c.Rallies    = 5 + highest / 3;
-            c.RallyValue = c.MaxPD / 4;
+            var rd = DefDatabase<RaceDef>.GetNamedSilent(race)
+                  ?? throw new System.InvalidOperationException($"{c.Name}: no RaceDef '{race}'");
+            var a = Stats.ToDictionary(s => s, rd.GetBaseStat);
+            int cap = PcFormula.AttributeCap(level);
+            a[priorities[0]]++; a[priorities[1]]++;                       // free +2
+            int k = 0;
+            for (int lv = 2; lv <= level; lv++)
+            {
+                var taken = new HashSet<string>();
+                for (int pick = 0; pick < 2; pick++)
+                {
+                    string s = null;
+                    for (int tries = 0; tries < priorities.Length && s == null; tries++, k++)
+                    {
+                        var cand = priorities[k % priorities.Length];
+                        if (!taken.Contains(cand) && a[cand] < PcFormula.AttributeCap(lv)) s = cand;
+                    }
+                    s ??= Stats.First(x => !taken.Contains(x) && a[x] < PcFormula.AttributeCap(lv)); // all priorities capped
+                    a[s]++; taken.Add(s);
+                }
+            }
+            int total = a.Values.Sum();
+            if (total != PcFormula.AttributePoints(level) || a.Values.Any(v => v > cap))
+                throw new System.InvalidOperationException($"{c.Name}: attributes total {total}, expected {PcFormula.AttributePoints(level)}, cap {cap}");
+            c.POW = a["POW"]; c.AGI = a["AGI"]; c.STA = a["STA"]; c.INT = a["INT"]; c.CUN = a["CUN"]; c.PER = a["PER"];
+        }
+
+        /// <summary>
+        /// Defences, PD, initiative and Rallies from the §1/§8 formulas. Passive bonuses (Combat
+        /// Reflexes) are added by the caller afterwards.
+        /// </summary>
+        static void Derive(Combatant c, int level, string armour)
+        {
+            var ar = DefDatabase<ArmourDef>.GetNamedSilent(armour)
+                  ?? throw new System.InvalidOperationException($"{c.Name}: no ArmourDef '{armour}'");
+            c.AD         = PcFormula.ActiveDefense(level, c.AGI, ar);
+            c.Reflex     = PcFormula.Defence(level, Mathf.Max(c.AGI, c.INT));
+            c.Metal      = PcFormula.Defence(level, Mathf.Max(c.POW, c.STA));
+            c.Moxie      = PcFormula.Defence(level, Mathf.Max(c.CUN, c.PER));
+            c.MaxPD      = c.CurrentPD = PcFormula.PD(level, c.STA);
+            c.Initiative = PcFormula.Initiative(c.PER);
+            int highest  = new[] { c.POW, c.AGI, c.STA, c.INT, c.CUN, c.PER }.Max();
+            c.RallyValue = PcFormula.RallyValue(c.MaxPD);
+            c.Rallies    = PcFormula.Rallies(highest);
+            c.LifePoints = c.STA;
         }
 
         static int S(Combatant c, string stat) => stat switch
@@ -133,17 +215,10 @@ namespace BlueCrystal.Combat
             {
                 Name = "Vorn  (Lycopex/2H)",
                 IsPlayerCharacter = true,
-                POW = 2, AGI = 5, STA = 1, INT = 1, CUN = 2, PER = 4,
             };
-
-            // Combat Reflexes passive: +1 AD, +1 Reflex
-            c.AD     = 10 + c.AGI + 3 + 1;  // Leather +3, Combat Reflexes +1
-            c.Reflex = 10 + Mathf.Max(c.AGI, c.INT) + 1;
-            c.Moxie  = 10 + Mathf.Max(c.CUN, c.PER);
-            c.Metal  = 10 + Mathf.Max(c.POW, c.STA);
-            c.MaxPD  = c.CurrentPD = 91;
-            c.LifePoints  = c.STA;
-            SetRallies(c);
+            SetAttributes(c, PartyLevel, "Lycopex", "AGI", "PER", "POW");
+            Derive(c, PartyLevel, "LeatherArmour");
+            c.AD++; c.Reflex++;   // Combat Reflexes passive: +1 AD, +1 Reflex
             c.Speed       = 7;
 
             // ── RACIAL: Lycopex ───────────────────────────────────────────────
@@ -212,16 +287,10 @@ namespace BlueCrystal.Combat
             {
                 Name = "Grukka (Actolia/Crush)",
                 IsPlayerCharacter = true,
-                POW = 6, AGI = 2, STA = 4, INT = 1, CUN = 1, PER = 1,
             };
-
-            c.AD     = 10 + c.AGI + 4;
-            c.Reflex = 10 + Mathf.Max(c.AGI, c.INT);
-            c.Moxie  = 10 + Mathf.Max(c.CUN, c.PER);
-            c.Metal  = 10 + Mathf.Max(c.POW, c.STA) + 1; // Scale +1 Metal
-            c.MaxPD  = c.CurrentPD = 123;
-            c.LifePoints  = c.STA;
-            SetRallies(c);
+            SetAttributes(c, PartyLevel, "Actolia", "POW", "STA");
+            // Scale's +1 is to Metal *saves* (ArmourDef.metalSaveBonus), not the Metal defense the old code raised
+            Derive(c, PartyLevel, "ScaleArmour");
             c.Speed       = 6;
 
             // ── RACIAL: Actolia ───────────────────────────────────────────────
@@ -295,16 +364,9 @@ namespace BlueCrystal.Combat
             {
                 Name = "Mosskin (Verdanthos/Heal)",
                 IsPlayerCharacter = true,
-                POW = 1, AGI = 1, STA = 5, INT = 4, CUN = 2, PER = 2,
             };
-
-            c.AD     = 10 + c.AGI + 2;
-            c.Reflex = 10 + Mathf.Max(c.AGI, c.INT);
-            c.Moxie  = 10 + Mathf.Max(c.CUN, c.PER);
-            c.Metal  = 10 + Mathf.Max(c.POW, c.STA);
-            c.MaxPD  = c.CurrentPD = 134;
-            c.LifePoints  = c.STA;
-            SetRallies(c);
+            SetAttributes(c, PartyLevel, "Verdanthos", "INT", "STA", "CUN");
+            Derive(c, PartyLevel, "Gambeson");
             c.Speed       = 8;
 
             // Racial resistances
@@ -384,16 +446,9 @@ namespace BlueCrystal.Combat
             {
                 Name = "Skarrix (Extyn/Void)",
                 IsPlayerCharacter = true,
-                POW = 1, AGI = 1, STA = 2, INT = 6, CUN = 4, PER = 1,
             };
-
-            c.AD     = 10 + c.AGI + 1;
-            c.Reflex = 10 + Mathf.Max(c.AGI, c.INT);
-            c.Moxie  = 10 + Mathf.Max(c.CUN, c.PER);
-            c.Metal  = 10 + Mathf.Max(c.POW, c.STA);
-            c.MaxPD  = c.CurrentPD = 102;
-            c.LifePoints  = c.STA;
-            SetRallies(c);
+            SetAttributes(c, PartyLevel, "Extyn", "INT", "CUN");
+            Derive(c, PartyLevel, "ClothRobes");
             c.Speed       = 8; // Extra Light +2
 
             c.Resistances["Mind"] = 5; // Extyn racial passive
