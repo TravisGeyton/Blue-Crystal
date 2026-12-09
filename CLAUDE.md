@@ -58,13 +58,14 @@ Namespaces follow the folders: `BlueCrystal.Combat`, `.Database`, `.Defs`, `.Pat
 - **Forced movement:** Shunt = someone moves you; Combat Maneuver = you move yourself. Combat Maneuvers do not provoke.
 - **Damage types:** 14 — Piercing, Slashing, Crushing; Acid, Air, Earth, Electricity, Fire, Star, Void, Water, Sonic; Mind, Poison. **Resistance applies only if the target resists every type the attack deals.** Weapon attacks take their type from the weapon; natural attacks declare their own — Instar damage type is per attack, from its `damageFormula`. A damage formula naming an unknown type is a load error, never a fallback to Slashing.
 - **Instar** are the antagonist faction (castes: Scout, Forager, Soldier, Spitter, Elite). Tier 1 = dungeon levels 1–4, `Instar_Tier1.xml` — but that file also holds the T3 variants the sim's hard-coded encounter uses (`Instar_Soldier_T3_Standard`, `Instar_Soldier_T3_Elite`, `Instar_Spitter_T3_Standard`).
+- **Monster numbers come from `MonsterMath`** (level + role + tier, VoL §2), never from the EnemyDef's attributes, defenses or pd — those are flavour. Every EnemyDef needs a `<level>`. PC numbers come from `PcFormula` in `CharacterBuilder.cs`; `CharacterBuilder.SelfCheck` checks Vorn's L1 numbers at load.
 - **Every EnemyDef needs a `<role>`** (Brute, Soldier, Skirmisher, Controller, Lurker, Artillery); a missing one is a load error. Soldier caste = Soldier, Spitter = Artillery. Scout = Skirmisher and Forager = Brute are provisional until Travis rules. Artillery AI prefers ranged abilities and backs away from an adjacent target.
 
 The authoritative rules are in the design docs, not in this file. If they disagree with the code, **the docs win and the code has a bug** — but ask before changing a rule the sim depends on. The extract the code is checked against is `docs/VOL_RULES.md`. Docs: `D:\VoL\docs\` (VoL_Monster_Math.md, VoL_Conditions.md, VoL_Action_Economy.md, VoL_Creature_Categories.md, VoL_Conversion_Baseline.md); the Combat GDD is `D:\VoL\BlueCrystal_CombatGDD_v13.docx` or later.
 
 ## Known debt (do not "fix" in passing; each is its own task)
 
-- The Unity code predates most of the VoL conversion: Monster Math (stats from level + role + tier), the all-types resistance rule, Heroic Opportunities, Defiance, saving throws and most conditions, the Downed/death-save loop. The gap list is `docs/RULES_GAP.md`; pass 1 (cooldowns, dice, damage types, monster movement, roles) is done.
+- Still unconverted from VoL: the all-types resistance rule, Heroic Opportunities, immediate actions, the Injury Table. The gap list is `docs/RULES_GAP.md`; passes 1 (cooldowns, dice, damage types, monster movement, roles), 2 (conditions, saves, action economy, Defiance) and 3 (PC formulas, `MonsterMath`) are done.
 - `Assets/StreamingAssets/Data/Core/Defs/{WeaponDefs,ArmourDefs,...}` — a literal brace-named folder from a bad `mkdir`; and `Assets/Streaming Assets/` (with a space) is an empty stray. Both safe to delete, with their `.meta`.
 - PC abilities in `CharacterBuilder.cs` should migrate to `AbilityDefs/*.xml`.
 

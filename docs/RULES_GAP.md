@@ -22,6 +22,25 @@ in rows pass 1 didn't touch still refer to `1ce0468`.
 
 Not touched by pass 1 (pass 2 and 3): conditions and saving throws, monster stat derivation, PC stat formulas.
 
+## Pass 3 — what it closed (stat derivation)
+
+| commit | closed | what changed |
+|---|---|---|
+| `a8c7fff` | G1.1, G1.2, G1.4, G1.10 (PCs) | PcFormula: Defence Formula for the three, AD with armour bonus and Max-AGI cap (uncapped: no armour carries one, R22), PD 20 + 2 STA + 5 (L−1), initiative d20 + PER÷3, Rallies. Attributes 34 at L11 from RaceDef + allocation (R25) |
+| `6c25502` | G2.1–G2.5, G2.7 (all but HO), G2.8 (PD ×4, 3 attacks, +5 saves), G2.9, G2.10 (modifiers), R10, R20 | `MonsterMath`: AD, hard/middling/easy, PD, damage per hit with recharge/multi-target/Artillery-melee modifiers, attack rows (UNDER REVIEW, one line each), tier traits. `EnemyDef.level` required (= dungeonLevel). Monster attributes are flavour (0 on the Combatant) |
+| `47608f2` | X.1, X.2 | PC +1 to hit and +2 damage removed |
+| `d32ab42` | X.8, G3.3/G8.4 in practice | Monsters target Downed PCs; hits crit (Helpless). Damage to an already-Downed PC does nothing — R21 |
+| `3edf4cb` | G1.7, G1.8, G1.9 (numbers) | Speed = RaceDef.baseSpeed + armour; no stat literals left in CharacterBuilder; `SelfCheck` asserts Vorn L1 against the formula at load. PC *abilities* are still in code (CLAUDE.md debt) |
+
+**L11 numbers now:** PCs (AD / Reflex / Metal / Moxie, PD, Speed) — Vorn 30/27/25/26, 72, 7 · Grukka 28/24/27/24, 98, 6 ·
+Mosskin 26/26/26/25, 94, 7 · Skarrix 25/27/24/26, 74, 8. Champion (Soldier Elite) AD 26, Metal 28 / Moxie 24 /
+Reflex 21, PD 128, +18 vs AD / +15 vs the three, 2 attacks. Spitter (Artillery) AD 22, Moxie 28 / Reflex 24 /
+Metal 21, PD 51, ranged +20 vs AD / +17 vs the three.
+
+**Sim after pass 3 (not retuned):** seed 42 — party wins 5 of 6, wiped in encounter 6 (16 rounds); seed 7 —
+wins 2 of 3, wiped in encounter 3 (29 rounds). Monster hit rate vs the party: Champion 56 % / 61 %, Spitters
+63 % / 65 % (target ≈ 55 %; includes CS +2 against Prone/Downed PCs).
+
 ## Pass 2 — what it closed (conditions and action economy)
 
 | commit | closed | what changed |
@@ -77,16 +96,16 @@ because a Standard can't be spent as a second Move (G5.3).
 
 | # | gap | where |
 |---|---|---|
-| G2.1 | Monster numbers come from hand-entered attributes, not Level+Role+Tier. PD is ~45 % of target and AD is 7 short. | `CombatRunner.BuildEnemy`, `Instar_Tier1.xml` |
-| G1.2 | PC defenses ignore the Defence Formula: all four are 10 + attribute, 8–13 below 14 + (L−1) + attribute ÷ 5 at L11. | `CharacterBuilder.cs` (per PC) |
+| ~~G2.1~~ | ~~Monster numbers from attributes~~ — **CLOSED (pass 3)** | `CombatRunner.BuildEnemy`, `Instar_Tier1.xml` |
+| ~~G1.2~~ | ~~PC defenses off the Defence Formula~~ — **CLOSED (pass 3)** | `CharacterBuilder.cs` (per PC) |
 | ~~G6.1~~ | ~~A monster recharge power is never spent~~ — **CLOSED (pass 1)** | |
 | ~~G2.6~~ | ~~`2d8`/`3d8` roll as `1d8`~~ — **CLOSED (pass 1)** | |
 | ~~G5.1~~ | ~~A monster's Move action moves 0 spaces~~ — **CLOSED (pass 1)** | |
-| G1.4 | PC PD is off-formula, +20 to +54 over the rule (Rally value and count: **CLOSED (pass 2)**) | `CharacterBuilder.cs` (per PC) |
+| ~~G1.4~~ | ~~PC PD off-formula~~ — **CLOSED (pass 3)** | `CharacterBuilder.cs` (per PC) |
 | ~~G7.x~~ | ~~Conditions inert~~ — **CLOSED (pass 2)** | |
-| X.1–X.3 | Code with no rule: PCs get +1 to hit and +2 damage on everything, and Mosskin heals for free with an ally's Rally. | `CombatRunner.cs:472,534,299-311` |
+| ~~X.1–X.3~~ | ~~PC +1/+2; Mosskin's heal~~ — **CLOSED (pass 3; X.3 RULED intended)** | `CombatRunner.cs:472,534,299-311` |
 | ~~G3.4~~ | ~~No saving throws~~ — **CLOSED (pass 2)** | |
-| G9.1 | No Heroic Opportunities, and Elites don't get 2 attacks per round or +2 saves. | — |
+| G9.1 | No Heroic Opportunities (Elite 2 attacks and +2 saves done in pass 3). | — |
 
 ---
 
@@ -96,16 +115,16 @@ because a Standard can't be spent as a second Move (G5.3).
 
 | id | code | now | rule | sev |
 |---|---|---|---|---|
-| G1.1 | `CharacterBuilder.cs:114,188,266,350` | Level-11 PCs have 15 attribute points each, from the old "+1 at L3/6/9" progression in the comments | baseline 6 + species 6 + 2 free + 2 per level → **34** at L11 | HIGH |
-| G1.2 | `CharacterBuilder.cs:116-119, 189-192, 267-270, 351-354` | Every defense is **10 + attribute** (+ armour). AD / Reflex / Metal / Moxie: Vorn 19/16/12/14, Grukka 16/12/17/11, Mosskin 13/14/15/12, Skarrix 12/16/12/14 | **Defence Formula** (RULED revision): 14 + (L−1) + floor(attr ÷ 5), AD adds min(AGI ÷ 5, armour cap) + armour. With the code's own attributes at L11: Vorn 28/25/24/24, Grukka 28/24/25/24, Mosskin 26/24/25/24, Skarrix 25/25/24/24 — **8 to 13 higher** | HIGH |
+| G1.1 — **CLOSED (pass 3)** | `CharacterBuilder.cs:114,188,266,350` | Level-11 PCs have 15 attribute points each, from the old "+1 at L3/6/9" progression in the comments | baseline 6 + species 6 + 2 free + 2 per level → **34** at L11 | HIGH |
+| G1.2 — **CLOSED (pass 3)** | `CharacterBuilder.cs:116-119, 189-192, 267-270, 351-354` | Every defense is **10 + attribute** (+ armour). AD / Reflex / Metal / Moxie: Vorn 19/16/12/14, Grukka 16/12/17/11, Mosskin 13/14/15/12, Skarrix 12/16/12/14 | **Defence Formula** (RULED revision): 14 + (L−1) + floor(attr ÷ 5), AD adds min(AGI ÷ 5, armour cap) + armour. With the code's own attributes at L11: Vorn 28/25/24/24, Grukka 28/24/25/24, Mosskin 26/24/25/24, Skarrix 25/25/24/24 — **8 to 13 higher** | HIGH |
 | ~~G1.3~~ | — | ~~Metal = 10 + max(POW, STA)~~ | **RULED: the attribute choice is correct** (Reflex max(AGI, INT), Metal max(POW, STA), Moxie max(CUN, PER)). The base is wrong — folded into G1.2 | — |
-| G1.4 | `CharacterBuilder.cs:122,195,273,357` | PD hard-coded from old dice: Vorn 91, Grukka 123, Mosskin 134, Skarrix 102 | **20 + 2×STA + 5×(L−1)**. With the code's STA: 72 / 78 / 80 / 74. With rule-correct attributes STA rises, but the gap stays large | HIGH |
+| G1.4 — **CLOSED (pass 3)** | `CharacterBuilder.cs:122,195,273,357` | PD hard-coded from old dice: Vorn 91, Grukka 123, Mosskin 134, Skarrix 102 | **20 + 2×STA + 5×(L−1)**. With the code's STA: 72 / 78 / 80 / 74. With rule-correct attributes STA rises, but the gap stays large | HIGH |
 | G1.5 — **CLOSED (pass 2, `6671a9b`)** | `CharacterBuilder.cs:125,198,276,360` | Rally value = maxPD/4 + STA + 11: 34 / 45 / 49 / 38 | **maxPD ÷ 4**: 22 / 30 / 33 / 25, on the code's own maxPD | HIGH |
 | G1.6 — **CLOSED (pass 2, `6671a9b`)** | `CharacterBuilder.cs:124,197,275,359` | Rallies = max(STA, 2): 2 / 4 / 5 / 2 | **5 + highest attribute ÷ 3**: 6 / 7 / 6 / 7 | HIGH |
-| G1.7 | `CharacterBuilder.cs:277` | Mosskin (Verdanthos) Speed 8. Armour is +2 AD, which fits Gambeson (Extra Light, +2 Speed) | Verdanthos 5 + Extra Light 2 = **7** | MEDIUM |
-| G1.8 | `RaceDef_EnemyDef.cs:11-79`, `Races_All.xml` | RaceDef has no base Speed; Speed is a hand-set number per PC | Speed by species (Verdanthos 5, Theranyx 7, others 6) plus armour | LOW |
-| G1.9 | `CharacterBuilder.cs:*` (all PCs) | PCs are built in code, not from RaceDef + ArmourDef + level; the AD, Speed and PD formulas are never applied | stats are derived by the §1 formulas | MEDIUM (structural: the cause of G1.1–1.8) |
-| G1.10 | `Combatant.cs` (`Initiative`); `CombatRunner.RunCombat` | Initiative = d20 + AGI + PER (was X.6) | **d20 + floor(PER ÷ 3)**; AGI does not contribute. Monster initiative not yet rebuilt | MEDIUM |
+| G1.7 — **CLOSED (pass 3)** | `CharacterBuilder.cs:277` | Mosskin (Verdanthos) Speed 8. Armour is +2 AD, which fits Gambeson (Extra Light, +2 Speed) | Verdanthos 5 + Extra Light 2 = **7** | MEDIUM |
+| G1.8 — **CLOSED (pass 3)** | `RaceDef_EnemyDef.cs:11-79`, `Races_All.xml` | RaceDef has no base Speed; Speed is a hand-set number per PC | Speed by species (Verdanthos 5, Theranyx 7, others 6) plus armour | LOW |
+| G1.9 — **CLOSED for stats (pass 3); abilities still in code** | `CharacterBuilder.cs:*` (all PCs) | PCs are built in code, not from RaceDef + ArmourDef + level; the AD, Speed and PD formulas are never applied | stats are derived by the §1 formulas | MEDIUM (structural: the cause of G1.1–1.8) |
+| G1.10 — **CLOSED (pass 3)** | `Combatant.cs` (`Initiative`); `CombatRunner.RunCombat` | Initiative = d20 + AGI + PER (was X.6) | **d20 + floor(PER ÷ 3)**; AGI does not contribute. Monster initiative not yet rebuilt | MEDIUM |
 
 Correct already: which attribute each defense uses (max of the pair). Vorn's +1 AD / +1 Reflex from
 Combat Reflexes is a passive, not a gap.
@@ -118,17 +137,17 @@ Target at L11 (STEP 1):
 
 | id | code | now | rule | sev |
 |---|---|---|---|---|
-| G2.1 | `CombatRunner.cs:788-794`; `RaceDef_EnemyDef.cs:109-125`; `Instar_Tier1.xml` | Every monster number is read from hand-entered XML: pow…per, ad/reflex/moxie/metal, pd. Damage is "die + attribute" | **Monsters are not built from attributes.** All numbers come from Level, Role and Tier | HIGH |
-| G2.2 | `Instar_Tier1.xml:335-340, 409-415, 573-578` | Veteran Soldier AD 18, R/M/M 14/14/16, PD 28. Champion AD 19, 14/14/17, PD 56. Spitter AD 16, R/M/M 18/16/14, PD 24 | Soldier AD 26, 21/24/28, PD 64; Elite PD 128. Artillery AD 22, 24/28/21, PD 52 | HIGH |
-| G2.3 | `RaceDef_EnemyDef.cs` (`EnemyDef`) | ~~No Role field~~ — role **added and required in pass 1**. Still no Level (only `dungeonLevel`), and nothing reads the role except the Artillery AI | Role drives defenses, PD, damage and hard/middling/easy defense | HIGH (the root cause of G2.2) |
-| G2.4 | `Instar_Tier1.xml:428-461, 589-622` | Damage per hit (as written): Champion 2d8+6 (15), Spitter Acid Spit 1d8+8 (12.5) | Soldier ≈ 13.5; Artillery ≈ 19.5 | HIGH |
-| G2.5 | `Instar_Tier1.xml:458-461, 619-623` | Recharge powers deal the same as at-wills: Swarm Assault = Champion Strike = 2d8+6 | recharge/encounter power **×1.5** damage | HIGH |
+| G2.1 — **CLOSED (pass 3)** | `CombatRunner.cs:788-794`; `RaceDef_EnemyDef.cs:109-125`; `Instar_Tier1.xml` | Every monster number is read from hand-entered XML: pow…per, ad/reflex/moxie/metal, pd. Damage is "die + attribute" | **Monsters are not built from attributes.** All numbers come from Level, Role and Tier | HIGH |
+| G2.2 — **CLOSED (pass 3)** | `Instar_Tier1.xml:335-340, 409-415, 573-578` | Veteran Soldier AD 18, R/M/M 14/14/16, PD 28. Champion AD 19, 14/14/17, PD 56. Spitter AD 16, R/M/M 18/16/14, PD 24 | Soldier AD 26, 21/24/28, PD 64; Elite PD 128. Artillery AD 22, 24/28/21, PD 52 | HIGH |
+| G2.3 — **CLOSED (pass 3)** | `RaceDef_EnemyDef.cs` (`EnemyDef`) | ~~No Role field~~ — role **added and required in pass 1**. Still no Level (only `dungeonLevel`), and nothing reads the role except the Artillery AI | Role drives defenses, PD, damage and hard/middling/easy defense | HIGH (the root cause of G2.2) |
+| G2.4 — **CLOSED (pass 3)** | `Instar_Tier1.xml:428-461, 589-622` | Damage per hit (as written): Champion 2d8+6 (15), Spitter Acid Spit 1d8+8 (12.5) | Soldier ≈ 13.5; Artillery ≈ 19.5 | HIGH |
+| G2.5 — **CLOSED (pass 3)** | `Instar_Tier1.xml:458-461, 619-623` | Recharge powers deal the same as at-wills: Swarm Assault = Champion Strike = 2d8+6 | recharge/encounter power **×1.5** damage | HIGH |
 | G2.6 — **CLOSED (pass 1, `07a9765`)** | `CombatRunner.cs:757` (`ExtractDie`) | The dice parser knows only `2d6`/`2d4` as multi-dice; `2d8`, `3d8`, `2d10`, `4d10` match `d8`/`d10` and roll **one** die (`WeaponDieCount = 1`, `:823,834`). Champion Strike, Swarm Assault, Crushing Charge and Acid Volley lose half or more of their dice. Seed 42: the highest of 21 non-crit Swarm Assault hits was 13 (1d8+6 max 14) | damage as the rule's numbers (and the XML) state | HIGH (bug) |
-| G2.7 | `CombatRunner.cs` (no tier handling except PD from XML and Prime saves) | Elite: no second attack per round, no +2 saves, no Heroic Opportunity | Elite: PD×2, **2 attacks per round**, +2 saves, 1 HO | HIGH |
-| G2.8 | `CombatRunner.cs:279-281`; `RaceDef_EnemyDef.cs:170-174` | Prime: saves vs every condition at the start of its turn, with no bonus | Prime: PD×4, 3 attacks per round, **+5 saves**, 2 HO, Action Recovery. Start-of-turn saves are an `UNBOUND` trait (§3), not a Prime one | MEDIUM (no Primes in the sim) |
-| G2.9 | `Instar_Tier1.xml:49`; `CombatRunner.cs:484-487` | Tier-1 minion fixed damage 3 at L1 | Minion damage = half baseline, flat: (4+1)/2 = 2.5 | MEDIUM (no minions in the sim) |
-| G2.10 | `CombatRunner.cs:504-513` | No multi-target modifier on monster area attacks (none exist yet in the sim) | multi-target **−2 to hit, ×0.75 damage**; Artillery melee ×0.75 | MEDIUM |
-| G2.11 | `Instar_Tier1.xml:414` | Comment: "Elite = ×4 PD of Tier 1 Standard" | Elite = PD ×2 of the same-level Standard | LOW (comment) |
+| G2.7 — **CLOSED (pass 3) except Heroic Opportunity (G9.2)** | `CombatRunner.cs` (no tier handling except PD from XML and Prime saves) | Elite: no second attack per round, no +2 saves, no Heroic Opportunity | Elite: PD×2, **2 attacks per round**, +2 saves, 1 HO | HIGH |
+| G2.8 — **PARTLY CLOSED (pass 3): PD ×4, 3 attacks, +5 saves; HO and Action Recovery open (G9.2)** | `CombatRunner.cs:279-281`; `RaceDef_EnemyDef.cs:170-174` | Prime: saves vs every condition at the start of its turn, with no bonus | Prime: PD×4, 3 attacks per round, **+5 saves**, 2 HO, Action Recovery. Start-of-turn saves are an `UNBOUND` trait (§3), not a Prime one | MEDIUM (no Primes in the sim) |
+| G2.9 — **CLOSED (pass 3)** | `Instar_Tier1.xml:49`; `CombatRunner.cs:484-487` | Tier-1 minion fixed damage 3 at L1 | Minion damage = half baseline, flat: (4+1)/2 = 2.5 | MEDIUM (no minions in the sim) |
+| G2.10 — **CLOSED for the modifiers (pass 3); area shapes are G10.2** | `CombatRunner.cs:504-513` | No multi-target modifier on monster area attacks (none exist yet in the sim) | multi-target **−2 to hit, ×0.75 damage**; Artillery melee ×0.75 | MEDIUM |
+| G2.11 — **moot (pass 3): the XML pd is flavour now** | `Instar_Tier1.xml:414` | Comment: "Elite = ×4 PD of Tier 1 Standard" | Elite = PD ×2 of the same-level Standard | LOW (comment) |
 
 ### §3 The attack roll (LOCKED)
 
@@ -266,7 +285,7 @@ state and no three-strikes. NPCs and monsters at 0 PD are simply out of the figh
 
 | rule | status |
 |---|---|
-| Build monster stats from attributes | **violated**: G2.1 (attack and damage use `def.pow/agi/int` via `GetStat`, `CombatRunner.cs:734`) |
+| Build monster stats from attributes | not violated since pass 3 (`MonsterMath`; monster attributes are 0) |
 | Resistance on a multi-typed attack unless all types resisted | not violated: there are no multi-typed attacks (G4.2) |
 | Add Vulnerables or Shieldings together | not violated (Shielding replaces; Vulnerable is absent) |
 | Roll recharge dice for anyone (revised) | not violated since pass 1. Before it, monsters rolled a d6 every turn |
@@ -284,7 +303,6 @@ Collected from the tables above:
 
 | rule | sev |
 |---|---|
-| Monster math: Level/Role/Tier, the role tables, tier traits, damage modifiers | HIGH |
 | Heroic Opportunities (PC, Elite, Prime) and Action Recovery | HIGH |
 | Immediate Actions / triggered abilities (EnemyDef `triggeredAbilities` never reach the Combatant) | HIGH |
 | Simple Action; Free Actions | MEDIUM |
@@ -311,14 +329,14 @@ Shielding and Rally, but every `Effect_*` is a stub that only writes a log line 
 
 | id | code | behaviour | impact |
 |---|---|---|---|
-| X.1 | `CombatRunner.cs:472` | PCs get **+1 to hit** on every attack | HIGH |
-| X.2 | `CombatRunner.cs:534` | PCs get **+2 damage** on every hit ("tree damage bonus") | HIGH |
+| ~~X.1~~ — **CLOSED (pass 3)** | `CombatRunner.cs:472` | PCs get **+1 to hit** on every attack | HIGH |
+| ~~X.2~~ — **CLOSED (pass 3)** | `CombatRunner.cs:534` | PCs get **+2 damage** on every hit ("tree damage bonus") | HIGH |
 | ~~X.3~~ — **RULED: intended** (VOL_RULES §12, the 4E healing-word pattern: target spends a Rally) | `CombatRunner.cs:299-311` | On Mosskin's turn, if any non-Downed ally is under 60 % PD, that ally spends a Rally and heals by its Rally value. It costs Mosskin's whole turn, but uses no power, cooldown or rule | HIGH (it's the party's main healing) |
 | ~~X.4~~ | — | moved to G3.7 (a crit is now RULED: maximum damage) | — |
 | ~~X.5~~ | `CombatRunner.cs:473` | Flanking gives +2 to hit — **matches the RULED +2** (R2 closed) | — |
 | ~~X.6~~ | — | moved to G1.10 (Initiative is now ruled) | — |
 | X.7 | `CombatRunner.RollDamage` | Any damage roll *with a damage line* is at least 1 (no-damage abilities deal 0 since pass 2) | LOW |
-| X.8 | `CombatRunner.cs:386`; `AIBehaviour.cs:91,196` | Monsters never target a Downed PC | MEDIUM — hides G3.3/G8.4 |
+| ~~X.8~~ — **CLOSED (pass 3)** | `CombatRunner.cs:386`; `AIBehaviour.cs:91,196` | Monsters never target a Downed PC | MEDIUM — hides G3.3/G8.4 |
 | X.9 | `CombatRunner.cs:516, 611, 653` | Powers keyed by **name substring**: "Cleave", "Unavoidable" (miss deals POW), "Triage" | LOW |
 | ~~X.10~~ — **CLOSED (pass 2, `576bfc7`)** | `CombatRunner.cs:550-555, 602-603` | Ongoing damage and Regen add a condition or log line but never deal or heal anything (Thorn, Sting, Physician's Strike, Unstoppable Attacks, Avalanche) | MEDIUM — ongoing damage isn't in VOL_RULES §7 at all |
 | X.11 | `CombatRunner.cs:539-548, 747-752` | "MoxiePenalty" condition lowers the Moxie **defense** by 1 + INT (the CharacterBuilder comment says "Moxie saves") | MEDIUM — not a canonical condition |
@@ -353,7 +371,7 @@ Data notes, which disagree with their own descriptions rather than with VOL_RULE
 | R7 | ~~Injury Table for NPCs~~ — **RULED: player-only** | closed (code matches) |
 | R8 | ~~Feared~~ — **RULED** (see G7.14) | closed |
 | R9 | **Squeezing** — no rule | Not used yet |
-| R10 | **Monster Level** — EnemyDefs have only `dungeonLevel`. Is Level = dungeonLevel? (Role is RULED and in the defs since pass 1.) | Required for G2.x |
+| R10 | ~~Monster Level~~ — **RULED: `<level>` = dungeonLevel, required (pass 3).** — EnemyDefs have only `dungeonLevel`. Is Level = dungeonLevel? (Role is RULED and in the defs since pass 1.) | Required for G2.x |
 | R11 | **Rounding** in "highest attribute ÷ 3", "maxPD ÷ 4" and the role multipliers | Small, but the numbers above assume rounding down |
 | R12 | ~~Ongoing damage and Regen~~ — **RULED (VOL_RULES §7)**, implemented in pass 2. are used by PC powers and monster descriptions, but VOL_RULES §7 doesn't define them (only §11's envelope) | Needed for X.10 |
 | R13 | ~~What CD N means~~ — **RULED** (§6: set N on use, tick once per round, usable at 0). The code does exactly that: a CD 3 power used in round 1 is usable in round 4. (This row previously said "every 4th round"; that was wrong.) | closed |
@@ -361,7 +379,13 @@ Data notes, which disagree with their own descriptions rather than with VOL_RULE
 | R17 | ~~Feared target defense~~ — **RULED (§7): whatever the ability says**; Chest Thump stays vs Moxie. VOL_RULES §7 says Feared attacks target Metal; §12 says Chest Thump is STA vs **Moxie**. Code keeps Moxie (the ability's own line) | Grukka's Chest Thump hit chance |
 | R18 | ~~Aggression's secondary~~ — **RULED (§12): Weakened**; the "−2 to attacks" comment was stale and is removed. code applies Weakened (half damage), the ability comment says −2 to attacks (§12 open). `// RULING NEEDED` in `CharacterBuilder.cs` | Champion damage output while Aggression lands |
 | R19 | ~~Crit order text~~ — **RULED (§3): hit first, only a hit rolls crit, natural 20 not special**; matches the code. The pass-2 brief says "resolve the hit, then roll crit on a hit; natural 20 not special" and the code does that, but VOL_RULES §3 on disk states only the chance and max damage | Add the order to §3 so the doc and code agree |
-| R20 | **Elite +2 saves / Prime +5 saves** (G2.7, G2.8) not applied; saves are a flat d20 11+ for everyone | Pass 3 (tier traits) |
+| R20 | ~~Elite/Prime saves~~ — **CLOSED (pass 3)**. (G2.7, G2.8) not applied; saves are a flat d20 11+ for everyone | Pass 3 (tier traits) |
+| R21 | **Damage to a PC who is already Downed.** §8 states no effect (Life Point loss is only stated for failed death saves), so the code applies none; since X.8 monsters do hit Downed PCs (always crit) | Without an effect, monsters waste attacks on Downed PCs |
+| R22 | **Armour Max-AGI caps.** `ArmourDef.maxAgiCap` added; no armour XML carries a value, so AD's AGI term is uncapped | Matters once AGI ≥ 5 in heavy armour |
+| R23 | **Monster ongoing named by an attribute** ("Ongoing INT Acid"): attributes are flavour, so it uses the §11 envelope, 0.60 × damage per hit (Spitter: 11) | Spitter ongoing Acid output |
+| R24 | **Monster crit chance and initiative.** No CUN → crit at the 5 % base; initiative d20 + 0 (VOL_RULES §1: "monster initiative not yet rebuilt") | Turn order; monster crits |
+| R25 | **PC attribute allocation (PROVISIONAL, Travis 2026-12-08):** free +1/+1 to the first two priority stats; each level +1 to two different priority stats in rotation; cap level + 5. Priorities = the old builds' increases (Vorn AGI/PER/POW, Grukka POW/STA, Mosskin INT/STA/CUN, Skarrix INT/CUN) | All PC numbers |
+| R26 | **Armour save bonuses** (`metalSaveBonus`, `reflexSaveBonus`): VoL saves are untyped d20 11+, so these have nowhere to apply; the old code added Scale's +1 to the Metal *defense*, now removed | Grukka Metal 27 (would be 28) |
 | R14 | **Provisional roles** added in pass 1 so loading doesn't fail: `Instar_Scout_Minion` and `Instar_Scout_Standard` = **Skirmisher**, `Instar_Forager_Standard` = **Brute**. Marked PROVISIONAL in the XML | Confirm or change; none is in the sim's encounter |
 
 ---
