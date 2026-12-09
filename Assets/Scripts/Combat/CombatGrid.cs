@@ -353,7 +353,7 @@ namespace BlueCrystal.Combat
         {
             if (!TryGetPosition(from, out var fromPos)) return null;
             return candidates
-                .Where(c => c.IsAlive && !c.IsDowned && IsOnGrid(c))
+                .Where(c => c.IsAlive && IsOnGrid(c))   // Downed creatures count (RULES_GAP X.8)
                 .OrderBy(c => fromPos.DistanceTo(GetPosition(c)))
                 .FirstOrDefault();
         }

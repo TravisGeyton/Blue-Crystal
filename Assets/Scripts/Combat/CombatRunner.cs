@@ -521,7 +521,7 @@ namespace BlueCrystal.Combat
 
             if (!InReach(actor, target, reach))
             {
-                var alt = pickInReach(foes.Where(f => f.IsAlive && !f.IsDowned && InReach(actor, f, reach)).ToList());
+                var alt = pickInReach(foes.Where(f => f.IsAlive && InReach(actor, f, reach)).ToList());   // Downed foes too (X.8)
                 if (alt != null) target = alt;
                 else if (mayMove && actor.CanMove)
                 {
@@ -681,7 +681,8 @@ namespace BlueCrystal.Combat
             string behaviourKey = def?.aiBehaviour ?? "Aggressive";
             var ai = AIBehaviourRegistry.Get(behaviourKey);
 
-            var liveParty = party.Where(p=>p.IsAlive&&!p.IsDowned).ToList();
+            // Downed PCs are targets like any other (RULES_GAP X.8): Downed = Helpless, so every hit crits
+            var liveParty = party.Where(p=>p.IsAlive).ToList();
             if (!liveParty.Any()) yield break;
 
             var decision = ai.Decide(actor, _grid, liveParty,
@@ -731,7 +732,7 @@ namespace BlueCrystal.Combat
                 if (!actor.IsAlive || actor.IsDowned || actor.HasCondition("Stunned") || actor.HasCondition("Dazed")) break;
                 var ability = AIUtil.BestAbility(actor);
                 if (ability == null) break;
-                var foe = party.Where(p => p.IsAlive && !p.IsDowned && InReach(actor, p, ability.Reach))
+                var foe = party.Where(p => p.IsAlive && InReach(actor, p, ability.Reach))
                                .OrderBy(p => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(p))).FirstOrDefault();
                 if (foe == null) { _log.LogStatus($"    [{actor.Tier}] {actor.Name}: no target in reach for attack {i + 1}"); break; }
                 _log.LogStatus($"    [{actor.Tier}] {actor.Name} attack {i + 1} of {attacks}: {ability.Name}");
@@ -990,6 +991,7 @@ namespace BlueCrystal.Combat
         void ApplyDamage(Combatant target, int raw, string dt, bool crit,
                          Combatant attacker = null, string source = null, bool onHit = true)
         {
+            bool wasDowned = target.IsDowned;
             int resist = target.GetResistance(dt);
             int dmg    = Mathf.Max(0, raw - resist);
             int absorbed = 0;
@@ -1003,7 +1005,10 @@ namespace BlueCrystal.Combat
             {
                 target.CurrentPD = 0;
                 if (!target.IsPlayerCharacter) { target.LifePoints=0; _log.LogDeath(target.Name,target.IsMinion); _log.MarkDead(target); _grid.Remove(target); }
-                else _log.LogDowned(target.Name);
+                else if (!wasDowned) _log.LogDowned(target.Name);
+                // Damage to a PC who is already Downed: VoL §8 states no effect (no Life Point loss is
+                // stated), so none is applied — RULES_GAP R21, needs a ruling.
+                else _log.LogStatus($"    {target.Name} is already Downed: no further effect (R21)");
             }
         }
 

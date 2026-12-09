@@ -191,7 +191,7 @@ namespace BlueCrystal.Combat
 
             // Target the most isolated enemy (fewest ally neighbours)
             var target = enemies
-                .Where(e => e.IsAlive && !e.IsDowned && grid.IsOnGrid(e))
+                .Where(e => e.IsAlive && grid.IsOnGrid(e))
                 .OrderBy(e => grid.GetAdjacentTo(e)
                     .Count(a => enemies.Contains(a))) // fewer enemy allies = more isolated
                 .ThenBy(e => selfPos.DistanceTo(grid.GetPosition(e)))
