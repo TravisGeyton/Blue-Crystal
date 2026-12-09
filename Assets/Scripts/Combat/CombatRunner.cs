@@ -778,9 +778,7 @@ namespace BlueCrystal.Combat
             // Combat Superiority = +2 to hit, from flanking or a condition on the target; never both (VoL §3)
             string cs   = hasFlanking ? "flanking" : target.CombatSuperiorityReason;
             int penalty = attacker.AttackPenalty;
-            int bonus   = (attacker.IsPlayerCharacter ? 1 : 0)
-                        + (cs != null ? 2 : 0)
-                        + penalty;
+            int bonus   = (cs != null ? 2 : 0) + penalty;   // no PC +1: no rule covers it (RULES_GAP X.1)
             int total   = d20 + atkVal + bonus;
             bool hit    = total >= def;
 
@@ -847,7 +845,6 @@ namespace BlueCrystal.Combat
                     {
                     // A crit deals the maximum possible damage: every die at max, plus modifiers
                     int dmg = RollDamage(attacker, ability, max: isCrit && t == target);
-                    if (attacker.IsPlayerCharacter) dmg += 2; // tree damage bonus
                     if (attacker.HasCondition("Weakened"))      // Weakened deals half damage (VoL §7)
                     {
                         _log.LogStatus($"    [Weakened] {attacker.Name} deals half: {dmg} -> {dmg / 2}");
