@@ -142,6 +142,11 @@ namespace BlueCrystal.Sim
                     j.Prop(kv.Key, kv.Value);
                 j.Close('}');
 
+                j.Key("events"); j.Open('{');
+                foreach (var kv in e.Events.OrderBy(kv => kv.Key))
+                    j.Prop(kv.Key, kv.Value);
+                j.Close('}');
+
                 j.Key("lowDamageAttacks"); j.Open('[');
                 foreach (var a in e.LowDamageAttacks)
                 {

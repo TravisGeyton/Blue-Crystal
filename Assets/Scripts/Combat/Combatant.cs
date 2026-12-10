@@ -22,7 +22,10 @@ namespace BlueCrystal.Combat
         public int Speed;
 
         public List<CombatAbility>      AtWills     = new List<CombatAbility>();
+        /// <summary>Triggered abilities (VoL §5): Interrupts, Reactions and free-action triggers.</summary>
         public List<CombatAbility>      Triggered   = new List<CombatAbility>();
+        /// <summary>The round this creature last took an Immediate Action (one per round, VoL §5).</summary>
+        public int ImmediateUsedRound = -1;
         /// <summary>Abilities with a flat cooldown (CD N) — players and monsters alike; nobody rolls recharge.</summary>
         public List<CombatAbility>      CooldownAbilities = new List<CombatAbility>();
         /// <summary>Resist N per damage type; key "all" = every type (VoL §4).</summary>
@@ -196,6 +199,14 @@ namespace BlueCrystal.Combat
 
     public enum AttackKind { Unspecified, Melee, Ranged, Close }
 
+    /// <summary>
+    /// How a triggered ability is taken (VoL §5). Interrupt and Reaction are Immediate Actions: one per
+    /// round, never on your own turn; an Interrupt resolves before its trigger, a Reaction after. A
+    /// trigger that names no action type is a Reaction. "As a free action" = Free: every time, own turn
+    /// included, no limit (RULED 2026-12-09).
+    /// </summary>
+    public enum TriggerAction { Reaction, Interrupt, Free }
+
     /// <summary>How a condition ends (VoL §3, §7). Nothing ends "at end of round".</summary>
     public enum ConditionEnd
     {
@@ -246,6 +257,12 @@ namespace BlueCrystal.Combat
         /// <summary>Monsters: flat damage added to the formula's dice so the average matches MonsterMath (VoL §2).</summary>
         public int    FlatDamageBonus;
 
+        /// <summary>Triggered abilities: the trigger ("OnMeleeHit", "OnHit", "OnAttacked" ...) and how it is taken.</summary>
+        public string        Trigger;
+        public TriggerAction TriggerAction;
+        /// <summary>Triggered: allies within this many spaces may shift AllyShiftSpaces (Rally the Swarm).</summary>
+        public int           AllyShiftRadius, AllyShiftSpaces;
+
         /// <summary>Monsters: hits more than one target (burst/blast) — −2 to hit, ×0.75 damage (VoL §2).</summary>
         public bool   MultiTarget;
         public string Description;
@@ -281,6 +298,10 @@ namespace BlueCrystal.Combat
         /// </summary>
         public bool ProvokesWhenAdjacent =>
             !IsSelfUtility && (Kind == AttackKind.Ranged || (Kind == AttackKind.Unspecified && IsRanged && BurstRadius == 0));
+
+        /// <summary>A melee attack (any reach) — not ranged, not a close burst/blast. "Struck by a melee attack" triggers.</summary>
+        public bool IsMeleeStrike =>
+            !IsSelfUtility && (Kind == AttackKind.Melee || (Kind == AttackKind.Unspecified && !IsRanged && BurstRadius == 0));
 
         /// <summary>Usable as a melee basic attack (Opportunity Attacks).</summary>
         public bool IsMeleeAttack =>

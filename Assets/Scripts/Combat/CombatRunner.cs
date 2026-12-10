@@ -40,6 +40,8 @@ namespace BlueCrystal.Combat
         private Combatant       _actor;
         /// <summary>Everyone in the current encounter.</summary>
         private List<Combatant> _all = new List<Combatant>();
+        /// <summary>The current round (Immediate Actions: one per creature per round).</summary>
+        private int             _round;
         /// <summary>Creatures that have made their one Opportunity Attack during the current turn.</summary>
         private readonly HashSet<Combatant> _oaUsedThisTurn = new HashSet<Combatant>();
 
@@ -221,6 +223,7 @@ namespace BlueCrystal.Combat
                 if (!party.Any(c=>c.IsAlive) || !enemies.Any(c=>c.IsAlive)) break;
 
                 _cur.Rounds = round;
+                _round = round;
                 _log.SetRound(round);
                 _log.LogRound(round);
                 yield return Wait(ActionDelay);
@@ -758,6 +761,9 @@ namespace BlueCrystal.Combat
                 yield break;
             }
 
+            // Immediate Interrupts triggered by this attack resolve first and can invalidate it (VoL §5)
+            if (!RunInterrupts(target, attacker)) { ability.Use(); yield break; }
+
             // Pick best attack stat (synergy abilities have two options)
             string atkStat = ability.AttackStat;
             if (!string.IsNullOrEmpty(ability.AttackStat2))
@@ -795,6 +801,8 @@ namespace BlueCrystal.Combat
                                d20, atkVal, bonus, total, def, defName, false);
                     if (target.IsMinion) { target.CurrentPD=0; target.LifePoints=0; _log.LogDeath(target.Name,true); _grid.Remove(target); }
                     else ApplyDamage(target, ability.FixedDamage, ability.DamageType, false, attacker, ability.Name, true);
+                    FireTriggers(attacker, "OnHit", target);
+                    if (ability.IsMeleeStrike) FireTriggers(target, "OnMeleeHit", attacker);
                 }
                 else
                     _log.LogMiss(attacker.Name, target.Name, ability.Name,
@@ -896,6 +904,12 @@ namespace BlueCrystal.Combat
                         if (moved > 0) _log.LogStatus($"    {t.Name} {(mt == "Slide" ? "slid" : mt.ToLower() + "ed")} {moved} space(s).");
                     }
                 }
+
+                // Triggers on the hit resolve after it (VoL §5): the attacker's own (Rally the Swarm),
+                // then each creature struck by a melee attack (Corrosive Shell)
+                FireTriggers(attacker, "OnHit", target);
+                if (ability.IsMeleeStrike)
+                    foreach (var t in targets) FireTriggers(t, "OnMeleeHit", attacker);
 
                 // Self effects on hit
                 if (!string.IsNullOrEmpty(ability.SelfHealStat))
@@ -1038,6 +1052,128 @@ namespace BlueCrystal.Combat
                     Round = _cur.Rounds, Attacker = attacker?.Name, Target = target.Name, Ability = key,
                     DamageType = dt, Raw = raw, Resisted = resist, Absorbed = absorbed, Dealt = dealt, OnHit = onHit
                 });
+        }
+
+        // ── Triggered abilities and Immediate Actions (VoL §5) ────────────────
+
+        /// <summary>Can take an Immediate Action now: alive, not Downed, Dazed or Stunned (Dazed blocks
+        /// immediates, RULED 2026-12-09), not its own turn, and none taken yet this round.</summary>
+        bool CanTakeImmediate(Combatant c)
+            => c.IsAlive && !c.IsDowned && !c.HasCondition("Dazed") && !c.HasCondition("Stunned") &&
+               c != _actor && c.ImmediateUsedRound != _round && _grid.IsOnGrid(c);
+
+        void Count(string key)
+        {
+            if (_cur == null) return;
+            _cur.Events.TryGetValue(key, out int n);
+            _cur.Events[key] = n + 1;
+        }
+
+        /// <summary>
+        /// Every Interrupt of `target` triggered by being attacked ("OnAttacked"). Returns false if it
+        /// invalidated the attack (the attacker is down, dead, or no longer able to act).
+        /// </summary>
+        bool RunInterrupts(Combatant target, Combatant attacker)
+        {
+            if (target == null || attacker == null) return true;
+            FireTriggers(target, "OnAttacked", attacker, TriggerAction.Interrupt);
+            return attacker.IsAlive && !attacker.IsDowned && !attacker.HasCondition("Stunned") && target.IsAlive;
+        }
+
+        /// <summary>
+        /// Fire `owner`'s triggered abilities for `trigger`. `other` is the creature that caused it.
+        /// Immediates (Interrupt/Reaction) obey one-per-round and never-on-your-own-turn; Free
+        /// triggers fire every time. `only` restricts to one action type (Interrupts before a trigger).
+        /// </summary>
+        void FireTriggers(Combatant owner, string trigger, Combatant other, TriggerAction? only = null)
+        {
+            if (owner == null || owner.Triggered.Count == 0) return;
+            foreach (var ab in owner.Triggered)
+            {
+                if (ab.Trigger != trigger) continue;
+                if (only != null && ab.TriggerAction != only) continue;
+                if (ab.TriggerAction == TriggerAction.Interrupt && only == null) continue;   // interrupts fire before, not after
+                if (ab.TriggerAction == TriggerAction.Free)
+                {
+                    if (!owner.IsAlive || owner.IsDowned) continue;
+                }
+                else
+                {
+                    if (!CanTakeImmediate(owner)) continue;
+                    owner.ImmediateUsedRound = _round;
+                }
+                string kind = ab.TriggerAction == TriggerAction.Free ? "FREE" : ab.TriggerAction.ToString().ToUpper();
+                _log.LogStatus($"    [{kind}] {owner.Name}: {ab.Name}");
+                Count($"{ab.Name} ({ab.TriggerAction})");
+                ResolveTriggered(owner, ab, other);
+            }
+        }
+
+        void ResolveTriggered(Combatant owner, CombatAbility ab, Combatant other)
+        {
+            // Damage with no attack roll: "the attacker takes INT Acid damage"
+            int amt = ab.FixedDamage > 0 ? ab.FixedDamage
+                    : !string.IsNullOrEmpty(ab.DamageStat) ? GetStat(owner, ab.DamageStat) : 0;
+            if (amt > 0 && other != null && other.IsAlive)
+                ApplyDamage(other, amt, ab.DamageType, false, owner, ab.Name, true);
+
+            // Allies within N may shift (a Combat Maneuver: never provokes). Melee allies close on their
+            // nearest foe; Artillery adjacent to a foe steps away from it; anyone else stays.
+            if (ab.AllyShiftSpaces > 0 && _grid.TryGetPosition(owner, out var op))
+            {
+                var allies = _all.Where(a => a != owner && a.IsAlive && !a.IsDowned && a.IsPlayerCharacter == owner.IsPlayerCharacter &&
+                                             a.CanMove && _grid.TryGetPosition(a, out var ap) && ap.DistanceTo(op) <= ab.AllyShiftRadius).ToList();
+                var foes = _all.Where(f => f.IsAlive && f.IsPlayerCharacter != owner.IsPlayerCharacter && _grid.IsOnGrid(f)).ToList();
+                foreach (var a in allies)
+                {
+                    var foe = _grid.GetNearest(a, foes);
+                    if (foe == null) continue;
+                    bool adjacent = InReach(a, foe, 1);
+                    List<GridPosition> path = null;
+                    if (a.Role == "Artillery" && adjacent)
+                        path = _grid.MoveAwayFrom(a, _grid.GetPosition(foe), ab.AllyShiftSpaces, int.MaxValue);
+                    else if (a.Role != "Artillery" && !adjacent)
+                        path = _grid.MoveToward(a, _grid.GetPosition(foe), ab.AllyShiftSpaces, 1);
+                    if (path != null && path.Count > 0)
+                    {
+                        _log.LogStatus($"      {a.Name} shifts {path.Count} ({(adjacent ? "away from" : "toward")} {foe.Name})");
+                        Visual?.UpdateToken(a);
+                    }
+                }
+            }
+        }
+
+        static readonly System.Text.RegularExpressions.Regex TriggerDamageText =
+            new System.Text.RegularExpressions.Regex(@"\b(\d+|POW|AGI|STA|INT|CUN|PER) (\w+) damage");
+        static readonly System.Text.RegularExpressions.Regex AllyShiftText =
+            new System.Text.RegularExpressions.Regex(@"within (\d+) spaces may shift (\d+) space", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// A monster triggered ability from its def. Action type from the text: "Immediate Interrupt",
+        /// "Immediate Reaction", "as a free action" (Free); anything else is a Reaction (VoL §5).
+        /// Damage named by the text ("INT Acid damage") uses the monster's attribute (VoL §2).
+        /// </summary>
+        static CombatAbility ParseTriggered(EnemyAbilityEntry e, EnemyDef def)
+        {
+            string d = e.description ?? "";
+            var ab = new CombatAbility
+            {
+                Name          = e.name,
+                Description   = d,
+                Trigger       = e.triggerCondition,
+                TriggerAction = d.IndexOf("Interrupt", System.StringComparison.OrdinalIgnoreCase) >= 0 ? TriggerAction.Interrupt
+                              : d.IndexOf("as a free action", System.StringComparison.OrdinalIgnoreCase) >= 0 ? TriggerAction.Free
+                              : TriggerAction.Reaction,
+            };
+            var m = TriggerDamageText.Match(d);
+            if (m.Success)
+            {
+                ab.DamageType = DamageTypes.Require(m.Groups[2].Value, $"{def.defName} '{e.name}' triggered damage");
+                if (int.TryParse(m.Groups[1].Value, out int n)) ab.FixedDamage = n; else ab.DamageStat = m.Groups[1].Value;
+            }
+            var s = AllyShiftText.Match(d);
+            if (s.Success) { ab.AllyShiftRadius = int.Parse(s.Groups[1].Value); ab.AllyShiftSpaces = int.Parse(s.Groups[2].Value); }
+            return ab;
         }
 
         // ── Death Saves ───────────────────────────────────────────────────────
@@ -1238,6 +1374,7 @@ namespace BlueCrystal.Combat
           foreach(var kvp in def.resistances) c.Resistances[kvp.Key]=kvp.Value;
           foreach(var a in def.atWillAbilities){var ab=ParseAbility(a,def,0);if(ab!=null)c.AtWills.Add(ab);}
           foreach(var a in def.rechargeAbilities){var ab=ParseAbility(a,def,a.cooldown);if(ab!=null)c.CooldownAbilities.Add(ab);}
+          foreach(var a in def.triggeredAbilities) c.Triggered.Add(ParseTriggered(a, def));   // VoL §5
           return c;
         }
 
@@ -1344,6 +1481,8 @@ namespace BlueCrystal.Combat
         public Dictionary<string, int>  DamageByAbility  = new Dictionary<string, int>();
         /// <summary>Every damage application that left 0 or 1 PD of damage.</summary>
         public List<LowDamageAttack>    LowDamageAttacks = new List<LowDamageAttack>();
+        /// <summary>How often each special action fired: triggered abilities, Heroic Opportunities, Defend, collisions.</summary>
+        public Dictionary<string, int>  Events           = new Dictionary<string, int>();
     }
 
     public class CombatantResult

@@ -129,7 +129,7 @@ Move. Simple = 4E minor, **once per round.**
   moving out of an adjacent space voluntarily, or making a ranged attack while adjacent. CMs, teleports
   and forced movement never provoke. Dazed, Stunned, Surprised cannot make them.
 - **Immediate Actions:** **one per round**, never on your own turn. Interrupts resolve before the
-  trigger (and can invalidate it); Reactions after it. An untyped triggered effect behaves as a Reaction.
+  trigger (and can invalidate it); Reactions after it. A triggered effect that names no action type behaves as a Reaction. One whose text says **"as a free action"** is a free-action trigger — not an Immediate: it fires every time its trigger happens, own turn included, with no once-per-round limit (RULED 2026-12-09).
 - **Standing from Prone costs the whole Move Action.** A Prone creature may crawl.
 - **Running:** per GDD §8.6. **Charging:** per GDD §8.7.
 - **DEFEND** — universal Standard Action: +4 to all four defenses until the start of your next turn;

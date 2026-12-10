@@ -52,6 +52,7 @@ Each run writes to its own folder: `<outDir>\run_<yyyy-MM-dd_HH-mm-ss>_seed<seed
     "combatants": [{ "name": "...", "side": "Party|Enemy", "status": "Up|Downed|Dead",
                      "finalPD": 0, "maxPD": 0, "rallies": 0 }],
     "damageByAbility": { "Blade Strike": 57 },   // PD actually lost, after resistance and shielding
+    "events": { "Corrosive Shell (Reaction)": 2, "Rally the Swarm (Free)": 5 },   // special actions fired
     "lowDamageAttacks": [{       // each damage application that dealt 0 or 1
       "round": 2, "attacker": "...", "target": "...", "ability": "...", "damageType": "Slashing",
       "raw": 1, "resisted": 0, "absorbedByShielding": 0, "dealt": 1, "onHit": true }]
