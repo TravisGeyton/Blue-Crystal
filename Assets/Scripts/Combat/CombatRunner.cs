@@ -539,12 +539,15 @@ namespace BlueCrystal.Combat
                         ? $"    {actor.Name} spends its Standard Action to move {path2.Count} more space(s) toward {target.Name}"
                         : $"    {actor.Name} couldn't reach {target.Name} (blocked)");
                     ShowMove(actor, path2);
+                    // Blocked: the Standard did nothing — a Wounded PC Defends instead of passing
+                    if (path2.Count == 0 && WouldDefend(actor)) UseDefend(actor);
                     yield break;
                 }
                 else
                 {
                     _log.LogStatus($"    {actor.Name} couldn't reach {target.Name}" +
                                    (!actor.CanMove ? " (can't move)" : ""));
+                    if (WouldDefend(actor)) { turn.SpendStandard(); UseDefend(actor); }
                     yield break;
                 }
             }
@@ -612,6 +615,19 @@ namespace BlueCrystal.Combat
             int dmg = Mathf.FloorToInt(avg);
             if (a.HasCondition("Weakened")) dmg /= 2;
             return DamageMath.Modified(t, dmg, ab.DamageType);
+        }
+
+        /// <summary>AI: a Wounded PC with no target it can reach Defends rather than pass (VoL §5).</summary>
+        static bool WouldDefend(Combatant c) => c.IsPlayerCharacter && c.IsBloodied && c.IsAlive && !c.IsDowned;
+
+        /// <summary>DEFEND — universal Standard Action: +4 to all four defenses until the start of your next
+        /// turn; ends immediately if you attack (VoL §5).</summary>
+        void UseDefend(Combatant c)
+        {
+            ApplyCondition(c, "Defending", ConditionEnd.StartOfTurn, c, 4);
+            Count($"Defend: {c.Name}");
+            _log.LogStatus($"    [DEFEND] {c.Name} defends: +4 all defenses until the start of their next turn");
+            _log.UpdateCombatant(c);
         }
 
         /// <summary>Defiance: spend a Rally, recover PD = Rally value, +2 all defenses until the start of the user's next turn.</summary>
@@ -818,6 +834,13 @@ namespace BlueCrystal.Combat
             {
                 yield return Run(ApplySelfUtility(attacker, ability));
                 yield break;
+            }
+
+            // Attacking ends DEFEND at once (VoL §5)
+            if (attacker.HasCondition("Defending"))
+            {
+                attacker.Conditions.RemoveAll(c => c.Name == "Defending");
+                _log.LogStatus($"    {attacker.Name} attacks: Defend ends");
             }
 
             // Immediate Interrupts triggered by this attack resolve first and can invalidate it (VoL §5)
@@ -1299,6 +1322,8 @@ namespace BlueCrystal.Combat
 
             // Defiance: +2 to all four defenses until the start of the user's next turn
             baseVal += c.GetCondition("Defiance")?.Value ?? 0;
+            // DEFEND: +4 to all four defenses until the start of the user's next turn (VoL §5)
+            baseVal += c.GetCondition("Defending")?.Value ?? 0;
 
             return baseVal;
         }
