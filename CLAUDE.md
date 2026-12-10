@@ -66,7 +66,6 @@ The authoritative rules are in the design docs, not in this file. If they disagr
 ## Known debt (do not "fix" in passing; each is its own task)
 
 - Still unconverted from VoL: the all-types resistance rule, Heroic Opportunities, immediate actions, the Injury Table. The gap list is `docs/RULES_GAP.md`; passes 1 (cooldowns, dice, damage types, monster movement, roles), 2 (conditions, saves, action economy, Defiance) and 3 (PC formulas, `MonsterMath`) are done.
-- `Assets/StreamingAssets/Data/Core/Defs/{WeaponDefs,ArmourDefs,...}` — a literal brace-named folder from a bad `mkdir`; and `Assets/Streaming Assets/` (with a space) is an empty stray. Both safe to delete, with their `.meta`.
 - PC abilities in `CharacterBuilder.cs` should migrate to `AbilityDefs/*.xml`.
 
 ## Verifying your work
