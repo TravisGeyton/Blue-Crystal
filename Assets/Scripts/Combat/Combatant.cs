@@ -24,6 +24,8 @@ namespace BlueCrystal.Combat
         public List<CombatAbility>      AtWills     = new List<CombatAbility>();
         /// <summary>Triggered abilities (VoL §5): Interrupts, Reactions and free-action triggers.</summary>
         public List<CombatAbility>      Triggered   = new List<CombatAbility>();
+        /// <summary>Heroic Opportunities left (VoL §9): PCs 1 per Expedition; Elite 1, Prime 2 per encounter.</summary>
+        public int HeroicOpportunities;
         /// <summary>The round this creature last took an Immediate Action (one per round, VoL §5).</summary>
         public int ImmediateUsedRound = -1;
         /// <summary>Abilities with a flat cooldown (CD N) — players and monsters alike; nobody rolls recharge.</summary>

@@ -265,6 +265,10 @@ namespace BlueCrystal.Combat
                     else
                         yield return Run(EnemyTurn(combatant, party, enemies));
 
+                    // Heroic Opportunity: an extra Standard Action at the end of the turn (VoL §9)
+                    if (combatant.IsPlayerCharacter) yield return Run(HeroicOpportunity(combatant, enemies, party));
+                    else                             yield return Run(HeroicOpportunity(combatant, party, enemies));
+
                     if (combatant.IsAlive) EndOfTurn(combatant, all);
                     _actor = null;
 
@@ -553,6 +557,61 @@ namespace BlueCrystal.Combat
             bool flanking = _grid.HasFlankingBonus(actor, target, allies);
             Visual?.HighlightAttack(target);
             yield return Run(ResolveAttack(actor, target, ability, allies, flanking));
+        }
+
+        // ── Heroic Opportunities (VoL §9) ─────────────────────────────────────
+
+        /// <summary>
+        /// Spend a Heroic Opportunity for an extra Standard Action — only when an attack the actor can
+        /// make from where it stands would, at average damage on a hit, Down a standing PC or kill a
+        /// monster. Not while Downed, Stunned or Dazed (one action). No movement.
+        /// </summary>
+        IEnumerator HeroicOpportunity(Combatant actor, List<Combatant> foes, List<Combatant> allies)
+        {
+            if (actor.HeroicOpportunities <= 0 || !actor.IsAlive || actor.IsDowned ||
+                actor.HasCondition("Stunned") || actor.HasCondition("Dazed") || !_grid.IsOnGrid(actor)) yield break;
+
+            var usable = actor.AtWills.Concat(actor.CooldownAbilities.Where(a => !a.IsOnCooldown))
+                              .Where(a => !a.IsSelfUtility && a.HasDamageLine).ToList();
+            CombatAbility bestAb = null; Combatant bestT = null; int bestDmg = 0;
+            foreach (var ab in usable)
+                foreach (var f in foes.Where(f => f.IsAlive && !f.IsDowned && _grid.IsOnGrid(f) && InReach(actor, f, ab.Reach)))
+                {
+                    int dmg = AverageDamage(actor, ab, f);
+                    if (dmg >= f.CurrentPD + f.Shielding && dmg > bestDmg) { bestAb = ab; bestT = f; bestDmg = dmg; }
+                }
+            if (bestAb == null) yield break;
+
+            actor.HeroicOpportunities--;
+            Count($"Heroic Opportunity: {actor.Name}");
+            _log.LogStatus($"  [HEROIC OPPORTUNITY] {actor.Name} takes an extra Standard Action: {bestAb.Name} vs {bestT.Name} " +
+                           $"(avg {bestDmg} vs {bestT.CurrentPD + bestT.Shielding} PD; {actor.HeroicOpportunities} left)");
+            if (bestAb.ProvokesWhenAdjacent &&
+                !ProvokeOpportunityAttacks(actor, _grid.GetPosition(actor), "attacks at range while adjacent"))
+                yield break;
+            var mates = allies.Where(a => a.IsAlive && a != actor).ToList();
+            bool flanking = _grid.HasFlankingBonus(actor, bestT, mates);
+            Visual?.HighlightAttack(bestT);
+            yield return Run(ResolveAttack(actor, bestT, bestAb, mates, flanking));
+        }
+
+        /// <summary>Average damage of a hit (no crit) after Weakened, Vulnerable and resistance — no dice rolled.</summary>
+        int AverageDamage(Combatant a, CombatAbility ab, Combatant t)
+        {
+            float avg;
+            if (a.IsMinion && ab.FixedDamage > 0) avg = ab.FixedDamage;
+            else
+            {
+                avg = ab.FlatDamageBonus;
+                if (ab.WeaponDieCount > 0 && Dice.TryParse(ab.WeaponDie, out _, out int s1)) avg += ab.WeaponDieCount * (s1 + 1) / 2f;
+                if (!string.IsNullOrEmpty(ab.BonusDice) && Dice.TryParse(ab.BonusDice, out int n2, out int s2)) avg += n2 * (s2 + 1) / 2f;
+                if (!string.IsNullOrEmpty(ab.DamageStat))  avg += GetStat(a, ab.DamageStat);
+                if (!string.IsNullOrEmpty(ab.DamageStat2)) avg += GetStat(a, ab.DamageStat2);
+                avg = Mathf.Max(1, avg);
+            }
+            int dmg = Mathf.FloorToInt(avg);
+            if (a.HasCondition("Weakened")) dmg /= 2;
+            return DamageMath.Modified(t, dmg, ab.DamageType);
         }
 
         /// <summary>Defiance: spend a Rally, recover PD = Rally value, +2 all defenses until the start of the user's next turn.</summary>
@@ -1322,6 +1381,8 @@ namespace BlueCrystal.Combat
                 CharacterBuilder.BuildMosskin(),
                 CharacterBuilder.BuildSkarrix()
             };
+            // Heroic Opportunities: 1 per Expedition for a PC (VoL §9) — the sim's run is the Expedition
+            foreach (var c in party) c.HeroicOpportunities = 1;
             // The PCs are hard-coded, so check their damage types here ("" = deals no typed damage)
             foreach (var c in party)
                 foreach (var ab in c.AtWills.Concat(c.CooldownAbilities))
@@ -1371,6 +1432,7 @@ namespace BlueCrystal.Combat
             };
             c.MaxPD = c.CurrentPD = MonsterMath.PD(def.role, def.level, def.enemyType);
             c.LifePoints = def.sta;   // VoL §2: Life Points = STA
+            c.HeroicOpportunities = MonsterMath.HeroicOpportunities(def.enemyType);   // per encounter (VoL §9)
           foreach(var kvp in def.resistances) c.Resistances[kvp.Key]=kvp.Value;
           foreach(var a in def.atWillAbilities){var ab=ParseAbility(a,def,0);if(ab!=null)c.AtWills.Add(ab);}
           foreach(var a in def.rechargeAbilities){var ab=ParseAbility(a,def,a.cooldown);if(ab!=null)c.CooldownAbilities.Add(ab);}

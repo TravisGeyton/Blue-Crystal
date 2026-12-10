@@ -104,5 +104,7 @@ namespace BlueCrystal.Combat
         // ── Tier traits ───────────────────────────────────────────────────────
         public static int AttacksPerRound(string tier) => tier switch { "Elite" => 2, "Prime" => 3, _ => 1 };
         public static int SaveBonus(string tier)       => tier switch { "Elite" => 2, "Prime" => 5, _ => 0 };
+        /// <summary>Heroic Opportunities per encounter (VoL §9). Prime Action Recovery is not in VOL_RULES — not built (RULES_GAP G9.2).</summary>
+        public static int HeroicOpportunities(string tier) => tier switch { "Elite" => 1, "Prime" => 2, _ => 0 };
     }
 }
