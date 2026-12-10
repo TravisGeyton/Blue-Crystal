@@ -982,8 +982,10 @@ namespace BlueCrystal.Combat
                         string mt  = fm.Groups[1].Value;
                         int spaces = fm.Groups[2].Value.Length > 0 ? int.Parse(fm.Groups[2].Value) : 1;
                         var src = _grid.GetPosition(attacker);
-                        int moved = _grid.ForcedMove(t, src, mt, spaces);
+                        int moved = _grid.ForcedMove(t, src, mt, spaces, out int prevented, out var blocker);
                         if (moved > 0) _log.LogStatus($"    {t.Name} {(mt == "Slide" ? "slid" : mt.ToLower() + "ed")} {moved} space(s).");
+                        else if (t.HasCondition("Restrained")) _log.LogStatus($"    {t.Name} is Restrained: can't be force-moved.");
+                        if (prevented > 0) Collision(t, blocker, prevented, attacker);
                     }
                 }
 
@@ -1134,6 +1136,26 @@ namespace BlueCrystal.Combat
                     Round = _cur.Rounds, Attacker = attacker?.Name, Target = target.Name, Ability = key,
                     DamageType = dt, Raw = raw, Resisted = resist, Absorbed = absorbed, Dealt = dealt, OnHit = onHit
                 });
+        }
+
+        // ── Collision (VoL §5) ────────────────────────────────────────────────
+
+        /// <summary>
+        /// Forced movement stopped by a creature or wall: 1d6 per prevented space to the moved creature,
+        /// save (11+) for half; the creature collided into takes the same and gets no save. Untyped
+        /// damage (no type stated — RULES_GAP R29). Falling needs elevation, which the grid doesn't have.
+        /// </summary>
+        void Collision(Combatant moved, Combatant blocker, int prevented, Combatant source)
+        {
+            int dmg = Dice.Roll($"{prevented}d6");
+            Count("Collision");
+            bool saved = Combatant.RollSave(out int roll, moved.SaveBonus);
+            int taken  = saved ? dmg / 2 : dmg;
+            string sb  = moved.SaveBonus != 0 ? $" + {moved.SaveBonus}" : "";
+            _log.LogStatus($"    [COLLISION] {moved.Name} hits {(blocker != null ? blocker.Name : "the wall")}: " +
+                           $"{prevented}d6 = {dmg}; save d20({roll}){sb} -> {(saved ? $"half, {taken}" : "fails")}");
+            if (moved.IsAlive && taken > 0) ApplyDamage(moved, taken, "", false, source, "Collision", true);
+            if (blocker != null && blocker.IsAlive) ApplyDamage(blocker, dmg, "", false, source, "Collision", true);
         }
 
         // ── Triggered abilities and Immediate Actions (VoL §5) ────────────────
