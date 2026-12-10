@@ -68,7 +68,7 @@ namespace BlueCrystal.Combat
         public static string Damage(string tgt, int dmg, string dt, string extra) => $"    - {tgt} takes {dmg} {dt} dmg  {extra}";
 
         public static string DeathSave(string n, int r, bool ok)
-            => $"  ~ {n} Death Save: {r}  ->  {(ok ? "Stabilised" : "FAIL - loses 1 LP")}";
+            => $"  ~ {n} Death Save: {r}  ->  {(ok ? "success - still Downed" : "FAIL - loses 1 LP")}";
 
         public static string ResultBanner(bool won) => won ? "  ** PARTY VICTORIOUS **" : "  XX PARTY DEFEATED";
         public static string ResultFileLine(bool won) => won ? "RESULT: PARTY VICTORIOUS" : "RESULT: PARTY DEFEATED";
