@@ -25,7 +25,10 @@ namespace BlueCrystal.Combat
         public List<CombatAbility>      Triggered   = new List<CombatAbility>();
         /// <summary>Abilities with a flat cooldown (CD N) — players and monsters alike; nobody rolls recharge.</summary>
         public List<CombatAbility>      CooldownAbilities = new List<CombatAbility>();
+        /// <summary>Resist N per damage type; key "all" = every type (VoL §4).</summary>
         public Dictionary<string, int>  Resistances = new Dictionary<string, int>();
+        /// <summary>Innate Vulnerable N per damage type; key "all" is a floor (VoL §4). Applied Vulnerable is a condition, "Vulnerable &lt;type&gt;".</summary>
+        public Dictionary<string, int>  Vulnerabilities = new Dictionary<string, int>();
         public List<ActiveCondition>    Conditions  = new List<ActiveCondition>();
         public Dictionary<string, int>  Cooldowns   = new Dictionary<string, int>();
 
@@ -44,8 +47,23 @@ namespace BlueCrystal.Combat
         /// <summary>Added to the d20 initiative roll. PCs: floor(PER ÷ 3) (VoL §1); set by the builders.</summary>
         public int  Initiative;
 
+        /// <summary>Resistance to one damage type: the typed value or "all", whichever is higher.</summary>
         public int GetResistance(string damageType)
-            => Resistances.TryGetValue(damageType, out int r) ? r : 0;
+            => Mathf.Max(Resistances.TryGetValue(damageType, out int r) ? r : 0,
+                         Resistances.TryGetValue(DamageMath.All, out int a) ? a : 0);
+
+        /// <summary>Vulnerable to one damage type ("all" for the floor): innate or a "Vulnerable &lt;type&gt;" condition, highest wins.</summary>
+        public int GetVulnerable(string damageType)
+            => Mathf.Max(Vulnerabilities.TryGetValue(damageType, out int v) ? v : 0,
+                         GetCondition($"Vulnerable {damageType}")?.Value ?? 0);
+
+        /// <summary>Shielding: highest wins, never adds (VoL §4). True if it replaced the current value.</summary>
+        public bool GainShielding(int amount)
+        {
+            if (amount <= Shielding) return false;
+            Shielding = amount;
+            return true;
+        }
 
         public bool HasCondition(string name)
             => Conditions.Any(c => c.Name == name);
@@ -104,6 +122,76 @@ namespace BlueCrystal.Combat
 
         /// <summary>Saving-throw bonus: Elite +2, Prime +5 (VoL §2); PCs 0.</summary>
         public int SaveBonus => IsPlayerCharacter ? 0 : MonsterMath.SaveBonus(Tier);
+    }
+
+    /// <summary>
+    /// VoL §4 damage arithmetic. A damage type string may name several types ("Fire · Poison").
+    /// Resistance applies only if the target resists EVERY type dealt (then the lowest of them);
+    /// Vulnerable and Shielding are highest-wins, never additive; damage comes off Shielding before PD.
+    /// </summary>
+    public static class DamageMath
+    {
+        public const string All = "all";
+        static readonly char[] Sep = { '·', '+', ',', '/' };
+
+        public static string[] Types(string damageType)
+            => string.IsNullOrWhiteSpace(damageType) ? new string[0]
+             : damageType.Split(Sep, System.StringSplitOptions.RemoveEmptyEntries)
+                         .Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
+
+        public static string Join(IEnumerable<string> types) => string.Join(" · ", types);
+
+        /// <summary>0 unless every type is resisted; then the lowest of those resistances (RULES_GAP R27). Untyped damage: 0.</summary>
+        public static int Resistance(Combatant t, string damageType)
+        {
+            var types = Types(damageType);
+            if (types.Length == 0) return 0;
+            int min = int.MaxValue;
+            foreach (var ty in types)
+            {
+                int r = t.GetResistance(ty);
+                if (r <= 0) return 0;
+                min = Mathf.Min(min, r);
+            }
+            return min;
+        }
+
+        /// <summary>Highest of "Vulnerable N all" and any typed Vulnerable for a type dealt — never a sum.</summary>
+        public static int Vulnerability(Combatant t, string damageType)
+        {
+            int v = t.GetVulnerable(All);
+            foreach (var ty in Types(damageType)) v = Mathf.Max(v, t.GetVulnerable(ty));
+            return v;
+        }
+
+        /// <summary>Damage after resistance and Vulnerable, before Shielding (never below 0).</summary>
+        public static int Modified(Combatant t, int raw, string damageType)
+            => Mathf.Max(0, raw + Vulnerability(t, damageType) - Resistance(t, damageType));
+
+        /// <summary>Load-time check of the §4 rules on a dummy target; throws on any mismatch.</summary>
+        public static void SelfCheck()
+        {
+            void Expect(string what, int got, int want)
+            { if (got != want) throw new System.InvalidOperationException($"DamageMath.SelfCheck: {what} = {got}, expected {want}"); }
+
+            var t = new Combatant();
+            t.Resistances["Fire"] = 10;
+            Expect("Resist 10 Fire vs Fire",              Resistance(t, "Fire"), 10);
+            Expect("Resist 10 Fire vs Fire · Poison",     Resistance(t, "Fire · Poison"), 0);
+            t.Resistances["Poison"] = 5;
+            Expect("Resist 10 Fire, 5 Poison vs both",    Resistance(t, "Fire · Poison"), 5);
+            Expect("untyped damage is never resisted",    Resistance(t, ""), 0);
+
+            t.Vulnerabilities[All] = 5;
+            t.AddCondition(new ActiveCondition { Name = "Vulnerable Star", Value = 10 });
+            t.AddCondition(new ActiveCondition { Name = "Vulnerable Star", Value = 3 });   // highest wins
+            Expect("Vulnerable 5 all + 10 Star vs Star",  Vulnerability(t, "Star"), 10);
+            Expect("Vulnerable 5 all vs Void (floor)",    Vulnerability(t, "Void"), 5);
+            Expect("modified: 20 Fire",                   Modified(t, 20, "Fire"), 15);
+
+            Expect("shielding 8 then 5: stays 8",         (t.GainShielding(8) ? 1 : 0) + (t.GainShielding(5) ? 1 : 0), 1);
+            Expect("shielding value",                     t.Shielding, 8);
+        }
     }
 
     public enum AttackKind { Unspecified, Melee, Ranged, Close }

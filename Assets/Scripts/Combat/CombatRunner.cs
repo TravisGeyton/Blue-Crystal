@@ -875,6 +875,14 @@ namespace BlueCrystal.Combat
                         ApplyCondition(t, $"Ongoing {ability.OngoingDamageType}", ConditionEnd.SaveEnds, attacker, ongoingAmt);
                     }
 
+                    if (ability.VulnerabilityAmount > 0 && t.IsAlive)
+                    {
+                        // Vulnerable N [type] on hit; one per type, highest wins (VoL §4); save ends (§3)
+                        string vt = string.IsNullOrEmpty(ability.VulnerabilityType) ? DamageMath.All : ability.VulnerabilityType;
+                        var applied = ApplyCondition(t, $"Vulnerable {vt}", ConditionEnd.SaveEnds, attacker, ability.VulnerabilityAmount);
+                        _log.LogCondition(t.Name, $"Vulnerable {applied.Value} {vt}{EndText(applied)}");
+                    }
+
                     if (!string.IsNullOrEmpty(ability.ForcedMovement) && t.IsAlive)
                     {
                         // "Push1", "Pull2", "Slide1", "Push 2": type, then spaces (default 1).
@@ -901,10 +909,9 @@ namespace BlueCrystal.Combat
                 if (!string.IsNullOrEmpty(ability.ShieldingStat))
                 {
                     int shieldAmt = GetStat(attacker, ability.ShieldingStat) + RollDie("2d6");
-                    // Shielding doesn't stack — replace if higher
-                    if (shieldAmt > attacker.Shielding)
+                    // Shielding doesn't stack — highest wins (VoL §4)
+                    if (attacker.GainShielding(shieldAmt))
                     {
-                        attacker.Shielding = shieldAmt;
                         _log.LogStatus($"    {attacker.Name} gains {shieldAmt} Shielding.");
                         _log.UpdateCombatant(attacker);
                     }
@@ -953,9 +960,8 @@ namespace BlueCrystal.Combat
             if (!string.IsNullOrEmpty(ability.ShieldingStat))
             {
                 int shieldAmt = GetStat(actor, ability.ShieldingStat) + RollDie("2d6");
-                if (shieldAmt > actor.Shielding)
+                if (actor.GainShielding(shieldAmt))   // highest wins (VoL §4)
                 {
-                    actor.Shielding = shieldAmt;
                     _log.LogStatus($"    Gains {shieldAmt} Shielding.");
                     _log.UpdateCombatant(actor);
                 }
@@ -992,10 +998,13 @@ namespace BlueCrystal.Combat
                          Combatant attacker = null, string source = null, bool onHit = true)
         {
             bool wasDowned = target.IsDowned;
-            int resist = target.GetResistance(dt);
-            int dmg    = Mathf.Max(0, raw - resist);
+            // VoL §4: resistance only if every type is resisted; Vulnerable highest-wins; then Shielding, then PD
+            int resist = DamageMath.Resistance(target, dt);
+            int vuln   = DamageMath.Vulnerability(target, dt);
+            int dmg    = Mathf.Max(0, raw + vuln - resist);
             int absorbed = 0;
-            if (resist > 0) _log.LogResist(target.Name, resist, dt, raw, dmg);
+            if (vuln > 0)   _log.LogStatus($"    [Vulnerable {vuln}] {target.Name}: {raw} -> {raw + vuln}");
+            if (resist > 0) _log.LogResist(target.Name, resist, dt, raw + vuln, dmg);
             if (target.Shielding > 0) { int abs=Mathf.Min(target.Shielding,dmg); target.Shielding-=abs; dmg-=abs; absorbed=abs; _log.LogStatus($"    Shield absorbs {abs}"); }
             target.CurrentPD -= dmg;
             _log.LogDamage(target.Name, dmg, dt, crit?"(CRIT)":"");
@@ -1159,23 +1168,17 @@ namespace BlueCrystal.Combat
         }
 
         /// <summary>
-        /// The damage type of a monster ability, from the types EnemyDef checked at load.
-        /// CombatAbility carries one type; a multi-typed attack needs the all-types resistance
-        /// rule (VoL §4), which is not built yet — refuse rather than drop a type.
+        /// The damage type(s) of a monster ability, from the types EnemyDef checked at load.
+        /// Several types are joined ("Fire · Poison"); resistance then needs every one (VoL §4).
         /// </summary>
-        static string SingleDamageType(EnemyAbilityEntry e, EnemyDef def)
-        {
-            if (e.damageTypes.Count > 1)
-                throw new System.NotSupportedException(
-                    $"{def.defName} '{e.name}' deals {string.Join(" + ", e.damageTypes)}: multi-typed damage is not supported yet");
-            return e.damageTypes.Count == 1 ? e.damageTypes[0] : "";
-        }
+        static string AttackDamageType(EnemyAbilityEntry e) => DamageMath.Join(e.damageTypes);
 
         // ── Builders ──────────────────────────────────────────────────────────
 
         List<Combatant> BuildParty()
         {
             CharacterBuilder.SelfCheck();   // Vorn L1 = the §1 formulas; all PCs valid at L1–32
+            DamageMath.SelfCheck();         // §4 resistance / Vulnerable / Shielding arithmetic
             var party = new List<Combatant>
             {
                 CharacterBuilder.BuildVorn(),
@@ -1187,8 +1190,8 @@ namespace BlueCrystal.Combat
             foreach (var c in party)
                 foreach (var ab in c.AtWills.Concat(c.CooldownAbilities))
                 {
-                    if (!string.IsNullOrEmpty(ab.DamageType))
-                        DamageTypes.Require(ab.DamageType, $"{c.Name} '{ab.Name}'");
+                    foreach (var ty in DamageMath.Types(ab.DamageType))
+                        DamageTypes.Require(ty, $"{c.Name} '{ab.Name}'");
                     if (!string.IsNullOrEmpty(ab.OngoingDamageType))
                         DamageTypes.Require(ab.OngoingDamageType, $"{c.Name} '{ab.Name}' ongoing damage");
                 }
@@ -1292,7 +1295,7 @@ namespace BlueCrystal.Combat
             {
                 SetDice(ab, e.damageFormula);
                 ab.DamageStat     = DamageFormula.Stat(e.damageFormula);
-                ab.DamageType     = SingleDamageType(e, def);
+                ab.DamageType     = AttackDamageType(e);
             }
             else if (!def.IsMinion && def.atWillAbilities.Count > 0)
             {
@@ -1302,7 +1305,7 @@ namespace BlueCrystal.Combat
                 {
                     SetDice(ab, template.damageFormula);
                     ab.DamageStat     = DamageFormula.Stat(template.damageFormula);
-                    ab.DamageType     = SingleDamageType(template, def);
+                    ab.DamageType     = AttackDamageType(template);
                     // Also use template attack formula if this ability has none
                     if (string.IsNullOrEmpty(ab.AttackStat) &&
                         !string.IsNullOrEmpty(template.attackFormula) &&
