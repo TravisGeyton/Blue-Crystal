@@ -35,6 +35,8 @@ namespace BlueCrystal.Combat
         /// <summary>Innate Vulnerable N per damage type; key "all" is a floor (VoL §4). Applied Vulnerable is a condition, "Vulnerable &lt;type&gt;".</summary>
         public Dictionary<string, int>  Vulnerabilities = new Dictionary<string, int>();
         public List<ActiveCondition>    Conditions  = new List<ActiveCondition>();
+        /// <summary>Auras this creature projects (VoL §2 auras; EnemyDef &lt;auras&gt;).</summary>
+        public List<Aura>               Auras       = new List<Aura>();
         public Dictionary<string, int>  Cooldowns   = new Dictionary<string, int>();
 
         /// <summary>
@@ -200,6 +202,57 @@ namespace BlueCrystal.Combat
 
             Expect("shielding 8 then 5: stays 8",         (t.GainShielding(8) ? 1 : 0) + (t.GainShielding(5) ? 1 : 0), 1);
             Expect("shielding value",                     t.Shielding, 8);
+        }
+    }
+
+    /// <summary>
+    /// An aura (4E shape): "Aura N — an enemy that ends its turn in the aura takes D damage".
+    /// Binary-state auras (Concealment, immunity) carry no damage; their effect is on or off.
+    /// </summary>
+    public class Aura
+    {
+        public string    Name;
+        public int       Radius = 1;
+        public int       Damage;
+        public string    DamageType = "";
+        public bool      Binary;
+        public Combatant Owner;
+    }
+
+    /// <summary>
+    /// Aura stacking (VoL §2, Monster Math §D, STATED 2026-09-08): same-named auras from DIFFERENT
+    /// creatures stack (n overlapping Gnashing Hordes = n hits); an aura never stacks with itself;
+    /// binary-state auras apply once however many overlap.
+    /// </summary>
+    public static class AuraMath
+    {
+        /// <summary>The instances of `touching` (every aura whose area covers the creature) that apply.</summary>
+        public static List<Aura> Applicable(IEnumerable<Aura> touching)
+        {
+            var result = new List<Aura>();
+            var seenOwnerName = new HashSet<(Combatant, string)>();
+            var seenBinary    = new HashSet<string>();
+            foreach (var a in touching)
+            {
+                if (!seenOwnerName.Add((a.Owner, a.Name))) continue;    // never stacks with itself
+                if (a.Binary && !seenBinary.Add(a.Name))  continue;    // binary state: once
+                result.Add(a);
+            }
+            return result;
+        }
+
+        /// <summary>Load-time check of the stacking rule; throws on a mismatch.</summary>
+        public static void SelfCheck()
+        {
+            void Expect(string what, int got, int want)
+            { if (got != want) throw new System.InvalidOperationException($"AuraMath.SelfCheck: {what} = {got}, expected {want}"); }
+            var a = new Combatant { Name = "A" }; var b = new Combatant { Name = "B" }; var c = new Combatant { Name = "C" };
+            Aura Horde(Combatant o) => new Aura { Name = "Gnashing Horde", Damage = 3, Owner = o };
+            Aura Veil(Combatant o)  => new Aura { Name = "Concealment", Binary = true, Owner = o };
+            Expect("three Gnashing Hordes from three creatures", Applicable(new[] { Horde(a), Horde(b), Horde(c) }).Count, 3);
+            Expect("one creature's Horde counted twice",         Applicable(new[] { Horde(a), Horde(a) }).Count, 1);
+            Expect("two Concealment auras (binary)",             Applicable(new[] { Veil(a), Veil(b) }).Count, 1);
+            Expect("Horde + Horde + Concealment x2",             Applicable(new[] { Horde(a), Horde(b), Veil(a), Veil(b) }).Count, 3);
         }
     }
 

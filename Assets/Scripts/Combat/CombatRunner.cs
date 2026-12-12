@@ -353,6 +353,9 @@ namespace BlueCrystal.Combat
         /// </summary>
         void EndOfTurn(Combatant c, List<Combatant> all)
         {
+            AuraDamage(c, all);
+            if (!c.IsAlive) return;
+
             foreach (var x in all)
                 for (int i = x.Conditions.Count - 1; i >= 0; i--)
                 {
@@ -648,6 +651,28 @@ namespace BlueCrystal.Combat
             c.Defiance.Use();
             _log.LogStatus($"    [DEFIANCE] {c.Name} spends a Rally: +{healed} PD, +2 all defenses until the start of their next turn ({c.Rallies} Rallies left)");
             _log.UpdateCombatant(c);
+        }
+
+        /// <summary>
+        /// Auras (VoL §2): a creature that ends its turn inside an enemy's damage aura takes its damage.
+        /// Same-named auras from different creatures stack; one creature's aura never stacks with itself;
+        /// binary-state auras apply once (AuraMath). Not while Downed (as ongoing damage). Binary auras
+        /// have no mechanical effect yet — no def carries one.
+        /// </summary>
+        void AuraDamage(Combatant c, List<Combatant> all)
+        {
+            if (c.IsDowned || !_grid.TryGetPosition(c, out var at)) return;
+            var touching = all.Where(o => o.IsAlive && !o.IsDowned && o.IsPlayerCharacter != c.IsPlayerCharacter)
+                              .SelectMany(o => o.Auras)
+                              .Where(a => _grid.TryGetPosition(a.Owner, out var op) && op.DistanceTo(at) <= a.Radius);
+            foreach (var a in AuraMath.Applicable(touching))
+            {
+                if (a.Binary || a.Damage <= 0) continue;
+                Count($"Aura: {a.Name}");
+                _log.LogStatus($"    [AURA] {c.Name} ends its turn in {a.Owner.Name}'s {a.Name}: {a.Damage} {a.DamageType}");
+                ApplyDamage(c, a.Damage, a.DamageType, false, a.Owner, a.Name);
+                if (c.IsDowned || !c.IsAlive) break;
+            }
         }
 
         /// <summary>Monster Defiance (VoL §2): no Rally, once per encounter, +0.50 × max PD, +2 all defenses until the start of its next turn.</summary>
@@ -1451,6 +1476,7 @@ namespace BlueCrystal.Combat
             CharacterBuilder.SelfCheck();   // Vorn L1 = the §1 formulas; all PCs valid at L1–32
             DamageMath.SelfCheck();         // §4 resistance / Vulnerable / Shielding arithmetic
             MonsterMath.SelfCheck();        // §2 band tax, Action Recovery, monster Defiance
+            AuraMath.SelfCheck();           // §2 aura stacking
             var party = new List<Combatant>
             {
                 CharacterBuilder.BuildVorn(),
@@ -1511,6 +1537,8 @@ namespace BlueCrystal.Combat
             c.LifePoints = def.sta;   // VoL §2: Life Points = STA
             c.HeroicOpportunities = MonsterMath.HeroicOpportunities(def.enemyType);   // per encounter (VoL §9)
             c.HasMonsterDefiance  = def.defiance;                                     // only if the block carries it (VoL §2)
+            foreach (var a in def.auras)
+                c.Auras.Add(new Aura { Name = a.name, Radius = a.radius, Damage = a.damage, DamageType = a.damageType, Binary = a.binary, Owner = c });
           foreach(var kvp in def.resistances) c.Resistances[kvp.Key]=kvp.Value;
           foreach(var a in def.atWillAbilities){var ab=ParseAbility(a,def,0);if(ab!=null)c.AtWills.Add(ab);}
           foreach(var a in def.rechargeAbilities){var ab=ParseAbility(a,def,a.cooldown);if(ab!=null)c.CooldownAbilities.Add(ab);}

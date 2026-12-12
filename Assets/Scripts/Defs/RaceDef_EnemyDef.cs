@@ -204,6 +204,12 @@ namespace BlueCrystal.Defs
         /// </summary>
         public bool defiance;
 
+        /// <summary>
+        /// Auras (VoL §2): &lt;auras&gt;&lt;li&gt;&lt;name/&gt;&lt;radius/&gt;&lt;damage/&gt;&lt;damageType/&gt;&lt;binary/&gt;&lt;/li&gt;&lt;/auras&gt;.
+        /// A damage aura hits an enemy that ends its turn inside it. No def carries one yet.
+        /// </summary>
+        public List<EnemyAuraEntry> auras = new List<EnemyAuraEntry>();
+
         // ── Loading ───────────────────────────────────────────────────────────
 
         public override void LoadFromXml(XElement xml)
@@ -254,6 +260,20 @@ namespace BlueCrystal.Defs
                 foreach (var el in triggeredEl.Elements("li"))
                     triggeredAbilities.Add(EnemyAbilityEntry.FromXml(el));
 
+            // Auras
+            auras.Clear();
+            var aurasEl = xml.Element("auras");
+            if (aurasEl != null)
+                foreach (var el in aurasEl.Elements("li"))
+                    auras.Add(new EnemyAuraEntry
+                    {
+                        name       = el.Element("name")?.Value.Trim() ?? "",
+                        radius     = int.TryParse(el.Element("radius")?.Value, out int r) ? r : 1,
+                        damage     = int.TryParse(el.Element("damage")?.Value, out int d) ? d : 0,
+                        damageType = el.Element("damageType")?.Value.Trim() ?? "",
+                        binary     = string.Equals(el.Element("binary")?.Value.Trim(), "true", System.StringComparison.OrdinalIgnoreCase),
+                    });
+
             // Recharge abilities
             rechargeAbilities.Clear();
             var rechargeEl = xml.Element("rechargeAbilities");
@@ -286,6 +306,11 @@ namespace BlueCrystal.Defs
             foreach (var a in atWillAbilities)      a.damageTypes = DamageFormula.Types(a.damageFormula, $"{where} ability '{a.name}'");
             foreach (var a in triggeredAbilities)   a.damageTypes = DamageFormula.Types(a.damageFormula, $"{where} ability '{a.name}'");
             foreach (var a in rechargeAbilities)    a.damageTypes = DamageFormula.Types(a.damageFormula, $"{where} ability '{a.name}'");
+            foreach (var a in auras)
+            {
+                if (string.IsNullOrEmpty(a.name)) throw new System.FormatException($"{where}: an aura has no <name>");
+                if (a.damage > 0) DamageTypes.Require(a.damageType, $"{where} aura '{a.name}'");
+            }
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -296,6 +321,14 @@ namespace BlueCrystal.Defs
         public bool IsPrime    => enemyType == "Prime";
         public int  GetResistance(string damageType)
             => resistances.TryGetValue(damageType, out int r) ? r : 0;
+    }
+
+    /// <summary>An aura on an EnemyDef (VoL §2).</summary>
+    public class EnemyAuraEntry
+    {
+        public string name, damageType;
+        public int    radius = 1, damage;
+        public bool   binary;
     }
 
     /// <summary>Inline ability data embedded in an EnemyDef.</summary>
