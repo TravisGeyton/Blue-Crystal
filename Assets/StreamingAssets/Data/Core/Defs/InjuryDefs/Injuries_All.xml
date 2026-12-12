@@ -1,0 +1,814 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Injury Table, v2 — RULED 2026-12-12. Source of truth: docs/VOL_INJURY_TABLE.md (copied from
+  D:\VoL\docs). Rolled d89, equal weights, once per Life Point a player character loses; recursion
+  allowed (rows 12 and 14); PCs only.
+
+  One InjuryDef per row. <description> is the ruled text. The effect elements are what the sim acts
+  on (see InjuryDef.cs); modifiers are signed (−2 = penalty). <simImplemented>false</simImplemented>
+  = the sim can't represent the row yet; <notInSim> names what it can't represent, on any row.
+  <logText>: {pc} is the character's name.
+-->
+<InjuryDefs>
+
+  <!-- ── Death and dismemberment — Permanent ─────────────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_01_KillingBlow</defName><label>Killing Blow</label><row>1</row><sheetRow>1</sheetRow>
+    <tier>Permanent</tier><group>Death and dismemberment</group>
+    <description>Dead. Decapitation, pierced heart, whatever the log says.</description>
+    <logText>{pc} takes a killing blow — dead.</logText>
+    <simImplemented>true</simImplemented>
+    <special>KillingBlow</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_02_LoseEye</defName><label>Lose an eye</label><row>2</row><sheetRow>2</sheetRow>
+    <tier>Permanent</tier><group>Death and dismemberment</group>
+    <description>−2 ranged attacks, −2 Awareness. Heals: Regeneration.</description>
+    <logText>{pc} loses an eye.</logText>
+    <simImplemented>true</simImplemented><notInSim>−2 Awareness (no skill checks in the sim); Regeneration does not exist yet</notInSim>
+    <rangedAttackMod>-2</rangedAttackMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_03_LoseNose</defName><label>Lose nose</label><row>3</row><sheetRow>3</sheetRow>
+    <tier>Permanent</tier><group>Death and dismemberment</group>
+    <description>−2 Influence, −2 Awareness. Heals: Regeneration.</description>
+    <logText>{pc} loses their nose.</logText>
+    <simImplemented>false</simImplemented><notInSim>Influence and Awareness are skill checks; the sim has none</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_04_LoseEar</defName><label>Lose ear</label><row>4</row><sheetRow>4</sheetRow>
+    <tier>Permanent</tier><group>Death and dismemberment</group>
+    <description>−2 Influence, −2 Awareness. Heals: Regeneration.</description>
+    <logText>{pc} loses an ear.</logText>
+    <simImplemented>false</simImplemented><notInSim>Influence and Awareness are skill checks; the sim has none</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_05_LoseTeeth</defName><label>Lose teeth</label><row>5</row><sheetRow>5</sheetRow>
+    <tier>Permanent</tier><group>Death and dismemberment</group>
+    <description>−2 Influence. Heals: Regeneration.</description>
+    <logText>{pc} spits out teeth.</logText>
+    <simImplemented>false</simImplemented><notInSim>Influence is a skill check; the sim has none</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_06_LoseArm</defName><label>Lose an arm</label><row>6</row><sheetRow>6</sheetRow>
+    <tier>Permanent</tier><group>Death and dismemberment</group>
+    <description>One-handed only: no two-handed weapons, no weapon + shield. Heals: Regeneration / magical prosthetic.</description>
+    <logText>{pc} loses an arm.</logText>
+    <simImplemented>false</simImplemented><notInSim>the hard-coded PCs carry no weapon items, so the sim can't tell one-handed from two-handed</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_07_LoseLeg</defName><label>Lose a leg</label><row>7</row><sheetRow>7</sheetRow>
+    <tier>Permanent</tier><group>Death and dismemberment</group>
+    <description>Speed halved; moving more than 2 spaces in a turn = Reflex save or Prone. Heals: Regeneration / magical prosthetic.</description>
+    <logText>{pc} loses a leg.</logText>
+    <simImplemented>true</simImplemented>
+    <speedHalved>true</speedHalved><proneOnMoveOver>2</proneOnMoveOver><saveType>Reflex</saveType>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_08_LoseHand</defName><label>Lose a hand</label><row>8</row><sheetRow>8</sheetRow>
+    <tier>Permanent</tier><group>Death and dismemberment</group>
+    <description>No two-handed melee or bows; shields and crossbows fine. Heals: Regeneration / magical prosthetic.</description>
+    <logText>{pc} loses a hand.</logText>
+    <simImplemented>false</simImplemented><notInSim>the hard-coded PCs carry no weapon items, so the sim can't tell two-handed weapons or bows</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_09_LoseFoot</defName><label>Lose a foot</label><row>9</row><sheetRow>9</sheetRow>
+    <tier>Permanent</tier><group>Death and dismemberment</group>
+    <description>Speed halved. Heals: Regeneration / magical prosthetic.</description>
+    <logText>{pc} loses a foot.</logText>
+    <simImplemented>true</simImplemented>
+    <speedHalved>true</speedHalved>
+  </InjuryDef>
+
+  <!-- ── Finishing blows — until conscious ───────────────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_10_EasyPrey</defName><label>Easy Prey</label><row>10</row><sheetRow>10</sheetRow>
+    <tier>UntilConscious</tier><group>Finishing blows</group>
+    <description>Every enemy within 2 spaces: Moxie save 11+; each that fails spends its next action attacking you.</description>
+    <logText>{pc} looks like easy prey.</logText>
+    <simImplemented>true</simImplemented>
+    <special>EasyPrey</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_11_FinishIt</defName><label>Finish It</label><row>11</row><sheetRow>11</sheetRow>
+    <tier>UntilConscious</tier><group>Finishing blows</group>
+    <description>Your attacker alone makes the save; on a fail it attacks you next.</description>
+    <logText>{pc}'s attacker moves to finish it.</logText>
+    <simImplemented>true</simImplemented>
+    <special>FinishIt</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_12_RupturedAorta</defName><label>Ruptured aorta</label><row>12</row><sheetRow>12</sheetRow>
+    <tier>UntilConscious</tier><group>Finishing blows</group>
+    <description>−2 on death saves and one failed death save now (recurses). Heals: Anatomy DC 25.</description>
+    <logText>{pc}'s aorta ruptures.</logText>
+    <simImplemented>true</simImplemented><notInSim>the Anatomy DC 25 cure (no skill checks): lasts until conscious</notInSim>
+    <deathSaveMod>-2</deathSaveMod><deathSaveScope>ThisDowned</deathSaveScope><failedDeathSaves>1</failedDeathSaves>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_13_ArmArteryCut</defName><label>Arm artery cut</label><row>13</row><sheetRow>13</sheetRow>
+    <tier>UntilConscious</tier><group>Finishing blows</group>
+    <description>−2 on death saves. Heals: Anatomy DC 20.</description>
+    <logText>{pc}'s arm artery is cut.</logText>
+    <simImplemented>true</simImplemented><notInSim>the Anatomy DC 20 cure (no skill checks): lasts until conscious</notInSim>
+    <deathSaveMod>-2</deathSaveMod><deathSaveScope>ThisDowned</deathSaveScope>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_14_LegArteryCut</defName><label>Leg artery cut</label><row>14</row><sheetRow>14</sheetRow>
+    <tier>UntilConscious</tier><group>Finishing blows</group>
+    <description>One failed death save now (recurses). Heals: Anatomy DC 20.</description>
+    <logText>{pc}'s leg artery is cut.</logText>
+    <simImplemented>true</simImplemented>
+    <failedDeathSaves>1</failedDeathSaves>
+  </InjuryDef>
+
+  <!-- ── Severe injury — Severe recovery unless noted ────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_15_BrokenSpine</defName><label>Broken spine</label><row>15</row><sheetRow>15</sheetRow>
+    <tier>Permanent</tier><group>Severe injury</group>
+    <description>Cannot move under own power; can be carried or force-moved. Permanent, no cure. Effectively retired — a town job if one exists.</description>
+    <logText>{pc}'s spine breaks.</logText>
+    <simImplemented>true</simImplemented><notInSim>retirement and town jobs (no town yet): the PC fights on where it lies</notInSim>
+    <cannotMove>true</cannotMove>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_16_SeveredMuscles</defName><label>Severed muscles</label><row>16</row><sheetRow>16</sheetRow>
+    <tier>Severe</tier><group>Severe injury</group>
+    <description>−5 to POW attacks and checks.</description>
+    <logText>{pc}'s muscles are severed.</logText>
+    <simImplemented>true</simImplemented><notInSim>POW checks (no skill checks); town recovery</notInSim>
+    <powAttackMod>-5</powAttackMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_17_SeveredTendons</defName><label>Severed tendons</label><row>17</row><sheetRow>17</sheetRow>
+    <tier>Severe</tier><group>Severe injury</group>
+    <description>−5 to AGI attacks and checks.</description>
+    <logText>{pc}'s tendons are severed.</logText>
+    <simImplemented>true</simImplemented><notInSim>AGI checks (no skill checks); town recovery</notInSim>
+    <agiAttackMod>-5</agiAttackMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_18_BrokenArm</defName><label>Broken arm</label><row>18</row><sheetRow>18</sheetRow>
+    <tier>Severe</tier><group>Severe injury</group>
+    <description>One-handed only.</description>
+    <logText>{pc}'s arm breaks.</logText>
+    <simImplemented>false</simImplemented><notInSim>the hard-coded PCs carry no weapon items, so the sim can't tell one-handed from two-handed</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_19_BrokenLeg</defName><label>Broken leg</label><row>19</row><sheetRow>19</sheetRow>
+    <tier>Severe</tier><group>Severe injury</group>
+    <description>Speed halved; moving more than 1 space in a turn = Reflex save or Prone.</description>
+    <logText>{pc}'s leg breaks.</logText>
+    <simImplemented>true</simImplemented><notInSim>town recovery</notInSim>
+    <speedHalved>true</speedHalved><proneOnMoveOver>1</proneOnMoveOver><saveType>Reflex</saveType>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_20_InternalBleeding</defName><label>Internal bleeding</label><row>20</row><sheetRow>20</sheetRow>
+    <tier>Severe</tier><group>Severe injury</group>
+    <description>−1 PD every round, in or out of combat, no save, until a hard Anatomy check (DC 20) stabilises it; then Severe recovery. Keeps bleeding while Downed — each point forces a death save. Intended.</description>
+    <logText>{pc} is bleeding internally.</logText>
+    <simImplemented>true</simImplemented><notInSim>the Anatomy DC 20 stabilisation (no skill checks) and bleeding between encounters (the sim counts no time there): bleeds every combat round for the rest of the run</notInSim>
+    <special>InternalBleeding</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_21_PuncturedLung</defName><label>Punctured lung</label><row>21</row><sheetRow>21</sheetRow>
+    <tier>Severe</tier><group>Severe injury</group>
+    <description>Fatigued; not cleared Between Encounters.</description>
+    <logText>{pc}'s lung is punctured.</logText>
+    <simImplemented>true</simImplemented><notInSim>Fatigued's no running or charging (neither is in the sim); town recovery</notInSim>
+    <condition>Fatigued</condition>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_22_BrokenRib</defName><label>Broken rib</label><row>22</row><sheetRow>22</sheetRow>
+    <tier>Severe</tier><group>Severe injury</group>
+    <description>Each turn: Metal save or Standard or Move, not both.</description>
+    <logText>{pc}'s rib breaks.</logText>
+    <simImplemented>true</simImplemented><notInSim>town recovery</notInSim>
+    <saveTrigger>TurnStart</saveTrigger><saveType>Metal</saveType><onFail>OneAction</onFail>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_23_FracturedSpine</defName><label>Fractured spine</label><row>23</row><sheetRow>23</sheetRow>
+    <tier>Severe</tier><group>Severe injury</group>
+    <description>Cannot move under own power; can be moved. The curable spine.</description>
+    <logText>{pc}'s spine fractures.</logText>
+    <simImplemented>true</simImplemented><notInSim>town recovery</notInSim>
+    <cannotMove>true</cannotMove>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_24_BustedKidney</defName><label>Busted kidney</label><row>24</row><sheetRow>24</sheetRow>
+    <tier>Severe</tier><group>Severe injury</group>
+    <description>After any Standard action: Metal save or Prone.</description>
+    <logText>{pc}'s kidney is busted.</logText>
+    <simImplemented>true</simImplemented><notInSim>town recovery</notInSim>
+    <saveTrigger>AfterStandard</saveTrigger><saveType>Metal</saveType><onFail>Prone</onFail>
+  </InjuryDef>
+
+  <!-- ── Major injury — Major recovery ───────────────────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_25_Concussion</defName><label>Concussion</label><row>25</row><sheetRow>25+29</sheetRow>
+    <tier>Major</tier><group>Major injury</group>
+    <description>−5 INT checks.</description>
+    <logText>{pc} is concussed.</logText>
+    <simImplemented>false</simImplemented><notInSim>INT checks (no skill checks in the sim)</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_26_RupturedLiver</defName><label>Ruptured liver</label><row>26</row><sheetRow>27</sheetRow>
+    <tier>Major</tier><group>Major injury</group>
+    <description>Poisoned.</description>
+    <logText>{pc}'s liver ruptures.</logText>
+    <simImplemented>true</simImplemented><notInSim>town recovery</notInSim>
+    <condition>Poisoned</condition>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_27_BustedKneecap</defName><label>Busted kneecap</label><row>27</row><sheetRow>28</sheetRow>
+    <tier>Major</tier><group>Major injury</group>
+    <description>Speed halved; Running or Charging = Metal save or Prone.</description>
+    <logText>{pc}'s kneecap is busted.</logText>
+    <simImplemented>true</simImplemented><notInSim>the Running/Charging save (neither is in the sim); town recovery</notInSim>
+    <speedHalved>true</speedHalved>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_28_OverstretchedMuscle</defName><label>Overstretched muscle</label><row>28</row><sheetRow>30</sheetRow>
+    <tier>Major</tier><group>Major injury</group>
+    <description>−2 POW attacks and checks.</description>
+    <logText>{pc} overstretches a muscle.</logText>
+    <simImplemented>true</simImplemented><notInSim>POW checks; town recovery</notInSim>
+    <powAttackMod>-2</powAttackMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_29_OverstretchedTendon</defName><label>Overstretched tendon</label><row>29</row><sheetRow>31</sheetRow>
+    <tier>Major</tier><group>Major injury</group>
+    <description>−2 AGI attacks and checks.</description>
+    <logText>{pc} overstretches a tendon.</logText>
+    <simImplemented>true</simImplemented><notInSim>AGI checks; town recovery</notInSim>
+    <agiAttackMod>-2</agiAttackMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_30_FracturedHand</defName><label>Fractured hand</label><row>30</row><sheetRow>32</sheetRow>
+    <tier>Major</tier><group>Major injury</group>
+    <description>−5 with two-handed weapons and bows.</description>
+    <logText>{pc}'s hand fractures.</logText>
+    <simImplemented>false</simImplemented><notInSim>the hard-coded PCs carry no weapon items, so the sim can't tell two-handed weapons or bows</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_31_FracturedFoot</defName><label>Fractured foot</label><row>31</row><sheetRow>33</sheetRow>
+    <tier>Major</tier><group>Major injury</group>
+    <description>Speed halved.</description>
+    <logText>{pc}'s foot fractures.</logText>
+    <simImplemented>true</simImplemented><notInSim>town recovery</notInSim>
+    <speedHalved>true</speedHalved>
+  </InjuryDef>
+
+  <!-- ── Injury — until the end of the expedition ────────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_32_MildConcussion</defName><label>Mild concussion</label><row>32</row><sheetRow>35</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>−2 INT checks.</description>
+    <logText>{pc} is mildly concussed.</logText>
+    <simImplemented>false</simImplemented><notInSim>INT checks (no skill checks in the sim)</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_33_MinorConcussion</defName><label>Minor concussion</label><row>33</row><sheetRow>36</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>−2 Awareness.</description>
+    <logText>{pc}'s head is ringing.</logText>
+    <simImplemented>false</simImplemented><notInSim>Awareness is a skill check; the sim has none</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_34_BrokenNose</defName><label>Broken nose</label><row>34</row><sheetRow>37</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>−2 Awareness.</description>
+    <logText>{pc}'s nose breaks.</logText>
+    <simImplemented>false</simImplemented><notInSim>Awareness is a skill check; the sim has none</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_35_BleedingGut</defName><label>Bleeding gut</label><row>35</row><sheetRow>38</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>After each attack you make: Metal save or lose 1 PD.</description>
+    <logText>{pc}'s gut is bleeding.</logText>
+    <simImplemented>true</simImplemented>
+    <saveTrigger>AfterAttack</saveTrigger><saveType>Metal</saveType><onFail>LosePD</onFail>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_36_BruisedKidney</defName><label>Bruised kidney</label><row>36</row><sheetRow>39</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>After each attack: Metal save or Prone.</description>
+    <logText>{pc}'s kidney is bruised.</logText>
+    <simImplemented>true</simImplemented>
+    <saveTrigger>AfterAttack</saveTrigger><saveType>Metal</saveType><onFail>Prone</onFail>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_37_BruisedLiver</defName><label>Bruised liver</label><row>37</row><sheetRow>41</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>Poisoned.</description>
+    <logText>{pc}'s liver is bruised.</logText>
+    <simImplemented>true</simImplemented>
+    <condition>Poisoned</condition>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_38_BlurredVision</defName><label>Blurred vision</label><row>38</row><sheetRow>42</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>−5 attacks.</description>
+    <logText>{pc}'s vision blurs.</logText>
+    <simImplemented>true</simImplemented>
+    <attackMod>-5</attackMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_39_Deafness</defName><label>Deafness</label><row>39</row><sheetRow>43</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>Deafened.</description>
+    <logText>{pc} is deafened.</logText>
+    <simImplemented>true</simImplemented>
+    <condition>Deafened</condition>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_40_BruisedRib</defName><label>Bruised rib</label><row>40</row><sheetRow>44</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>Immediate actions: Metal save or lose it.</description>
+    <logText>{pc}'s rib is bruised.</logText>
+    <simImplemented>true</simImplemented><notInSim>no PC in the sim has an Immediate Action yet, so it never comes up</notInSim>
+    <saveTrigger>ImmediateAction</saveTrigger><saveType>Metal</saveType><onFail>LoseImmediate</onFail>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_41_OpenWound</defName><label>Open wound</label><row>41</row><sheetRow>45</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>Ongoing 1d6 Slashing each turn while conscious, until you spend a Rally.</description>
+    <logText>{pc} has an open wound.</logText>
+    <simImplemented>true</simImplemented>
+    <ongoing>1d6 Slashing</ongoing><endsOnRally>true</endsOnRally>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_42_SprainedWrist</defName><label>Sprained wrist</label><row>42</row><sheetRow>46</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>−2 attacks with hand-held weapons.</description>
+    <logText>{pc} sprains a wrist.</logText>
+    <simImplemented>true</simImplemented><notInSim>the PCs carry no weapon items: "hand-held weapon" is read as any PC attack with weapon dice</notInSim>
+    <weaponAttackMod>-2</weaponAttackMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_43_SprainedAnkle</defName><label>Sprained ankle</label><row>43</row><sheetRow>47</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>Speed halved; Running = Reflex save or Prone.</description>
+    <logText>{pc} sprains an ankle.</logText>
+    <simImplemented>true</simImplemented><notInSim>the Running save (Running is not in the sim)</notInSim>
+    <speedHalved>true</speedHalved>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_44_PulledBicep</defName><label>Pulled bicep</label><row>44</row><sheetRow>48</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>−2 POW checks.</description>
+    <logText>{pc} pulls a bicep.</logText>
+    <simImplemented>false</simImplemented><notInSim>POW checks (no skill checks in the sim)</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_45_PulledThigh</defName><label>Pulled thigh</label><row>45</row><sheetRow>49</sheetRow>
+    <tier>Injury</tier><group>Injury</group>
+    <description>−2 to saves vs being knocked Prone; forced movement against you grants a save, taken at −2.</description>
+    <logText>{pc} pulls a thigh muscle.</logText>
+    <simImplemented>true</simImplemented><notInSim>the forced-movement save (no rule says what that save does; RULES_GAP)</notInSim>
+    <proneSaveMod>-2</proneSaveMod>
+  </InjuryDef>
+
+  <!-- ── Severe mental trauma ────────────────────────────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_46_NewPhobia</defName><label>New phobia</label><row>46</row><sheetRow>50</sheetRow>
+    <tier>Permanent</tier><group>Severe mental trauma</group>
+    <description>Record the creature type that Downed you. Every encounter with that type, from now on: Moxie save at the start or Feared of it (save ends).</description>
+    <logText>{pc} will never forget what did this.</logText>
+    <simImplemented>true</simImplemented><notInSim>Instar have no creature category (a faction, not a category): the sim uses the stat block's caste ("Instar Soldier")</notInSim>
+    <special>Phobia</special><saveType>Moxie</saveType>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_47_Despair</defName><label>Despair</label><row>47</row><sheetRow>51</sheetRow>
+    <tier>Trauma</tier><group>Severe mental trauma</group>
+    <description>−2 Moxie saves.</description>
+    <logText>{pc} sinks into despair.</logText>
+    <simImplemented>true</simImplemented><notInSim>town recovery; only the injury table's own Moxie saves are typed in the sim</notInSim>
+    <moxieSaveMod>-2</moxieSaveMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_48_Insomnia</defName><label>Insomnia</label><row>48</row><sheetRow>52</sheetRow>
+    <tier>RestDays</tier><group>Severe mental trauma</group>
+    <description>Start each expedition Fatigued. Heals: rest 1d6 days.</description>
+    <logText>{pc} won't sleep well for a while.</logText>
+    <simImplemented>false</simImplemented><notInSim>takes effect at the start of an expedition; the sim's run is a single expedition</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_49_Nightmares</defName><label>Nightmares</label><row>49</row><sheetRow>53</sheetRow>
+    <tier>RestDays</tier><group>Severe mental trauma</group>
+    <description>Start each expedition with one fewer Rally. Heals: rest 1d6 days.</description>
+    <logText>{pc} will have nightmares about this.</logText>
+    <simImplemented>false</simImplemented><notInSim>takes effect at the start of an expedition; the sim's run is a single expedition</notInSim>
+  </InjuryDef>
+
+  <!-- ── Mental trauma — until Between Encounters ────────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_50_Catatonic</defName><label>Catatonic</label><row>50</row><sheetRow>56</sheetRow>
+    <tier>BetweenEncounters</tier><group>Mental trauma</group>
+    <description>Speed 0, no actions but Defend, until an adjacent ally spends a Standard on an Anatomy DC 10.</description>
+    <logText>{pc} goes catatonic.</logText>
+    <simImplemented>true</simImplemented><notInSim>the ally's Anatomy DC 10 (no skill checks): lasts until Between Encounters</notInSim>
+    <special>Catatonic</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_51_Flee</defName><label>Flee</label><row>51</row><sheetRow>57</sheetRow>
+    <tier>BetweenEncounters</tier><group>Mental trauma</group>
+    <description>Start of each turn: Moxie save or Feared of all enemies this turn.</description>
+    <logText>{pc} wants to run.</logText>
+    <simImplemented>true</simImplemented><notInSim>Feared has one source in the sim: it flees the nearest enemy</notInSim>
+    <saveTrigger>TurnStart</saveTrigger><saveType>Moxie</saveType><onFail>FearedOfEnemies</onFail>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_52_Shaken</defName><label>Shaken</label><row>52</row><sheetRow>58</sheetRow>
+    <tier>BetweenEncounters</tier><group>Mental trauma</group>
+    <description>−2 Moxie saves.</description>
+    <logText>{pc} is shaken.</logText>
+    <simImplemented>true</simImplemented><notInSim>only the injury table's own Moxie saves are typed in the sim</notInSim>
+    <moxieSaveMod>-2</moxieSaveMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_53_Tremble</defName><label>Tremble</label><row>53</row><sheetRow>59</sheetRow>
+    <tier>BetweenEncounters</tier><group>Mental trauma</group>
+    <description>−2 AGI checks.</description>
+    <logText>{pc}'s hands tremble.</logText>
+    <simImplemented>false</simImplemented><notInSim>AGI checks (no skill checks in the sim)</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_54_NervousTwitch</defName><label>Nervous twitch</label><row>54</row><sheetRow>60</sheetRow>
+    <tier>BetweenEncounters</tier><group>Mental trauma</group>
+    <description>End of turn: Metal save or drop your held weapon (Simple action to pick up).</description>
+    <logText>{pc} develops a nervous twitch.</logText>
+    <simImplemented>false</simImplemented><notInSim>the PCs carry no weapon items and Simple actions are not in the sim</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_55_Freeze</defName><label>Freeze</label><row>55</row><sheetRow>61</sheetRow>
+    <tier>BetweenEncounters</tier><group>Mental trauma</group>
+    <description>Start of turn: Moxie save or Speed 0 this turn.</description>
+    <logText>{pc} keeps freezing up.</logText>
+    <simImplemented>true</simImplemented>
+    <saveTrigger>TurnStart</saveTrigger><saveType>Moxie</saveType><onFail>SpeedZero</onFail>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_56_Paranoia</defName><label>Paranoia</label><row>56</row><sheetRow>62</sheetRow>
+    <tier>BetweenEncounters</tier><group>Mental trauma</group>
+    <description>Start of turn: Moxie save or attack the nearest creature, ally or not.</description>
+    <logText>{pc} trusts no one.</logText>
+    <simImplemented>true</simImplemented>
+    <saveTrigger>TurnStart</saveTrigger><saveType>Moxie</saveType><onFail>AttackNearest</onFail>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_57_SeekCover</defName><label>Seek cover</label><row>57</row><sheetRow>63</sheetRow>
+    <tier>BetweenEncounters</tier><group>Mental trauma</group>
+    <description>Next turn only: Moxie save or spend it moving away from all enemies.</description>
+    <logText>{pc} looks for somewhere to hide.</logText>
+    <simImplemented>true</simImplemented><notInSim>"away from all enemies" is read as away from the nearest enemy</notInSim>
+    <saveTrigger>TurnStart</saveTrigger><saveType>Moxie</saveType><onFail>FleeEnemies</onFail><nextTurnOnly>true</nextTurnOnly>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_58_Berserk</defName><label>Berserk</label><row>58</row><sheetRow>64</sheetRow>
+    <tier>BetweenEncounters</tier><group>Mental trauma</group>
+    <description>Next turn only: Moxie save or attack the nearest creature.</description>
+    <logText>{pc} sees red.</logText>
+    <simImplemented>true</simImplemented>
+    <saveTrigger>TurnStart</saveTrigger><saveType>Moxie</saveType><onFail>AttackNearest</onFail><nextTurnOnly>true</nextTurnOnly>
+  </InjuryDef>
+
+  <!-- ── Minor injury — 10 rounds, or until you spend a Rally ────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_59_PulledThighMinor</defName><label>Pulled thigh</label><row>59</row><sheetRow>65</sheetRow>
+    <tier>Minor</tier><group>Minor injury</group>
+    <description>Speed −2.</description>
+    <logText>{pc} pulls a thigh.</logText>
+    <simImplemented>true</simImplemented>
+    <speedMod>-2</speedMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_60_Limp</defName><label>Limp</label><row>60</row><sheetRow>66</sheetRow>
+    <tier>Minor</tier><group>Minor injury</group>
+    <description>Speed −1.</description>
+    <logText>{pc} is limping.</logText>
+    <simImplemented>true</simImplemented>
+    <speedMod>-1</speedMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_61_RingingEars</defName><label>Ringing ears</label><row>61</row><sheetRow>67</sheetRow>
+    <tier>Minor</tier><group>Minor injury</group>
+    <description>−2 Awareness.</description>
+    <logText>{pc}'s ears are ringing.</logText>
+    <simImplemented>false</simImplemented><notInSim>Awareness is a skill check; the sim has none</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_62_CrotchHit</defName><label>Crotch hit</label><row>62</row><sheetRow>69</sheetRow>
+    <tier>Minor</tier><group>Minor injury</group>
+    <description>Start of turn: Metal save or Speed 0; a success ends it.</description>
+    <logText>{pc} takes one below the belt.</logText>
+    <simImplemented>true</simImplemented>
+    <saveTrigger>TurnStart</saveTrigger><saveType>Metal</saveType><onFail>SpeedZero</onFail><endsOnSave>true</endsOnSave>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_63_PainfulScar</defName><label>Painful scar</label><row>63</row><sheetRow>70</sheetRow>
+    <tier>Minor</tier><group>Minor injury</group>
+    <description>Immediate actions: Metal save or lose it.</description>
+    <logText>{pc}'s fresh scar burns.</logText>
+    <simImplemented>true</simImplemented><notInSim>no PC in the sim has an Immediate Action yet, so it never comes up</notInSim>
+    <saveTrigger>ImmediateAction</saveTrigger><saveType>Metal</saveType><onFail>LoseImmediate</onFail>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_64_Headache</defName><label>Headache</label><row>64</row><sheetRow>71</sheetRow>
+    <tier>Minor</tier><group>Minor injury</group>
+    <description>−2 INT checks.</description>
+    <logText>{pc} has a pounding headache.</logText>
+    <simImplemented>false</simImplemented><notInSim>INT checks (no skill checks in the sim)</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_65_DislocatedShoulder</defName><label>Dislocated shoulder</label><row>65</row><sheetRow>72</sheetRow>
+    <tier>Minor</tier><group>Minor injury</group>
+    <description>−2 attacks until Anatomy DC 15 (adjacent ally, Standard), a Rally, or Between Encounters.</description>
+    <logText>{pc}'s shoulder dislocates.</logText>
+    <simImplemented>true</simImplemented><notInSim>the ally's Anatomy DC 15 (no skill checks)</notInSim>
+    <attackMod>-2</attackMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_66_DislocatedFinger</defName><label>Dislocated finger</label><row>66</row><sheetRow>73</sheetRow>
+    <tier>Minor</tier><group>Minor injury</group>
+    <description>−2 attacks until Anatomy DC 10, a Rally, or Between Encounters.</description>
+    <logText>{pc}'s finger dislocates.</logText>
+    <simImplemented>true</simImplemented><notInSim>the Anatomy DC 10 (no skill checks)</notInSim>
+    <attackMod>-2</attackMod>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_67_BloodInEyes</defName><label>Blood in eyes</label><row>67</row><sheetRow>74</sheetRow>
+    <tier>Minor</tier><group>Minor injury</group>
+    <description>−2 ranged attacks and Awareness until you spend a Simple action to wipe it.</description>
+    <logText>{pc} has blood in their eyes.</logText>
+    <simImplemented>true</simImplemented><notInSim>Awareness; Simple actions are not in the sim, so it is wiped for free at the start of the PC's next conscious turn</notInSim>
+    <rangedAttackMod>-2</rangedAttackMod><special>WipeOnTurn</special>
+  </InjuryDef>
+
+  <!-- ── Flavour — no effect ─────────────────────────────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_68_ShreddedClothing</defName><label>Shredded clothing</label><row>68</row><sheetRow>75</sheetRow>
+    <tier>Flavour</tier><group>Flavour</group>
+    <description>No effect.</description>
+    <logText>{pc}'s clothing is shredded. Avoided anything terrible… for now.</logText>
+    <simImplemented>true</simImplemented>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_69_Haircut</defName><label>Haircut</label><row>69</row><sheetRow>76</sheetRow>
+    <tier>Flavour</tier><group>Flavour</group>
+    <description>No effect.</description>
+    <logText>{pc} gets an unplanned haircut. Avoided anything terrible… for now.</logText>
+    <simImplemented>true</simImplemented>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_70_MinorScarBody</defName><label>Minor scar on body</label><row>70</row><sheetRow>77</sheetRow>
+    <tier>Flavour</tier><group>Flavour</group>
+    <description>No effect.</description>
+    <logText>{pc} will have a minor scar. Avoided anything terrible… for now.</logText>
+    <simImplemented>true</simImplemented>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_71_MinorScarArmour</defName><label>Minor scar on armour</label><row>71</row><sheetRow>78</sheetRow>
+    <tier>Flavour</tier><group>Flavour</group>
+    <description>No effect.</description>
+    <logText>{pc}'s armour takes a fresh gouge. Avoided anything terrible… for now.</logText>
+    <simImplemented>true</simImplemented>
+  </InjuryDef>
+
+  <!-- ── Special effects ─────────────────────────────────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_72_BreakItem</defName><label>Break item</label><row>72</row><sheetRow>80</sheetRow>
+    <tier>Special</tier><group>Special effects</group>
+    <description>A random consumable in your inventory is destroyed.</description>
+    <logText>Something in {pc}'s pack breaks.</logText>
+    <simImplemented>false</simImplemented><notInSim>the PCs have no inventory or consumables in the sim</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_73_ActivateItem</defName><label>Activate item</label><row>73</row><sheetRow>81</sheetRow>
+    <tier>Special</tier><group>Special effects</group>
+    <description>A random consumable in your inventory is used, on you, now.</description>
+    <logText>Something in {pc}'s pack goes off.</logText>
+    <simImplemented>false</simImplemented><notInSim>the PCs have no inventory or consumables in the sim</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_74_LeftForDead</defName><label>Left for Dead</label><row>74</row><sheetRow>83</sheetRow>
+    <tier>Special</tier><group>Special effects</group>
+    <description>Enemies ignore you completely unless you get back up.</description>
+    <logText>{pc} is left for dead.</logText>
+    <simImplemented>true</simImplemented>
+    <special>LeftForDead</special>
+  </InjuryDef>
+
+  <!-- ── Boons — until the end of the NEXT encounter ─────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_75_RememberMe</defName><label>Remember me?</label><row>75</row><sheetRow>85</sheetRow>
+    <tier>Boon</tier><group>Boons</group>
+    <description>+2 on your next attack vs the creature that Downed you.</description>
+    <logText>{pc} will remember who did this.</logText>
+    <simImplemented>true</simImplemented>
+    <special>BoonVsDowner</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_76_ThoughtYouWereDead</defName><label>I thought you were dead</label><row>76</row><sheetRow>86</sheetRow>
+    <tier>Boon</tier><group>Boons</group>
+    <description>That creature takes −2 on its next attack vs you.</description>
+    <logText>{pc}'s attacker thinks the job is done.</logText>
+    <simImplemented>true</simImplemented>
+    <special>BoonDownerPenalty</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_77_ConfidentComeback</defName><label>Confident comeback</label><row>77</row><sheetRow>87</sheetRow>
+    <tier>Boon</tier><group>Boons</group>
+    <description>The next attack against you is at −2.</description>
+    <logText>{pc} is planning a comeback.</logText>
+    <simImplemented>true</simImplemented>
+    <special>BoonNextAttackAgainst</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_78_DeadEye</defName><label>Dead-eye</label><row>78</row><sheetRow>88</sheetRow>
+    <tier>Boon</tier><group>Boons</group>
+    <description>+2 on your next attack.</description>
+    <logText>{pc}'s focus narrows.</logText>
+    <simImplemented>true</simImplemented>
+    <special>BoonNextAttack</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_79_ReadyForRoundTwo</defName><label>Ready for round two</label><row>79</row><sheetRow>89</sheetRow>
+    <tier>Boon</tier><group>Boons</group>
+    <description>+2 on your next save.</description>
+    <logText>{pc} is ready for round two.</logText>
+    <simImplemented>true</simImplemented>
+    <special>BoonNextSave</special>
+  </InjuryDef>
+
+  <!-- ── Scars — Permanent ───────────────────────────────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_80_MemorableScar</defName><label>Memorable scar</label><row>80</row><sheetRow>90</sheetRow>
+    <tier>Permanent</tier><group>Scars</group>
+    <description>+2 to Fear-tagged abilities.</description>
+    <logText>{pc} will carry a memorable scar.</logText>
+    <simImplemented>false</simImplemented><notInSim>no PC ability in the sim carries a Fear tag</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_81_ImpressiveScar</defName><label>Impressive scar</label><row>81</row><sheetRow>91</sheetRow>
+    <tier>Permanent</tier><group>Scars</group>
+    <description>+2 Influence.</description>
+    <logText>{pc} will carry an impressive scar.</logText>
+    <simImplemented>false</simImplemented><notInSim>Influence is a skill check; the sim has none</notInSim>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_82_StoriedArmour</defName><label>Storied Armour</label><row>82</row><sheetRow>92</sheetRow>
+    <tier>Permanent</tier><group>Scars</group>
+    <description>The armour you are wearing gains the keyword Storied: +2 Influence while worn. The bonus belongs to the piece, not to you.</description>
+    <logText>{pc}'s armour has a story to tell now.</logText>
+    <simImplemented>false</simImplemented><notInSim>armour keywords and Influence are not in the sim</notInSim>
+  </InjuryDef>
+
+  <!-- ── Survivability ───────────────────────────────────────────────────── -->
+
+  <InjuryDef>
+    <defName>Injury_83_ExaggeratedWound</defName><label>Exaggerated wound</label><row>83</row><sheetRow>93</sheetRow>
+    <tier>UntilConscious</tier><group>Survivability</group>
+    <description>The creature that Downed you won't attack you while Downed.</description>
+    <logText>{pc}'s wound looks worse than it is.</logText>
+    <simImplemented>true</simImplemented>
+    <special>ExaggeratedWound</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_84_SecondWindMinus</defName><label>Second wind−</label><row>84</row><sheetRow>95</sheetRow>
+    <tier>UntilConscious</tier><group>Survivability</group>
+    <description>+2 on your next death save.</description>
+    <logText>{pc} draws a ragged breath.</logText>
+    <simImplemented>true</simImplemented>
+    <deathSaveMod>2</deathSaveMod><deathSaveScope>Next</deathSaveScope>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_85_SecondWind</defName><label>Second wind</label><row>85</row><sheetRow>96</sheetRow>
+    <tier>UntilConscious</tier><group>Survivability</group>
+    <description>+2 on all death saves this Downed.</description>
+    <logText>{pc} catches a second wind.</logText>
+    <simImplemented>true</simImplemented>
+    <deathSaveMod>2</deathSaveMod><deathSaveScope>ThisDowned</deathSaveScope>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_86_SecondWindPlus</defName><label>Second wind+</label><row>86</row><sheetRow>97</sheetRow>
+    <tier>UntilConscious</tier><group>Survivability</group>
+    <description>+5 on all death saves this Downed.</description>
+    <logText>{pc} refuses to die here.</logText>
+    <simImplemented>true</simImplemented>
+    <deathSaveMod>5</deathSaveMod><deathSaveScope>ThisDowned</deathSaveScope>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_87_UnexpectedKO</defName><label>Unexpected KO</label><row>87</row><sheetRow>98</sheetRow>
+    <tier>UntilConscious</tier><group>Survivability</group>
+    <description>Your next successful death save brings you to 1 PD, Prone.</description>
+    <logText>{pc} is only knocked out.</logText>
+    <simImplemented>true</simImplemented>
+    <special>UnexpectedKO</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_88_UnexpectedKOPlus</defName><label>Unexpected KO+</label><row>88</row><sheetRow>99</sheetRow>
+    <tier>UntilConscious</tier><group>Survivability</group>
+    <description>You regain 1 PD now; still Prone.</description>
+    <logText>{pc} was only stunned.</logText>
+    <simImplemented>true</simImplemented>
+    <special>UnexpectedKOPlus</special>
+  </InjuryDef>
+
+  <InjuryDef>
+    <defName>Injury_89_AdrenalineRush</defName><label>Adrenaline rush</label><row>89</row><sheetRow>100</sheetRow>
+    <tier>UntilConscious</tier><group>Survivability</group>
+    <description>At the start of your next turn you regain Rally value in PD and are up, Prone.</description>
+    <logText>Adrenaline floods {pc}.</logText>
+    <simImplemented>true</simImplemented>
+    <special>AdrenalineRush</special>
+  </InjuryDef>
+
+</InjuryDefs>

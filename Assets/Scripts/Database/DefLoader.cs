@@ -39,6 +39,7 @@ namespace BlueCrystal.Database
             RegisterDefType<EnemyDef>     ("EnemyDef");
             RegisterDefType<ConditionDef> ("ConditionDef");
             RegisterDefType<DamageTypeDef>("DamageTypeDef");
+            RegisterDefType<InjuryDef>    ("InjuryDef");
         }
 
         private static void RegisterDefType<T>(string elementName) where T : BaseDef, new()
@@ -182,6 +183,7 @@ namespace BlueCrystal.Database
                 case "EnemyDef":      DefDatabase<EnemyDef>     .Register((EnemyDef)def);      break;
                 case "ConditionDef":  DefDatabase<ConditionDef> .Register((ConditionDef)def);  break;
                 case "DamageTypeDef": DefDatabase<DamageTypeDef>.Register((DamageTypeDef)def); break;
+                case "InjuryDef":     DefDatabase<InjuryDef>    .Register((InjuryDef)def);     break;
                 default:
                     Debug.LogWarning($"[BlueCrystal] No database registered for type '{typeName}'");
                     break;
@@ -234,6 +236,7 @@ namespace BlueCrystal.Database
             DefDatabase<EnemyDef>     .Clear();
             DefDatabase<ConditionDef> .Clear();
             DefDatabase<DamageTypeDef>.Clear();
+            DefDatabase<InjuryDef>    .Clear();
         }
 
         private static void ResolveAll()
@@ -245,6 +248,7 @@ namespace BlueCrystal.Database
             DefDatabase<EnemyDef>     .ResolveAllReferences();
             DefDatabase<ConditionDef> .ResolveAllReferences();
             DefDatabase<DamageTypeDef>.ResolveAllReferences();
+            DefDatabase<InjuryDef>    .ResolveAllReferences();
         }
     }
 }

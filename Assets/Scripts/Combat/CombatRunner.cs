@@ -1624,6 +1624,7 @@ namespace BlueCrystal.Combat
             DamageMath.SelfCheck();         // §4 resistance / Vulnerable / Shielding arithmetic
             MonsterMath.SelfCheck();        // §2 band tax, Action Recovery, monster Defiance
             AuraMath.SelfCheck();           // §2 aura stacking
+            InjuryTable.SelfCheck();        // §8 one InjuryDef per d89 row
             var party = new List<Combatant>
             {
                 CharacterBuilder.BuildVorn(),
