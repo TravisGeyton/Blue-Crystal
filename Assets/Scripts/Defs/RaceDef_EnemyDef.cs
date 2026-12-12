@@ -198,6 +198,12 @@ namespace BlueCrystal.Defs
         /// </summary>
         public bool isPrime => enemyType == "Prime";
 
+        /// <summary>
+        /// The block carries Defiance (VoL §2, Monster Math §B.2): no Rally, once per encounter,
+        /// restores 0.50 × max PD, +2 all defenses until the start of its next turn. &lt;defiance&gt;true&lt;/defiance&gt;.
+        /// </summary>
+        public bool defiance;
+
         // ── Loading ───────────────────────────────────────────────────────────
 
         public override void LoadFromXml(XElement xml)
@@ -224,6 +230,7 @@ namespace BlueCrystal.Defs
             speed           = ReadInt   (xml, "speed", 5);
             minionFixedDamage = ReadInt (xml, "minionFixedDamage");
             minionDamageType  = ReadString(xml, "minionDamageType");
+            defiance          = string.Equals(ReadString(xml, "defiance").Trim(), "true", System.StringComparison.OrdinalIgnoreCase);
 
             // Resistances: <resistances><Void>5</Void><Fire>5</Fire></resistances>
             resistances.Clear();

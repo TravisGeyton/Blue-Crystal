@@ -363,6 +363,13 @@ namespace BlueCrystal.Combat
                     _log.LogStatus($"    {x.Name}: {cond} ends (end of {c.Name}'s turn)");
                 }
 
+            // Prime Action Recovery (VoL §2): ending its turn ends any Dazed, Stunned or Dominated on it (before saves)
+            foreach (var name in MonsterMath.ActionRecovery(c))
+            {
+                Count($"Action Recovery: {c.Name}");
+                _log.LogStatus($"    [ACTION RECOVERY] {c.Name} ends its turn: {name} ends");
+            }
+
             for (int i = c.Conditions.Count - 1; i >= 0; i--)
             {
                 var cond = c.Conditions[i];
@@ -372,6 +379,7 @@ namespace BlueCrystal.Combat
                 _log.LogStatus($"    [SAVE] {c.Name} vs {cond}: d20({roll}){sb} -> {(ok ? "saved, ends" : "fails")}");
                 if (ok) c.Conditions.RemoveAt(i);
             }
+
             _log.UpdateCombatant(c);
         }
 
@@ -642,6 +650,18 @@ namespace BlueCrystal.Combat
             _log.UpdateCombatant(c);
         }
 
+        /// <summary>Monster Defiance (VoL §2): no Rally, once per encounter, +0.50 × max PD, +2 all defenses until the start of its next turn.</summary>
+        void UseMonsterDefiance(Combatant c)
+        {
+            c.MonsterDefianceUsed = true;
+            int healed = Mathf.Min(MonsterMath.MonsterDefianceHeal(c.MaxPD), c.MaxPD - c.CurrentPD);
+            c.CurrentPD += healed;
+            ApplyCondition(c, "Defiance", ConditionEnd.StartOfTurn, c, 2);
+            Count($"Defiance: {c.Name}");
+            _log.LogStatus($"    [DEFIANCE] {c.Name}: +{healed} PD, +2 all defenses until the start of its next turn (once per encounter)");
+            _log.UpdateCombatant(c);
+        }
+
         // ── Opportunity Attacks (VoL §5) ──────────────────────────────────────
 
         /// <summary>A movement hook: leaving a square adjacent to an enemy provokes it.</summary>
@@ -774,6 +794,15 @@ namespace BlueCrystal.Combat
             _log.LogStatus($"  [{behaviourKey}] {actor.Name}: {decision.Reasoning}");
 
             var allies = enemies.Where(e=>e.IsAlive&&e!=actor).ToList();
+
+            // Monster Defiance when Wounded: its Standard Action this turn; extra tier attacks still follow
+            if (actor.IsBloodied && actor.CanUseMonsterDefiance && turn.CanUseStandard)
+            {
+                turn.SpendStandard();
+                UseMonsterDefiance(actor);
+                decision = AIDecision.MakeWait("used Defiance");
+            }
+
             switch (decision.Action)
             {
                 case AIDecision.ActionType.Attack:
@@ -1421,7 +1450,7 @@ namespace BlueCrystal.Combat
         {
             CharacterBuilder.SelfCheck();   // Vorn L1 = the §1 formulas; all PCs valid at L1–32
             DamageMath.SelfCheck();         // §4 resistance / Vulnerable / Shielding arithmetic
-            MonsterMath.SelfCheck();        // §2 band tax and tier traits
+            MonsterMath.SelfCheck();        // §2 band tax, Action Recovery, monster Defiance
             var party = new List<Combatant>
             {
                 CharacterBuilder.BuildVorn(),
@@ -1481,6 +1510,7 @@ namespace BlueCrystal.Combat
             c.MaxPD = c.CurrentPD = MonsterMath.PD(def.role, def.level, def.enemyType);
             c.LifePoints = def.sta;   // VoL §2: Life Points = STA
             c.HeroicOpportunities = MonsterMath.HeroicOpportunities(def.enemyType);   // per encounter (VoL §9)
+            c.HasMonsterDefiance  = def.defiance;                                     // only if the block carries it (VoL §2)
           foreach(var kvp in def.resistances) c.Resistances[kvp.Key]=kvp.Value;
           foreach(var a in def.atWillAbilities){var ab=ParseAbility(a,def,0);if(ab!=null)c.AtWills.Add(ab);}
           foreach(var a in def.rechargeAbilities){var ab=ParseAbility(a,def,a.cooldown);if(ab!=null)c.CooldownAbilities.Add(ab);}

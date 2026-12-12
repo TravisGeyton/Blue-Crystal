@@ -45,6 +45,10 @@ namespace BlueCrystal.Combat
 
         public bool CanUseDefiance => IsAlive && !IsDowned && Rallies > 0 && !Defiance.IsOnCooldown;
 
+        /// <summary>Monster Defiance (VoL §2 / Monster Math §B.2): only if the block carries it; once per encounter, no Rally.</summary>
+        public bool HasMonsterDefiance, MonsterDefianceUsed;
+        public bool CanUseMonsterDefiance => !IsPlayerCharacter && HasMonsterDefiance && !MonsterDefianceUsed && IsAlive && !IsDowned;
+
         public bool IsDowned   => CurrentPD <= 0;
         public bool IsBloodied => CurrentPD <= MaxPD / 2;
         public bool IsDead     => LifePoints <= 0;

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BlueCrystal.Combat
@@ -129,12 +130,53 @@ namespace BlueCrystal.Combat
             Expect("Controller ranged",  DamagePerHit("Controller", 11, "Standard", false, false, true),  15f * 0.90f);
             Expect("Controller melee",   DamagePerHit("Controller", 11, "Standard", false, false, false), 15f * 0.90f);
             Expect("Minion Brute ranged",DamagePerHit("Brute",      11, "Minion",   false, false, true),  15f * 1.20f * 0.5f);
+
+            // Action Recovery: Prime yes, Elite no; ends Dazed/Stunned/Dominated, nothing else.
+            Expect("Prime recovers",  HasActionRecovery("Prime") ? 1 : 0, 1);
+            Expect("Elite recovers",  HasActionRecovery("Elite") ? 1 : 0, 0);
+            foreach (var tier in new[] { "Prime", "Elite" })
+            {
+                var c = new Combatant { Name = "check", Tier = tier };
+                foreach (var n in new[] { "Dazed", "Stunned", "Dominated", "Weakened" }) c.Conditions.Add(new ActiveCondition { Name = n });
+                ActionRecovery(c);
+                Expect($"{tier} conditions left after Action Recovery", c.Conditions.Count, tier == "Prime" ? 1 : 4);
+            }
+            // Monster Defiance: 0.50 × max PD (floor)
+            Expect("Monster Defiance, PD 128", MonsterDefianceHeal(128), 64);
+            Expect("Monster Defiance, PD 63",  MonsterDefianceHeal(63),  31);
         }
 
         // ── Tier traits ───────────────────────────────────────────────────────
         public static int AttacksPerRound(string tier) => tier switch { "Elite" => 2, "Prime" => 3, _ => 1 };
         public static int SaveBonus(string tier)       => tier switch { "Elite" => 2, "Prime" => 5, _ => 0 };
-        /// <summary>Heroic Opportunities per encounter (VoL §9). Prime Action Recovery is not in VOL_RULES — not built (RULES_GAP G9.2).</summary>
+        /// <summary>Heroic Opportunities per encounter (VoL §9).</summary>
         public static int HeroicOpportunities(string tier) => tier switch { "Elite" => 1, "Prime" => 2, _ => 0 };
+
+        /// <summary>Prime Action Recovery (VoL §2, Monster Math §B.1): Primes only — Elites do NOT get it.</summary>
+        public static bool HasActionRecovery(string tier) => tier == "Prime";
+
+        /// <summary>The effects Action Recovery ends.</summary>
+        public static readonly string[] ActionRecoveryEnds = { "Dazed", "Stunned", "Dominated" };
+
+        /// <summary>
+        /// When a Prime ends its turn, any Dazed, Stunned or Dominated effect on it ends.
+        /// Returns the names removed (empty for anything but a Prime).
+        /// </summary>
+        public static List<string> ActionRecovery(Combatant c)
+        {
+            var ended = new List<string>();
+            if (c.IsPlayerCharacter || !HasActionRecovery(c.Tier)) return ended;
+            for (int i = c.Conditions.Count - 1; i >= 0; i--)
+                if (System.Array.IndexOf(ActionRecoveryEnds, c.Conditions[i].Name) >= 0)
+                { ended.Add(c.Conditions[i].Name); c.Conditions.RemoveAt(i); }
+            return ended;
+        }
+
+        /// <summary>
+        /// Monster Defiance (VoL §2, Monster Math §B.2) — only on a monster whose block carries it
+        /// (EnemyDef &lt;defiance&gt;). Costs no Rally, once per encounter, restores 0.50 × max PD;
+        /// the other clauses carry verbatim (Standard Action, +2 all defenses until the start of its next turn).
+        /// </summary>
+        public static int MonsterDefianceHeal(int maxPD) => maxPD / 2;
     }
 }
