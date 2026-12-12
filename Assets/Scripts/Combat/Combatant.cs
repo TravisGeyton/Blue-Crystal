@@ -83,8 +83,9 @@ namespace BlueCrystal.Combat
 
         /// <summary>Vulnerable to one damage type ("all" for the floor): innate or a "Vulnerable &lt;type&gt;" condition, highest wins.</summary>
         public int GetVulnerable(string damageType)
-            => Mathf.Max(Vulnerabilities.TryGetValue(damageType, out int v) ? v : 0,
-                         GetCondition($"Vulnerable {damageType}")?.Value ?? 0);
+            => Mathf.Max(Mathf.Max(Vulnerabilities.TryGetValue(damageType, out int v) ? v : 0,
+                                   GetCondition($"Vulnerable {damageType}")?.Value ?? 0),
+                         damageType == "Poison" && HasCondition("Poisoned") ? PoisonedVulnerable : 0);
 
         /// <summary>Shielding: highest wins, never adds (VoL §4). True if it replaced the current value.</summary>
         public bool GainShielding(int amount)
@@ -94,9 +95,29 @@ namespace BlueCrystal.Combat
             return true;
         }
 
-        /// <summary>A condition applied in combat, or one an injury imposes for as long as it lasts (Injury Table).</summary>
+        /// <summary>
+        /// A condition applied in combat, or one an injury imposes for as long as it lasts (Injury Table).
+        /// Poisoned = Weakened + Vulnerable 5 Poison (RULED 2026-12-12), so Poisoned also answers "Weakened".
+        /// </summary>
         public bool HasCondition(string name)
-            => Conditions.Any(c => c.Name == name) || Injuries.Any(i => i.Def.condition == name);
+            => Conditions.Any(c => c.Name == name) || Injuries.Any(i => i.Def.condition == name) ||
+               (name == "Weakened" && HasCondition("Poisoned"));
+
+        /// <summary>Poisoned's Vulnerable N Poison (RULED 2026-12-12).</summary>
+        public const int PoisonedVulnerable = 5;
+
+        /// <summary>
+        /// Attribute modifiers from conditions (VoL_Conditions): Fatigued −2 POW and AGI; Deafened −4 PER.
+        /// Read wherever an attribute is read in combat (attack rolls, damage, abilities that name it) —
+        /// not fed back into the defenses, PD or Initiative derived at build time (RULES_GAP R40).
+        /// </summary>
+        public int ConditionStatMod(string stat)
+            => stat switch
+            {
+                "POW" or "AGI" => HasCondition("Fatigued") ? -2 : 0,
+                "PER"          => HasCondition("Deafened") ? -4 : 0,
+                _              => 0,
+            };
 
         // ── Condition effects (VoL §7) ────────────────────────────────────────
 

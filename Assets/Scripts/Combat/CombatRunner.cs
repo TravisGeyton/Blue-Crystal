@@ -222,8 +222,9 @@ namespace BlueCrystal.Combat
                                List<Combatant> all)
         {
             _all = all;
+            // Deafened: −4 Initiative (VoL_Conditions)
             var initiative = all
-                .Select(c => (c, Random.Range(1,21) + c.Initiative))
+                .Select(c => (c, Random.Range(1,21) + c.Initiative - (c.HasCondition("Deafened") ? 4 : 0)))
                 .OrderByDescending(x => x.Item2).ToList();
             _initScore.Clear(); _initDirty = false;
             foreach (var (c, roll) in initiative) _initScore[c] = roll;
@@ -1989,7 +1990,8 @@ namespace BlueCrystal.Combat
         /// <summary>NdM rolls N dice of M sides (Dice.Roll); empty = 0; anything else throws.</summary>
         int RollDie(string die) => Dice.Roll(die);
 
-        int GetStat(Combatant c,string s)=>s switch{"POW"=>c.POW,"AGI"=>c.AGI,"STA"=>c.STA,"INT"=>c.INT,"CUN"=>c.CUN,"PER"=>c.PER,_=>1};
+        /// <summary>An attribute as read in combat: the base value plus condition modifiers (Fatigued, Deafened).</summary>
+        int GetStat(Combatant c,string s)=>(s switch{"POW"=>c.POW,"AGI"=>c.AGI,"STA"=>c.STA,"INT"=>c.INT,"CUN"=>c.CUN,"PER"=>c.PER,_=>1}) + c.ConditionStatMod(s);
 
         /// <param name="attacker">If given: Prone gives +2 to all defenses against a non-adjacent attacker (VoL §7).</param>
         int GetDefense(Combatant c, string d, Combatant attacker = null)
@@ -2017,6 +2019,8 @@ namespace BlueCrystal.Combat
             baseVal += c.GetCondition("Defiance")?.Value ?? 0;
             // DEFEND: +4 to all four defenses until the start of the user's next turn (VoL §5)
             baseVal += c.GetCondition("Defending")?.Value ?? 0;
+            // Deafened: −2 AD (VoL_Conditions)
+            if (d == "AD" && c.HasCondition("Deafened")) baseVal -= 2;
 
             return baseVal;
         }
