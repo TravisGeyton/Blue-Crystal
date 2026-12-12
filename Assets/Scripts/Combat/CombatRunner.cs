@@ -1195,10 +1195,13 @@ namespace BlueCrystal.Combat
         // ── Collision (VoL §5) ────────────────────────────────────────────────
 
         /// <summary>
-        /// Forced movement stopped by a creature or wall: 1d6 per prevented space to the moved creature,
-        /// save (11+) for half; the creature collided into takes the same and gets no save. Untyped
-        /// damage (no type stated — RULES_GAP R29). Falling needs elevation, which the grid doesn't have.
+        /// Forced movement stopped by a creature (or a wall, when a map has them): 1d6 per prevented space
+        /// to the moved creature, save (11+) for half; the creature collided into takes the same and gets
+        /// no save. Crushing (VoL §5). The sim's grid edge is not a wall — movement just stops there.
+        /// Falling needs elevation, which the grid doesn't have.
         /// </summary>
+        const string CollisionType = "Crushing";
+
         void Collision(Combatant moved, Combatant blocker, int prevented, Combatant source)
         {
             int dmg = Dice.Roll($"{prevented}d6");
@@ -1206,10 +1209,11 @@ namespace BlueCrystal.Combat
             bool saved = Combatant.RollSave(out int roll, moved.SaveBonus);
             int taken  = saved ? dmg / 2 : dmg;
             string sb  = moved.SaveBonus != 0 ? $" + {moved.SaveBonus}" : "";
-            _log.LogStatus($"    [COLLISION] {moved.Name} hits {(blocker != null ? blocker.Name : "the wall")}: " +
+            _log.LogStatus($"    [COLLISION] {moved.Name} hits {(blocker != null ? blocker.Name : "a wall")}: " +
                            $"{prevented}d6 = {dmg}; save d20({roll}){sb} -> {(saved ? $"half, {taken}" : "fails")}");
-            if (moved.IsAlive && taken > 0) ApplyDamage(moved, taken, "", false, source, "Collision", true);
-            if (blocker != null && blocker.IsAlive) ApplyDamage(blocker, dmg, "", false, source, "Collision", true);
+            // Collision damage is Crushing (VoL §5, RULED 2026-12-12): resistance and Vulnerable apply
+            if (moved.IsAlive && taken > 0) ApplyDamage(moved, taken, CollisionType, false, source, "Collision", true);
+            if (blocker != null && blocker.IsAlive) ApplyDamage(blocker, dmg, CollisionType, false, source, "Collision", true);
         }
 
         // ── Triggered abilities and Immediate Actions (VoL §5) ────────────────

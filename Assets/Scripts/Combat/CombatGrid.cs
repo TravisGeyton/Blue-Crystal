@@ -300,9 +300,10 @@ namespace BlueCrystal.Combat
         /// Apply forced movement (Push/Pull/Slide) to a combatant.
         /// Push = away from source, Pull = toward source, Slide = any direction.
         /// Restrained combatants cannot be force-moved.
-        /// Returns actual spaces moved. `prevented` = spaces a collision stopped (VoL §5): a creature
-        /// in the way (`blocker`) or the grid edge (a wall: blocker null). A Pull/Slide that reaches
-        /// the square next to its source has simply arrived — not a collision.
+        /// Returns actual spaces moved. `prevented` = spaces a collision stopped (VoL §5): only a
+        /// creature in the way (`blocker`). The grid edge is not a wall: movement off it simply stops,
+        /// no collision (RULED 2026-12-12). A Pull/Slide that reaches the square next to its source
+        /// has simply arrived — not a collision either.
         /// </summary>
         public int ForcedMove(Combatant target, GridPosition source,
                                string moveType, int spaces, out int prevented, out Combatant blocker)
@@ -336,13 +337,14 @@ namespace BlueCrystal.Combat
                     next = current.StepToward(source);
                 }
 
+                if (!IsInBounds(next)) break;   // the edge stops it; no collision (VoL §5)
                 if (!IsPassable(next))
                 {
                     bool arrived = moveType != "Push" && (next == source || current.DistanceTo(source) <= 1);
                     if (!arrived)
                     {
                         prevented = spaces - i;
-                        blocker   = GetOccupant(next);
+                        blocker   = GetOccupant(next);   // never null here: in bounds and occupied
                     }
                     break;
                 }
