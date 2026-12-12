@@ -22,6 +22,33 @@ in rows pass 1 didn't touch still refer to `1ce0468`.
 
 Not touched by pass 1 (pass 2 and 3): conditions and saving throws, monster stat derivation, PC stat formulas.
 
+## Pass 5 — what it closed (VOL_RULES 2026-12-12 rulings)
+
+| commit | closed | what changed |
+|---|---|---|
+| `110a51a` | G2.10 band tax | ×0.75 for Brute/Soldier/Skirmisher/Lurker at range and Artillery in melee; Controllers never; Minion flat damage takes no band tax (§B.3). `MonsterMath.SelfCheck` at load |
+| `a2e9975` | G2.8, G9.2 (Action Recovery), R30 | Prime Action Recovery: when a Prime ends its turn, Dazed / Stunned / Dominated on it end (before its saves); Elites don't get it. Monster Defiance on a block that carries it (`<defiance>true</defiance>`): no Rally, once per encounter, +0.50 × max PD, +2 all defenses until the start of its next turn; used as the Standard when Wounded (R35). Both checked at load; no Prime or Defiance block is in the sim, so both were checked with a throwaway hook |
+| `0e77e31` | §2 auras | `EnemyDef <auras>` → `Combatant.Auras`; a creature ending its turn in an enemy's damage aura takes its damage (R36). `AuraMath`: same-named auras from different creatures stack, never with themselves, binary-state auras once; `AuraMath.SelfCheck`. **No def carries an aura — Gnashing Horde is not in the Instar defs** |
+| `970de46` | R27, R29 | Resistance to a multi-typed attack: the lowest (already so since pass 4, now RULED). Collision damage is **Crushing** (resistance applies: Mosskin's Resist 5 Crushing). The grid edge is not a wall — forced movement just stops there, no collision |
+| `c06c053` | G4.3 (Skarrix), R32 | Alternate Dimensional is live: every target Skarrix hits gains Vulnerable 5 Void after that hit's damage, save ends, highest-wins |
+| `93b4859` | G5.6 (all four), R31 | Defs state the action type: `<action>` Reaction / Interrupt / Free / **Passive** (new). Scatter (Free, OnDeath: shift 1 away from the killer, then dies); Alert Pheromone (Free: Scout + Instar within 10 gain +2 Initiative, re-sorted at the next round; allies shift 1); Carapace Brace (Passive: forced movement 2 shorter); Press the Line (Reaction: adjacent ally dies → shift 1 toward the killer, free Blade Strike if in reach). Alert Pheromone's `triggerCondition` was `OnHit` (= "when it hits" in the runner) though its text says "When hit" — now `OnHitBy`. None is in the sim's encounter; checked with a throwaway encounter |
+| `a0389f3` | sim tactics (not a rule) | Monsters don't attack a Downed PC while a standing PC is within reach this turn (Speed + reach); the Downed only when no standing PC is reachable or none is left standing (R38) |
+
+**Sim after pass 5 (not retuned):** seed 42 — wins 2 of 3, wiped in encounter 3 (mean 12.7 rounds); seed 7 —
+wins 1 of 2, wiped in encounter 2 (mean 17.0). Attacks on Downed PCs are still 34 % / 39 % of monster attacks,
+but 75 of those 77 come after the whole party is Downed: killing a Downed PC takes many rounds (each hit is one
+forced death save), so a lost fight ends in a long clean-up. Hit rate vs standing PCs: Champion 51 % / 55 %,
+Spitters 65 % / 72 %. Skarrix's passive fired 20 times; Corrosive Shell once.
+
+### What's left after pass 5, and what blocks it
+
+| gap | blocker |
+|---|---|
+| G8.7 Injury Table on Life Point loss | **ruling**: the table's weights and die (R6 OPEN) |
+| G2.12 cooldown ×1.5 "never on a power that makes more than one attack" (new in §2) | **ruling**: does Swarm Assault (the Champion and every adjacent ally attack) count? It keeps ×1.5 today (R37) |
+| R33 Alert Pheromone stacking; R34 Scatter direction; R35 monster Defiance AI; R36 aura shape | **ruling** each (code made a choice; see the rulings table) |
+| Binary-state auras (Concealment, immunity) | no content, and no concealment rule in the sim |
+
 ## Pass 4 — what it closed (the remaining rules)
 
 | commit | closed | what changed |
@@ -39,14 +66,12 @@ Not touched by pass 1 (pass 2 and 3): conditions and saving throws, monster stat
 seed 7 — wins 4 of 5, wiped in encounter 5 (mean 10.8). Monster hit rate vs the party: Champion 52 % / 67 %,
 Spitters 66 % / 62 %; 35–43 % of monster attacks are against Downed (Helpless, CS +2) PCs.
 
-### What's left after pass 4, and what blocks it
+### Still open from pass 4 (carried into pass 5's list above)
+
+Pass 5 closed G9.2 Action Recovery (R30), the four triggers (R31) and Skarrix's passive (R32). Still open:
 
 | gap | blocker |
 |---|---|
-| G8.7 Injury Table on Life Point loss | **ruling**: the table's weights and die (R6 OPEN) |
-| G9.2 Prime Action Recovery | **ruling/text**: §B.1 not in VOL_RULES (R30) |
-| G5.6 rest: Press the Line, Alert Pheromone, Carapace Brace, Scatter | **ruling**: each one's action type (R31); none in the sim's encounter |
-| G4.3 Skarrix's Vulnerable 5 Void passive | **ruling**: wire it? (R32) |
 | G3.1 "POW vs AD or AGI vs Reflex" keeps only the first pairing | none — code task (parse both pairings) |
 | G3.5 start-of-turn saves given to Primes, not UNBOUND | none — code task (no UNBOUND/Prime content) |
 | G4.4 weapon attacks take type from the weapon Group | PC abilities move to XML (CLAUDE.md debt; out of scope) |
@@ -187,10 +212,11 @@ Target at L11 (STEP 1):
 | G2.5 — **CLOSED (pass 3)** | `Instar_Tier1.xml:458-461, 619-623` | Recharge powers deal the same as at-wills: Swarm Assault = Champion Strike = 2d8+6 | recharge/encounter power **×1.5** damage | HIGH |
 | G2.6 — **CLOSED (pass 1, `07a9765`)** | `CombatRunner.cs:757` (`ExtractDie`) | The dice parser knows only `2d6`/`2d4` as multi-dice; `2d8`, `3d8`, `2d10`, `4d10` match `d8`/`d10` and roll **one** die (`WeaponDieCount = 1`, `:823,834`). Champion Strike, Swarm Assault, Crushing Charge and Acid Volley lose half or more of their dice. Seed 42: the highest of 21 non-crit Swarm Assault hits was 13 (1d8+6 max 14) | damage as the rule's numbers (and the XML) state | HIGH (bug) |
 | G2.7 — **CLOSED (pass 3) except Heroic Opportunity (G9.2)** | `CombatRunner.cs` (no tier handling except PD from XML and Prime saves) | Elite: no second attack per round, no +2 saves, no Heroic Opportunity | Elite: PD×2, **2 attacks per round**, +2 saves, 1 HO | HIGH |
-| G2.8 — **PARTLY CLOSED (pass 3): PD ×4, 3 attacks, +5 saves; HO and Action Recovery open (G9.2)** | `CombatRunner.cs:279-281`; `RaceDef_EnemyDef.cs:170-174` | Prime: saves vs every condition at the start of its turn, with no bonus | Prime: PD×4, 3 attacks per round, **+5 saves**, 2 HO, Action Recovery. Start-of-turn saves are an `UNBOUND` trait (§3), not a Prime one | MEDIUM (no Primes in the sim) |
+| G2.8 — **CLOSED (pass 3: PD ×4, 3 attacks, +5 saves; pass 4: HO; pass 5: Action Recovery)** | `CombatRunner.cs:279-281`; `RaceDef_EnemyDef.cs:170-174` | Prime: saves vs every condition at the start of its turn, with no bonus | Prime: PD×4, 3 attacks per round, **+5 saves**, 2 HO, Action Recovery. Start-of-turn saves are an `UNBOUND` trait (§3), not a Prime one | MEDIUM (no Primes in the sim) |
 | G2.9 — **CLOSED (pass 3)** | `Instar_Tier1.xml:49`; `CombatRunner.cs:484-487` | Tier-1 minion fixed damage 3 at L1 | Minion damage = half baseline, flat: (4+1)/2 = 2.5 | MEDIUM (no minions in the sim) |
-| G2.10 — **CLOSED for the modifiers (pass 3); area shapes are G10.2** | `CombatRunner.cs:504-513` | No multi-target modifier on monster area attacks (none exist yet in the sim) | multi-target **−2 to hit, ×0.75 damage**; Artillery melee ×0.75 | MEDIUM |
+| G2.10 — **CLOSED for the modifiers (pass 3; band tax for every role, pass 5); area shapes are G10.2** | `CombatRunner.cs:504-513` | No multi-target modifier on monster area attacks (none exist yet in the sim) | multi-target **−2 to hit, ×0.75 damage**; Artillery melee ×0.75 | MEDIUM |
 | G2.11 — **moot (pass 3): the XML pd is flavour now** | `Instar_Tier1.xml:414` | Comment: "Elite = ×4 PD of Tier 1 Standard" | Elite = PD ×2 of the same-level Standard | LOW (comment) |
+| G2.12 (new, pass 5) | `MonsterMath.DamagePerHit`; `CombatRunner.SetMonsterDamage` | Every cooldown power gets ×1.5, including Swarm Assault | cooldown ×1.5 on **Standard-Action powers only, never on a power that makes more than one attack** (§2, 2026-12-12). Whether Swarm Assault counts is R37 | MEDIUM (Champion damage) |
 
 ### §3 The attack roll (LOCKED)
 
@@ -212,7 +238,7 @@ Correct already: d20 + stat ≥ defense to hit (`CombatRunner.cs:469-475`), and 
 |---|---|---|---|---|
 | G4.1 — **CLOSED (pass 1, `7ce71c9`)** | `CombatRunner.cs:759` (`ExtractDmgType`) | Parser knows 8 types. **Acid, Air, Earth, Electricity, Star and Water fall back to Slashing**: the Spitter's Acid attacks resolve as Slashing, so Mosskin's Resist 5 Slashing applies to them | 14 types, as declared | HIGH (bug) |
 | G4.2 — **CLOSED (pass 4, `6dc0533`)** | `Combatant.cs:32-33`, `CombatAbility.DamageType` (single string) | An attack has exactly one type; the all-types resistance rule can't be expressed. Since pass 1, a multi-typed monster formula is refused when the encounter is built rather than silently losing a type | resistance applies only if the target resists **every** type the attack deals; dual-typing bypasses | MEDIUM (no dual-typed content yet) |
-| G4.3 — **CLOSED (pass 4, `6dc0533`): the rule**; Skarrix's passive is still a comment (R32) | `Combatant.cs:132-136` (fields exist), never read | Vulnerable not implemented. Skarrix's "Vulnerability 5 Void on hit" passive (`CharacterBuilder.cs:392`) is a comment | Vulnerable, highest-wins; `Vulnerable N all` is a floor | MEDIUM |
+| G4.3 — **CLOSED (pass 4, `6dc0533`: the rule; pass 5, `c06c053`: Skarrix's passive)** | `Combatant.cs:132-136` (fields exist), never read | Vulnerable not implemented. Skarrix's "Vulnerability 5 Void on hit" passive (`CharacterBuilder.cs:392`) is a comment | Vulnerable, highest-wins; `Vulnerable N all` is a floor | MEDIUM |
 | G4.4 | `CharacterBuilder.cs:*`; `WeaponDef.cs:15` | PC weapon attacks hard-code their type per ability. WeaponDef is never used and has `damageType`, not `Group` | a weapon attack takes its type **from the weapon (its Group)**; ability text never names one | MEDIUM (values happen to agree today) |
 | G4.5 | `DamageTypes_All.xml:102` | Poison `category` = Elemental | Poison is **Other** (with Mind) | LOW |
 | G4.6 | — | No Phantom/Mechanid packages | Phantom: natural Void, Immune Disease/Poison, Resist 10 Void, Vuln 5 Star; Mechanid: Immune Disease/Poison | LOW (no such creatures) |
@@ -233,9 +259,9 @@ and charge, Acid for the Spitter, as the defs declare (VOL_RULES §4).
 | G5.3 — **CLOSED (pass 2, `b94c691`)** | `CombatRunner.PlayerTurn`, `EnemyTurn` | A PC who can't reach after moving ends the turn ("moved but still out of range"); since pass 1 monsters do the same ("couldn't reach"). A Standard can't become a second Move | Standard may be spent as a **second Move** | MEDIUM |
 | G5.4 | — | No Simple Action, no Free Actions; each turn is move plus one power | Standard + Move + Simple (once per round) + Free | MEDIUM |
 | G5.5 — **CLOSED (pass 2, `6e7ee00`)** | — | No Opportunity Attacks. Artillery backing out of adjacency now provokes (checked in pass 4: `MoveAwayFrom` calls the OA hook) | OAs: any number per round, max one per enemy turn; provoked by leaving adjacency voluntarily or by a ranged attack while adjacent; CMs, teleports and forced movement never provoke; Dazed/Stunned/Surprised can't make them | MEDIUM |
-| G5.6 — **CLOSED (pass 4, `41604e6`)** for Corrosive Shell and Rally the Swarm; other triggers unwired (R31) | — | No Immediate Actions. EnemyDef `triggeredAbilities` are loaded but **never given to the Combatant** (`CombatRunner.cs:788-794`): Corrosive Shell (8 Acid to every melee attacker of a Spitter), Rally the Swarm and Press the Line never fire | Immediate Interrupt/Reaction, one per round, not on your own turn; untyped triggers = Reactions | HIGH (Corrosive Shell is damage that should land) |
+| G5.6 — **CLOSED (pass 4, `41604e6`: Corrosive Shell, Rally the Swarm; pass 5, `93b4859`: Scatter, Alert Pheromone, Carapace Brace, Press the Line)** | — | No Immediate Actions. EnemyDef `triggeredAbilities` are loaded but **never given to the Combatant** (`CombatRunner.cs:788-794`): Corrosive Shell (8 Acid to every melee attacker of a Spitter), Rally the Swarm and Press the Line never fire | Immediate Interrupt/Reaction, one per round, not on your own turn; untyped triggers = Reactions | HIGH (Corrosive Shell is damage that should land) |
 | G5.7 | — | No Combat Maneuver (shift) | 1-space CM instead of a Move; doesn't provoke | LOW (matters once G5.5 exists) |
-| G5.8 — **CLOSED (pass 4, `ddceb4c`): collision**; falling has no elevation to fall from; Slide is still a Pull | `CombatGrid.cs:259-299` | Forced movement stops at an obstacle with no damage; Slide is implemented as a Pull | Collision 1d6 per space prevented (save half; the obstacle takes the same, saves for none); Falling 1d6 per space | MEDIUM |
+| G5.8 — **CLOSED (pass 4, `ddceb4c`): collision** (Crushing, edge not a wall: pass 5); falling has no elevation to fall from; Slide is still a Pull | `CombatGrid.cs:259-299` | Forced movement stops at an obstacle with no damage; Slide is implemented as a Pull | Collision 1d6 per space prevented (save half; the obstacle takes the same, saves for none); Falling 1d6 per space | MEDIUM |
 | G5.9 — **CLOSED (pass 4, `ae43b1f`)** | — | No DEFEND action | universal Standard: +4 all four defenses until your next turn; ends if you attack | MEDIUM |
 | G5.10 — **CLOSED (pass 2, `4c88a29`)** | — | Prone has no effect, so standing costs nothing (see G7.6) | standing from Prone costs the **whole Move Action** | MEDIUM |
 | G5.11 | — | No Running, no Charging (Crushing Charge's "charges up to 4 spaces" is description only) | per GDD §8.6 / §8.7 | MEDIUM |
@@ -307,7 +333,7 @@ state and no three-strikes. NPCs and monsters at 0 PD are simply out of the figh
 | id | code | now | rule | sev |
 |---|---|---|---|---|
 | G9.1 — **CLOSED (pass 4, `7e33988`)** | — | not implemented | PC: 1 per Expedition, spend for an extra Standard Action | HIGH |
-| G9.2 — **CLOSED (pass 4, `7e33988`) except Action Recovery (R30)** | — | not implemented (affects the Champion) | Elite 1, Prime 2 per encounter; Prime Action Recovery | HIGH |
+| G9.2 — **CLOSED (pass 4, `7e33988`; Action Recovery pass 5, `a2e9975`)** | — | not implemented (affects the Champion) | Elite 1, Prime 2 per encounter; Prime Action Recovery | HIGH |
 
 ### §10 Grid, size, reach (STATED)
 
@@ -346,8 +372,7 @@ Collected from the tables above:
 
 | rule | sev |
 |---|---|
-| Prime Action Recovery (text not in VOL_RULES, R30) | MEDIUM (no Prime in the sim) |
-| Triggered abilities other than Corrosive Shell and Rally the Swarm (R31) | LOW (none in the sim's encounter) |
+| Binary-state auras (Concealment, immunity) — the stacking rule is in, the effect isn't | LOW (no content) |
 | Simple Action; Free Actions | MEDIUM |
 | Falling damage (no elevation on the grid) | LOW |
 | Running, Charging | MEDIUM |
@@ -427,12 +452,18 @@ Data notes, which disagree with their own descriptions rather than with VOL_RULE
 | R23 | ~~Monster ongoing named by an attribute~~ — **not a gap: VOL_RULES was wrong** (§2 corrected 2026-12-09: monster attributes are real). "Ongoing INT Acid" = the monster's INT; envelope removed in pass 3b. Was: **Monster ongoing named by an attribute** ("Ongoing INT Acid"): attributes are flavour, so it uses the §11 envelope, 0.60 × damage per hit (Spitter: 11) | Spitter ongoing Acid output |
 | R24 | **Monster initiative** (crit half **RULED §2, 2026-12-09: flat 5 %**, pass 3b). Still open: initiative d20 + 0 (VOL_RULES §1: "monster initiative not yet rebuilt") | Turn order; monster crits |
 | R25 | **PC attribute allocation (PROVISIONAL, Travis 2026-12-08):** free +1/+1 to the first two priority stats; each level +1 to two different priority stats in rotation; cap level + 5. Priorities = the old builds' increases (Vorn AGI/PER/POW, Grukka POW/STA, Mosskin INT/STA/CUN, Skarrix INT/CUN) | All PC numbers |
-| R27 | **Multi-typed resistance amount.** §4 says resistance applies only if every type is resisted, not how much. Code: the **lowest** of the resistances (4E). No content deals two types yet | Future dual-typed attacks |
+| R27 | ~~Multi-typed resistance amount~~ — **RULED (§4, 2026-12-12): the lowest** of the resistances; the code already did this (pass 4) | — |
 | R28 | **Heroic Opportunity timing and AI.** §9 says "an extra Standard Action on your turn". Code: at the end of the turn, from where it stands (no move), only when an attack would Down a standing PC / kill a monster at **average** damage on a hit (hit chance ignored); not while Dazed (one action) or Stunned. Downed PCs are never the HO target | How often HOs fire (sim: PCs mostly in encounter 1; Champion ≤ 1 per encounter) |
-| R29 | **Collision details.** Damage type unstated → untyped (no resistance applies). The grid edge counts as a wall (collision, no creature takes damage). The pushed creature's save uses its save bonus (Elite +2). "The same" for the creature hit = the full roll | Collision damage |
-| R30 | **Prime Action Recovery** — VOL_RULES §9 names it (`VoL_Monster_Math` §B.1) but gives no text. Not built | Primes (none in the sim) |
-| R31 | **Unwired triggers** (none in the sim's encounter): Press the Line (OnAdjacentAllyKilled: shift + free Blade Strike — "immediately", no action type → Reaction?), Alert Pheromone (OnHit: +2 Initiative and a shift — changes turn order), Carapace Brace (OnForcedMovement: reduce by 2 — an Interrupt in effect, untyped → Reaction by §5), Scatter (OnDeath shift). Each needs its action type confirmed before wiring | Instar Soldier / Scout / Forager content |
-| R32 | **Skarrix's "Vulnerability 5 Void on any target hit"** passive (Alternate Dimensional) is still a comment in `CharacterBuilder.cs`; the Vulnerable mechanics exist since pass 4. Wiring it is a PC damage increase (+5 to every Void hit after the first), so not done unasked. Duration unstated → save ends | Skarrix damage |
+| R29 | ~~Collision details~~ — **RULED (§5, 2026-12-12): Crushing; the grid edge is not a wall** (movement stops, no collision). Pass 5. Still the code's reading: the pushed creature's save uses its save bonus (Elite +2); "the same" for the creature hit = the full roll | — |
+| R30 | ~~Prime Action Recovery~~ — **STATED (§2, Monster Math §B.1), built in pass 5**: end of a Prime's turn ends Dazed / Stunned / Dominated; not Elites | — |
+| R31 | ~~Unwired triggers~~ — **RULED (§12, 2026-12-12)**: Scatter free, Alert Pheromone free (+2 Initiative re-sorts from the next round), Carapace Brace passive, Press the Line Reaction. Wired in pass 5 | — |
+| R32 | ~~Skarrix's Vulnerable 5 Void passive~~ — **RULED (§12, 2026-12-12): live**. Wired in pass 5; duration unstated → save ends (the code's reading) | — |
+| R33 | **Alert Pheromone stacking.** Code: every time the Scout is hit, it and each Instar within 10 gain another +2 Initiative (no cap; the Scout counts itself). Once per creature per encounter instead? | Turn order with Scouts |
+| R34 | **Scatter direction / Press the Line reach.** Scatter "shift 1 space" — code shifts away from the killer (then the Scout dies, so only the corpse's square changes; "allies must spend an action to pursue" has no sim meaning). Press the Line's free Blade Strike happens only if the attacker is in reach after the 1-space shift | Scout Minion, Soldier content |
+| R35 | **Monster Defiance AI.** Code: used as its Standard Action the first turn it starts Wounded; an Elite/Prime's extra attacks still follow. The def flag is `<defiance>true</defiance>` (no Instar has one) | Converted creatures with Defiance |
+| R36 | **Aura shape.** Code: a damage aura hits an enemy that **ends its turn** in it (the 4E wording on every Bestiary aura); not while Downed (like ongoing). Damage is the def's flat number | Gnashing Horde and other aura content |
+| R37 | **Cooldown ×1.5 scope (new §2 text):** "Standard-Action powers only; never on a power that makes more than one attack". Swarm Assault (CD) makes one Champion attack plus a free attack from each adjacent ally in the text, but one roll in the code, and keeps ×1.5. Not changed — it lowers the Champion's damage | Champion damage |
+| R38 | **Monster targeting of Downed PCs — the sim's choice, not a rule (pass 5).** "In reach" = grid distance ≤ Speed + the reach of the ability it picked. A lost fight still ends with every monster hitting Downed PCs for many rounds | How long a wipe takes |
 | R26 | **Armour save bonuses** (`metalSaveBonus`, `reflexSaveBonus`): VoL saves are untyped d20 11+, so these have nowhere to apply; the old code added Scale's +1 to the Metal *defense*, now removed | Grukka Metal 27 (would be 28) |
 | R14 | **Provisional roles** added in pass 1 so loading doesn't fail: `Instar_Scout_Minion` and `Instar_Scout_Standard` = **Skirmisher**, `Instar_Forager_Standard` = **Brute**. Marked PROVISIONAL in the XML | Confirm or change; none is in the sim's encounter |
 

@@ -65,6 +65,10 @@ In `lowDamageAttacks`, a `raw` of 1 usually means an empty `damageFormula` (Roll
 `dealt` 0 or 1 with a high `raw` means resistance or Shielding soaked the hit, which is not a bug.
 Minion-on-minion kills don't pass through damage, so they don't appear.
 
+`events` keys: `"<trigger> (<Reaction|Interrupt|Free|Passive>)"` for triggered abilities,
+`"Heroic Opportunity: <name>"`, `"Defend: <name>"`, `"Defiance: <monster>"`, `"Action Recovery: <prime>"`,
+`"Aura: <aura>"`, `"Vulnerable on hit: <name>"` (Skarrix's passive) and `"Collision"`.
+
 ## How it fits together
 
 - `Combat/CombatRunner.cs` — the simulation, as a plain class. `new CombatRunner(log, animate, host)`.
