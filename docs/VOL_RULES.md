@@ -220,7 +220,11 @@ Shaken, Surprised, Invisible. `Dying` in the old table is **stale**: the state i
   damage, they roll on the Injury Table. A failed death save is one way Life Point damage happens; it
   is not the only one. **The Injury Table is player-only** — NPCs and monsters never roll on it; at
   0 PD they are simply out of the fight (dead or defeated per the encounter).
-- ⬜ **OPEN:** the Injury Table's weights and die size.
+- **The Injury Table is RULED (2026-12-12)** — full text in `docs/VOL_INJURY_TABLE.md`. d89, equal
+  weights. Rolled once per Life Point lost; recursion allowed; PCs only. Recovery tiers run in
+  **days** (the unit of time: one expedition = 1 day): Severe = 2d6 days in town then daily Anatomy
+  DC 20; Major = 1d6 days then DC 15; Trauma = daily DC 20; Injury = end of expedition; Minor = 10
+  rounds or a Rally; Next-encounter boons; Permanent. **Poisoned** = Weakened + Vulnerable 5 Poison.
 
 ---
 
