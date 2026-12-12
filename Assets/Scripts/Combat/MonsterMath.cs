@@ -88,17 +88,47 @@ namespace BlueCrystal.Combat
         };
 
         /// <summary>
+        /// Band tax (VoL §2, Monster Math §A.5): ×0.75 when a role attacks outside its band —
+        /// Brute/Soldier/Skirmisher/Lurker at range, Artillery in melee. Controllers never pay it.
+        /// </summary>
+        public static bool PaysBandTax(string role, bool ranged) => role switch
+        {
+            "Artillery"  => !ranged,
+            "Controller" => false,
+            _            => ranged,   // Brute, Soldier, Skirmisher, Lurker
+        };
+
+        /// <summary>
         /// Average damage per hit: baseline × role, ×1.5 for a recharge power, ×0.75 multi-target,
-        /// ×0.75 for Artillery in melee. A Minion deals half, flat.
+        /// ×0.75 band tax. A Minion deals half, flat, and takes no band tax.
         /// </summary>
         public static float DamagePerHit(string role, int level, string tier, bool recharge, bool multiTarget, bool ranged)
         {
             float d = BaselineDamage(level) * DamageMultiplier(role);
             if (recharge)                          d *= 1.5f;
             if (multiTarget)                       d *= 0.75f;
-            if (role == "Artillery" && !ranged)    d *= 0.75f;
-            if (tier == "Minion")                  d *= 0.5f;
+            if (tier == "Minion")                  return d * 0.5f;   // flat; no band tax (VoL §2)
+            if (PaysBandTax(role, ranged))         d *= 0.75f;
             return d;
+        }
+
+        // ── Load-time check ───────────────────────────────────────────────────
+
+        /// <summary>Throws if the §2 modifiers drift from VOL_RULES. Called from CombatRunner.BuildParty.</summary>
+        public static void SelfCheck()
+        {
+            void Expect(string what, float got, float want)
+            { if (Mathf.Abs(got - want) > 0.001f) throw new System.InvalidOperationException($"MonsterMath.SelfCheck: {what} = {got}, expected {want}"); }
+
+            // L11 baseline 15. Band tax ×0.75 out of band; Controllers never; Minions flat, no tax.
+            Expect("Soldier melee",      DamagePerHit("Soldier",    11, "Standard", false, false, false), 15f * 0.90f);
+            Expect("Soldier ranged",     DamagePerHit("Soldier",    11, "Standard", false, false, true),  15f * 0.90f * 0.75f);
+            Expect("Lurker ranged",      DamagePerHit("Lurker",     11, "Standard", false, false, true),  15f * 1.30f * 0.75f);
+            Expect("Artillery ranged",   DamagePerHit("Artillery",  11, "Standard", false, false, true),  15f * 1.30f);
+            Expect("Artillery melee",    DamagePerHit("Artillery",  11, "Standard", false, false, false), 15f * 1.30f * 0.75f);
+            Expect("Controller ranged",  DamagePerHit("Controller", 11, "Standard", false, false, true),  15f * 0.90f);
+            Expect("Controller melee",   DamagePerHit("Controller", 11, "Standard", false, false, false), 15f * 0.90f);
+            Expect("Minion Brute ranged",DamagePerHit("Brute",      11, "Minion",   false, false, true),  15f * 1.20f * 0.5f);
         }
 
         // ── Tier traits ───────────────────────────────────────────────────────

@@ -1421,6 +1421,7 @@ namespace BlueCrystal.Combat
         {
             CharacterBuilder.SelfCheck();   // Vorn L1 = the §1 formulas; all PCs valid at L1–32
             DamageMath.SelfCheck();         // §4 resistance / Vulnerable / Shielding arithmetic
+            MonsterMath.SelfCheck();        // §2 band tax and tier traits
             var party = new List<Combatant>
             {
                 CharacterBuilder.BuildVorn(),

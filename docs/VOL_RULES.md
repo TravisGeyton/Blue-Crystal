@@ -70,8 +70,18 @@ Tiers: **Minion** PD 1, damage half, flat, no dice · **Standard** baseline · *
 round, +2 saves, 1 Heroic Opportunity · **Prime** (4E solo) PD ×4, 3 attacks per round, +5 saves,
 2 Heroic Opportunities, Action Recovery. No defense bonus for Elite/Prime.
 
-Modifiers: multi-target −2 to hit and ×0.75 damage · recharge/encounter power ×1.5 damage ·
-Artillery melee ×0.75. Monster hit chance against the party ≈ 0.55 by construction.
+Modifiers: multi-target −2 to hit and ×0.75 damage · cooldown power ×1.5 damage (Standard-Action
+powers only; never on a power that makes more than one attack) · **band tax ×0.75** (`VoL_Monster_Math`
+§A.5, STATED): Brute/Soldier/Skirmisher/Lurker attacking at **range**, Artillery attacking in **melee**;
+Controllers never pay it. Minion flat damage takes no band tax.
+
+**Prime Action Recovery** (§B.1, STATED 2026-09-08): when a Prime **ends its turn**, any Dazed, Stunned
+or Dominated effect on it ends. Elites do NOT get it.
+**Monster Defiance** (§B.2, STATED 2026-09-12): costs no Rally; once per encounter; restores 0.50 × max
+PD; the block's other clauses carry verbatim.
+**Auras** (§D, STATED 2026-09-08): same-named auras from *different* creatures stack (a character in
+*n* overlapping Gnashing Hordes takes all *n*); an aura never stacks with itself; binary-state auras
+(Concealment, immunity) apply once. Monster hit chance against the party ≈ 0.55 by construction.
 
 ⚠️ The attack rows are **UNDER REVIEW** (conflict with `VoL_Defence_Formula`; the defense doc is the
 target). Implement as written; flag, don't retune.
@@ -103,7 +113,8 @@ Fire, Star, Void, Water, Sonic.** Other: **Mind, Poison.** Capitalised on the sh
 - A weapon attack takes its type **from the weapon** (its `Group`); the ability text never names one.
   A natural attack declares its own. **Instar damage type depends on the attack** (RULED
   2026-12-08) — the defs' per-attack types stand; "Instar are Slashing" was only a default.
-- **Resistance applies only if the target resists EVERY type the attack deals.** An attack typed
+- **Resistance applies only if the target resists EVERY type the attack deals**, and then reduces by
+  the **lowest** of those resistances (RULED 2026-12-12). An attack typed
   `Fire · Poison` against `Resist 10 Fire` is **not** reduced. Dual-typing is a deliberate resistance
   bypass.
 - **Vulnerable stacks by highest-wins, never adds.** `Vulnerable 5 all` is a floor; a typed Vulnerable
@@ -124,7 +135,9 @@ Move. Simple = 4E minor, **once per round.**
 - **Combat Maneuvers do not provoke** (two named monster exceptions on the sheet).
 - **Forced movement** (Push / Pull / **Shunt**) does not provoke; Restrained creatures cannot be moved.
 - **Collision:** 1d6 per space of forced movement the collision prevented; save 11+ for half. The thing
-  collided into takes the same, saves for none. **Falling:** 1d6 per space, save for half.
+  collided into takes the same, saves for none. **Collision damage is Crushing** (RULED 2026-12-12).
+  **The grid edge is not a wall** — each map says what its edge is; in the sim, forced movement off the
+  edge simply stops with no collision (RULED 2026-12-12). **Falling:** 1d6 per space, save for half.
 - **Opportunity Attacks:** any number per round but **no more than one per enemy's turn**. Provoked by
   moving out of an adjacent space voluntarily, or making a ranged attack while adjacent. CMs, teleports
   and forced movement never provoke. Dazed, Stunned, Surprised cannot make them.
@@ -242,7 +255,13 @@ attack = 0.66 × D; ongoing N = 0.60 × D; aura = 0.66 × D; gated bonus = 0.50 
 
 ---
 
-## 12. Specific ability rulings — RULED 2026-12-08
+## 12. Specific ability rulings — RULED 2026-12-08 / 2026-12-12
+
+- **Skarrix — Vulnerability 5 Void on any target hit** is a live **passive**, to be wired (RULED
+  2026-12-12). Vulnerable highest-wins applies (§4).
+- **Instar triggers, action types (RULED 2026-12-12):** `Scatter` — free, no action · `Alert Pheromone`
+  — free trigger; the +2 Initiative re-sorts turn order from the next round · `Carapace Brace` —
+  passive, no action, no once-per-round limit · `Press the Line` — **Reaction** (one per round).
 
 - **Chest Thump (Actolia racial, CD3Esc):** Close Burst 2, STA vs Moxie. **No damage.** Hit: Feared.
 - **Aggression (Actolia racial, CD3):** Close Burst 3, STA vs Moxie. **No damage.** Hit: Push 1 and
