@@ -51,6 +51,11 @@ namespace BlueCrystal.Combat
         private bool            _initDirty;
         /// <summary>Creatures that have made their one Opportunity Attack during the current turn.</summary>
         private readonly HashSet<Combatant> _oaUsedThisTurn = new HashSet<Combatant>();
+        /// <summary>The acting creature's budget this turn (null on a Downed turn).</summary>
+        private TurnBudget      _turn;
+        /// <summary>Spaces the acting PC has moved this turn, and whether its Lose-a-leg/Broken-leg save was rolled.</summary>
+        private int             _movedThisTurn;
+        private bool            _proneMoveChecked;
 
         public CombatRunner(ICombatLog log, bool animate, MonoBehaviour host = null)
         {
@@ -167,7 +172,10 @@ namespace BlueCrystal.Combat
                 // Between encounters the party keeps current PD, Rallies and cooldowns
                 // (attrition is the point; a CD 10 outlasts an encounter — VoL §6).
                 foreach (var c in party.Where(p => p.IsAlive))
+                {
                     c.Conditions.Clear();   // every condition ends with the encounter
+                    InjuryEndOfEncounter(c);   // Minor and Between-Encounters rows end; boons after the next encounter
+                }
 
                 if (encounter < SimulationCount)
                 {
@@ -223,6 +231,8 @@ namespace BlueCrystal.Combat
             _log.AddLogLine("== INITIATIVE ===========================================", Color.white);
             foreach (var (c, roll) in initiative)
                 _log.AddLogLine($"  {c.Name,-26} +{roll}", Color.gray);
+            _round = 0;
+            PhobiaChecks(party, enemies);   // New phobia: a Moxie save at the start of the encounter
 
             yield return Wait(RoundDelay);
 
@@ -251,11 +261,13 @@ namespace BlueCrystal.Combat
 
                     Visual?.SetCurrentActor(combatant);
                     _actor = combatant;
+                    _turn = null;
                     _oaUsedThisTurn.Clear();
                     _log.SetCurrentActorName(combatant.Name);
                     StartOfTurn(combatant, all);
-                    if (!combatant.IsAlive)   // killed by ongoing damage
+                    if (!combatant.IsAlive)   // killed by ongoing damage (or an injury's bleeding)
                     {
+                        if (combatant.IsPlayerCharacter) { _grid.Remove(combatant); Visual?.UpdateToken(combatant); }
                         _actor = null;
                         if (!party.Any(c=>c.IsAlive) || !enemies.Any(c=>c.IsAlive)) goto End;
                         continue;
@@ -284,6 +296,8 @@ namespace BlueCrystal.Combat
                     // Heroic Opportunity: an extra Standard Action at the end of the turn (VoL §9)
                     if (combatant.IsPlayerCharacter) yield return Run(HeroicOpportunity(combatant, enemies, party));
                     else                             yield return Run(HeroicOpportunity(combatant, party, enemies));
+                    // Busted kidney: a save after each Standard Action taken this turn
+                    if (combatant.IsPlayerCharacter && _turn != null) InjuryAfterStandards(combatant, _turn.StandardsUsed);
 
                     if (combatant.IsAlive) EndOfTurn(combatant, all);
                     _actor = null;
@@ -317,6 +331,9 @@ namespace BlueCrystal.Combat
 
         void StartOfTurn(Combatant c, List<Combatant> all)
         {
+            InjuryStartOfTurn(c);   // Adrenaline rush, Internal bleeding, Open wound, Minor expiry (Injury Table)
+            if (!c.IsAlive) return;
+
             // "Until the start of c's next turn" ends now, on whoever carries it
             foreach (var x in all)
                 for (int i = x.Conditions.Count - 1; i >= 0; i--)
@@ -369,6 +386,7 @@ namespace BlueCrystal.Combat
         /// </summary>
         void EndOfTurn(Combatant c, List<Combatant> all)
         {
+            c.SpeedZero = false;
             AuraDamage(c, all);
             if (!c.IsAlive) return;
 
@@ -393,8 +411,10 @@ namespace BlueCrystal.Combat
             {
                 var cond = c.Conditions[i];
                 if (cond.Ends != ConditionEnd.SaveEnds) continue;
-                bool ok = Combatant.RollSave(out int roll, c.SaveBonus);
-                string sb = c.SaveBonus != 0 ? $" + {c.SaveBonus}" : "";
+                var boon = new List<string>();
+                int bonus = c.SaveBonus + SaveBoon(c, boon);   // Ready for round two: +2 on the next save
+                bool ok = Combatant.RollSave(out int roll, bonus);
+                string sb = bonus != 0 ? $" {bonus:+0;-0}" + (boon.Count > 0 ? $" ({string.Join(", ", boon)})" : "") : "";
                 _log.LogStatus($"    [SAVE] {c.Name} vs {cond}: d20({roll}){sb} -> {(ok ? "saved, ends" : "fails")}");
                 if (ok) c.Conditions.RemoveAt(i);
             }
@@ -440,16 +460,20 @@ namespace BlueCrystal.Combat
         {
             public bool Standard = true, Move = true;
             public int  Actions  = 2;
+            /// <summary>Standard Actions taken this turn (Busted kidney); a Heroic Opportunity adds one.</summary>
+            public int  StandardsUsed;
+            /// <summary>Paranoia / Berserk failed: this turn it attacks the nearest creature, ally or not.</summary>
+            public bool AttackNearest;
             /// <summary>Set when Feared moved it this turn: it may not move closer to this creature.</summary>
             public Combatant FearedOf;
 
             public bool CanUseMove     => Move && Actions > 0;
             public bool CanUseStandard => Standard && Actions > 0;
             public void SpendMove()     { Move = false; Actions--; }
-            public void SpendStandard() { Standard = false; Actions--; }
+            public void SpendStandard() { Standard = false; Actions--; StandardsUsed++; }
         }
 
-        TurnBudget NewTurn(Combatant actor) => new TurnBudget
+        TurnBudget NewTurn(Combatant actor) => _turn = new TurnBudget
         {
             Actions = actor.HasCondition("Stunned") ? 0 : actor.HasCondition("Dazed") ? 1 : 2,
         };
@@ -461,6 +485,7 @@ namespace BlueCrystal.Combat
             if (path == null || path.Count == 0) return;
             Visual?.HighlightPath(path);
             Visual?.UpdateToken(actor);
+            InjuryAfterMove(actor, path.Count);   // Lose a leg / Broken leg
         }
 
         /// <summary>
@@ -613,6 +638,7 @@ namespace BlueCrystal.Combat
             if (bestAb == null) yield break;
 
             actor.HeroicOpportunities--;
+            if (_turn != null) _turn.StandardsUsed++;   // an extra Standard Action
             Count($"Heroic Opportunity: {actor.Name}");
             _log.LogStatus($"  [HEROIC OPPORTUNITY] {actor.Name} takes an extra Standard Action: {bestAb.Name} vs {bestT.Name} " +
                            $"(avg {bestDmg} vs {bestT.CurrentPD + bestT.Shielding} PD; {actor.HeroicOpportunities} left)");
@@ -660,7 +686,7 @@ namespace BlueCrystal.Combat
         /// <summary>Defiance: spend a Rally, recover PD = Rally value, +2 all defenses until the start of the user's next turn.</summary>
         void UseDefiance(Combatant c)
         {
-            c.Rallies--;
+            SpendRally(c);
             int healed = Mathf.Min(c.RallyValue, c.MaxPD - c.CurrentPD);
             c.CurrentPD += healed;
             ApplyCondition(c, "Defiance", ConditionEnd.StartOfTurn, c, 2);
@@ -741,7 +767,27 @@ namespace BlueCrystal.Combat
                                 List<Combatant> party)
         {
             var turn = NewTurn(actor);
+            if (!InjuryTurnStart(actor, turn)) yield break;   // Injury Table start-of-turn saves, Catatonic
             if (!TurnPrelude(actor, turn)) yield break;
+
+            // Paranoia / Berserk failed: attack the nearest creature, ally or not (Injury Table rows 56, 58)
+            if (turn.AttackNearest)
+            {
+                var others = _all.Where(o => o != actor && o.IsAlive && _grid.IsOnGrid(o)).ToList();
+                var nearestAny = others.OrderBy(o => o.IsDowned)
+                                       .ThenBy(o => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(o))).FirstOrDefault();
+                var atk = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && !a.IsSelfUtility)
+                       ?? actor.AtWills.FirstOrDefault(a => !a.IsSelfUtility);
+                if (nearestAny != null && atk != null)
+                {
+                    Count("Injury: attacks the nearest creature");
+                    _log.LogStatus($"    {actor.Name} lashes out at the nearest creature: {nearestAny.Name}");
+                    var mates = party.Where(p => p != nearestAny).ToList();
+                    yield return Run(Engage(actor, atk, nearestAny, mates, others, turn,
+                        inReach => inReach.OrderBy(o => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(o))).FirstOrDefault()));
+                    yield break;
+                }
+            }
 
             // Defiance when Wounded (at or below half PD): Standard Action, CD 5, spend a Rally (VoL §8)
             if (actor.IsBloodied && actor.CanUseDefiance && turn.CanUseStandard)
@@ -759,7 +805,7 @@ namespace BlueCrystal.Combat
                 if (wounded != null)
                 {
                     turn.SpendStandard();
-                    wounded.Rallies--;
+                    SpendRally(wounded);
                     int h = wounded.RallyValue;
                     wounded.CurrentPD = Mathf.Min(wounded.CurrentPD+h, wounded.MaxPD);
                     _log.LogRally(wounded.Name, h);
@@ -822,12 +868,32 @@ namespace BlueCrystal.Combat
 
             // Downed PCs are legal targets (RULES_GAP X.8), but the AI leaves them alone while a standing
             // PC is within reach this turn (MonsterTargets — the sim's tactics, not a rule)
-            var liveParty = party.Where(p=>p.IsAlive).ToList();
-            if (!liveParty.Any()) yield break;
+            // Left for Dead / Exaggerated wound: those Downed PCs are ignored (Injury Table)
+            var liveParty = party.Where(p=>p.IsAlive && !Ignores(actor, p)).ToList();
+            if (!liveParty.Any())
+            {
+                if (party.Any(p => p.IsAlive)) { Count("Injury: Downed PC ignored"); _log.LogStatus($"  {actor.Name}: nothing it will attack (Left for Dead / Exaggerated wound)"); }
+                yield break;
+            }
             var targets = MonsterTargets(actor, liveParty);
 
             var decision = ai.Decide(actor, _grid, targets,
                 enemies.Where(e=>e.IsAlive&&e!=actor).ToList());
+
+            // Easy Prey / Finish It: it spends this action attacking that PC (Injury Table rows 10–11)
+            bool forced = false;
+            if (actor.ForcedTarget != null)
+            {
+                var ft = actor.ForcedTarget;
+                actor.ForcedTarget = null;
+                var fab = AIUtil.BestAbility(actor);
+                if (ft.IsAlive && ft.IsDowned && _grid.IsOnGrid(ft) && !Ignores(actor, ft) && fab != null)
+                {
+                    forced = true;
+                    Count("Injury: forced attack (Easy Prey / Finish It)");
+                    decision = AIDecision.MakeAttack(ft, fab, $"Easy Prey / Finish It — spends its action attacking {ft.Name}");
+                }
+            }
 
             // Feared: it already fled; it may still attack from where it stands, never moving closer
             if (turn.FearedOf != null && decision.Action != AIDecision.ActionType.Attack)
@@ -839,7 +905,7 @@ namespace BlueCrystal.Combat
             var allies = enemies.Where(e=>e.IsAlive&&e!=actor).ToList();
 
             // Monster Defiance when Wounded: its Standard Action this turn; extra tier attacks still follow
-            if (actor.IsBloodied && actor.CanUseMonsterDefiance && turn.CanUseStandard)
+            if (!forced && actor.IsBloodied && actor.CanUseMonsterDefiance && turn.CanUseStandard)
             {
                 turn.SpendStandard();
                 UseMonsterDefiance(actor);
@@ -851,7 +917,8 @@ namespace BlueCrystal.Combat
                 case AIDecision.ActionType.Attack:
                     if (decision.Target != null && decision.Ability != null)
                         yield return Run(Engage(actor, decision.Ability, decision.Target, allies, party, turn,
-                            inReach => inReach.OrderBy(p => p.IsDowned)   // standing first (sim tactics)
+                            inReach => inReach.Where(p => !Ignores(actor, p))
+                                              .OrderBy(p => p.IsDowned)   // standing first (sim tactics)
                                               .ThenBy(p => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(p)))
                                               .FirstOrDefault()));
                     break;
@@ -883,7 +950,7 @@ namespace BlueCrystal.Combat
                 if (!actor.IsAlive || actor.IsDowned || actor.HasCondition("Stunned") || actor.HasCondition("Dazed")) break;
                 var ability = AIUtil.BestAbility(actor);
                 if (ability == null) break;
-                var foe = party.Where(p => p.IsAlive && InReach(actor, p, ability.Reach))
+                var foe = party.Where(p => p.IsAlive && !Ignores(actor, p) && InReach(actor, p, ability.Reach))
                                .OrderBy(p => p.IsDowned)   // a standing PC in reach before a Downed one (sim tactics)
                                .ThenBy(p => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(p))).FirstOrDefault();
                 if (foe == null) { _log.LogStatus($"    [{actor.Tier}] {actor.Name}: no target in reach for attack {i + 1}"); break; }
@@ -955,12 +1022,15 @@ namespace BlueCrystal.Combat
             // Combat Superiority = +2 to hit, from flanking or a condition on the target; never both (VoL §3)
             string cs   = hasFlanking ? "flanking" : target.CombatSuperiorityReason;
             int penalty = attacker.AttackPenalty;
-            int bonus   = (cs != null ? 2 : 0) + penalty;   // no PC +1: no rule covers it (RULES_GAP X.1)
+            var injWhy  = new List<string>();
+            int injMod  = InjuryAttackMod(attacker, target, ability, atkStat, injWhy);   // Injury Table rows and boons
+            int bonus   = (cs != null ? 2 : 0) + penalty + injMod;   // no PC +1: no rule covers it (RULES_GAP X.1)
             int total   = d20 + atkVal + bonus;
             bool hit    = total >= def;
 
             if (cs != null) _log.LogStatus($"    [CS: {cs}] +2 to hit");
             if (penalty != 0) _log.LogStatus($"    [{string.Join(", ", attacker.Conditions.Where(c => c.Name is "Restrained" or "Prone" or "Blinded").Select(c => c.Name))}] {penalty} to hit");
+            if (injMod != 0) _log.LogStatus($"    [INJURY] {injMod:+0;-0} to hit ({string.Join(", ", injWhy)})");
 
             // Minion fixed damage path
             if (attacker.IsMinion && ability.FixedDamage > 0)
@@ -996,7 +1066,7 @@ namespace BlueCrystal.Combat
                 if (ability.BurstRadius > 0)
                 {
                     var burstTargets = _grid.GetCloseBurst(attacker, ability.BurstRadius)
-                        .Where(c => c != target && c.IsAlive &&
+                        .Where(c => c != target && c.IsAlive && !Ignores(attacker, c) &&
                                (attacker.IsPlayerCharacter ? !c.IsPlayerCharacter : c.IsPlayerCharacter))
                         .ToList();
                     targets.AddRange(burstTargets);
@@ -1119,7 +1189,7 @@ namespace BlueCrystal.Combat
 
                 if (ability.GrantsRally && attacker.Rallies > 0)
                 {
-                    attacker.Rallies--;
+                    SpendRally(attacker);
                     int h = attacker.RallyValue;
                     attacker.CurrentPD = Mathf.Min(attacker.CurrentPD + h, attacker.MaxPD);
                     _log.LogRally(attacker.Name, h);
@@ -1149,6 +1219,7 @@ namespace BlueCrystal.Combat
 
             // Tick cooldown after use
             ability.Use();
+            InjuryAfterAttack(attacker);   // Bleeding gut, Bruised kidney
 
             yield return null;
         }
@@ -1169,7 +1240,7 @@ namespace BlueCrystal.Combat
 
             if (ability.GrantsRally && actor.Rallies > 0)
             {
-                actor.Rallies--;
+                SpendRally(actor);
                 int h = actor.RallyValue;
                 actor.CurrentPD = Mathf.Min(actor.CurrentPD + h, actor.MaxPD);
                 _log.LogRally(actor.Name, h);
@@ -1352,6 +1423,10 @@ namespace BlueCrystal.Combat
                 {
                     if (!CanTakeImmediate(owner)) continue;
                     owner.ImmediateUsedRound = _round;
+                    // Bruised rib / Painful scar: a save to take an Immediate Action, or it is lost (Injury Table)
+                    var rib = owner.Injuries.FirstOrDefault(i => i.Def.saveTrigger == "ImmediateAction");
+                    if (rib != null && !InjurySave(owner, rib.Def.saveType, false, rib.Def.label))
+                    { _log.LogStatus($"    {owner.Name} loses the Immediate Action ({ab.Name})"); continue; }
                 }
                 string kind = ab.TriggerAction.ToString().ToUpper();
                 _log.LogStatus($"    [{kind}] {owner.Name}: {ab.Name}");
@@ -1497,10 +1572,31 @@ namespace BlueCrystal.Combat
         /// <summary>d20, 11+ (VoL §8). Failure costs a Life Point, and a Life Point lost rolls on the Injury Table.</summary>
         void DeathSave(Combatant c)
         {
-            int roll=Random.Range(1,21); bool ok=roll>=11;
+            var why = new List<string>();
+            int mod = DeathSaveMod(c, why);
+            int roll=Random.Range(1,21); bool ok=roll+mod>=11;
+            if (mod != 0) _log.LogStatus($"    [INJURY] death save {mod:+0;-0} ({string.Join(", ", why)})");
             _log.LogDeathSave(c.Name,roll,ok);
             if (!ok) LoseLifePoint(c);
+            else
+            {
+                // Unexpected KO: the next successful death save brings the PC to 1 PD, Prone
+                var ko = c.Injuries.FirstOrDefault(i => i.Def.special == "UnexpectedKO");
+                if (ko != null) ComeUp(c, 1, ko.Def.label);
+            }
             _log.UpdateCombatant(c);
+        }
+
+        /// <summary>Death-save modifiers from injuries: ruptured aorta / artery −2, Second wind +2/+5 this Downed,
+        /// Second wind− +2 on the next one, and Ready for round two's +2 on the next save.</summary>
+        int DeathSaveMod(Combatant c, List<string> why)
+        {
+            int mod = 0;
+            foreach (var i in c.Injuries.Where(i => i.Def.deathSaveMod != 0 && i.Def.deathSaveScope != "Next"))
+            { mod += i.Def.deathSaveMod; why.Add($"{i.Def.label} {i.Def.deathSaveMod:+0;-0}"); }
+            var next = c.Injuries.FirstOrDefault(i => i.Def.deathSaveMod != 0 && i.Def.deathSaveScope == "Next");
+            if (next != null) { mod += next.Def.deathSaveMod; why.Add($"{next.Def.label} {next.Def.deathSaveMod:+0;-0}"); c.Injuries.Remove(next); }
+            return mod + SaveBoon(c, why);
         }
 
         /// <summary>
@@ -1547,12 +1643,328 @@ namespace BlueCrystal.Combat
         void ApplyInjury(Combatant c, InjuryDef row)
         {
             if (row.special == "KillingBlow") { PcDies(c, DeathCauseKillingBlow); return; }
-            c.Injuries.Add(new ActiveInjury { Def = row, Encounter = _cur?.Index ?? 0, Round = _round, DownedBy = c.DownedBy });
+            var inj = new ActiveInjury { Def = row, Encounter = _cur?.Index ?? 0, Round = _round, DownedBy = c.DownedBy };
+            if (row.special == "Phobia") inj.PhobiaOf = c.DownedBy?.CreatureType;
+            c.Injuries.Add(inj);
+            if (row.special == "Phobia")
+                _log.LogStatus(inj.PhobiaOf != null ? $"      {c.Name} now fears every {inj.PhobiaOf}"
+                                                    : $"      nothing Downed {c.Name} (no creature to fear)");
+
+            switch (row.special)
+            {
+                case "EasyPrey":   // every enemy within 2: Moxie save or spend its next action attacking the PC
+                    if (_grid.TryGetPosition(c, out var at))
+                        foreach (var e in _all.Where(e => e.IsAlive && !e.IsDowned && !e.IsPlayerCharacter &&
+                                                          _grid.TryGetPosition(e, out var ep) && ep.DistanceTo(at) <= 2).ToList())
+                            ForceAttack(e, c, row.label);
+                    break;
+                case "FinishIt":   // the attacker alone saves; on a fail it attacks the PC next
+                    if (c.LastAttacker != null && c.LastAttacker.IsAlive && _grid.IsOnGrid(c.LastAttacker))
+                        ForceAttack(c.LastAttacker, c, row.label);
+                    break;
+                case "UnexpectedKOPlus":
+                    ComeUp(c, 1, row.label);
+                    break;
+            }
+
             // "Suffer one failed death save now": a Life Point and another roll (recursion allowed, RULED)
             for (int i = 0; i < row.failedDeathSaves && c.IsAlive; i++)
             {
                 _log.LogStatus($"    {c.Name} suffers a failed death save ({row.label})");
                 LoseLifePoint(c);
+            }
+        }
+
+        // ── Injury effects in combat (VOL_INJURY_TABLE §3) ────────────────────
+
+        /// <summary>Easy Prey / Finish It: the monster saves (Moxie, d20 11+ with its tier bonus) or spends its next action attacking `pc`.</summary>
+        void ForceAttack(Combatant monster, Combatant pc, string why)
+        {
+            bool ok = Combatant.RollSave(out int roll, monster.SaveBonus);
+            string sb = monster.SaveBonus != 0 ? $" + {monster.SaveBonus}" : "";
+            _log.LogStatus($"      [{why.ToUpper()}] {monster.Name} Moxie save d20({roll}){sb} -> " +
+                           (ok ? "saved" : $"fails: its next action is an attack on {pc.Name}"));
+            if (!ok) monster.ForcedTarget = pc;
+        }
+
+        /// <summary>Left for Dead: every enemy ignores this Downed PC. Exaggerated wound: the creature that Downed it does.</summary>
+        static bool Ignores(Combatant monster, Combatant pc)
+            => pc.IsPlayerCharacter && pc.IsDowned && !monster.IsPlayerCharacter &&
+               pc.Injuries.Any(i => i.Def.special == "LeftForDead" ||
+                                    (i.Def.special == "ExaggeratedWound" && i.DownedBy == monster));
+
+        /// <summary>Up from Downed with `pd` PD, Prone (Unexpected KO, KO+, Adrenaline rush). Ends every "until conscious" row.</summary>
+        void ComeUp(Combatant c, int pd, string why)
+        {
+            if (!c.IsAlive || !c.IsDowned) return;
+            c.CurrentPD = Mathf.Min(pd, c.MaxPD);
+            ApplyCondition(c, "Prone", ConditionEnd.UntilStand, c);
+            Count($"Injury: back up ({why})");
+            _log.LogStatus($"    [{why.ToUpper()}] {c.Name} is back up with {c.CurrentPD} PD, Prone");
+            ClearUntilConscious(c);
+            _log.UpdateCombatant(c);
+            Visual?.UpdateToken(c);
+        }
+
+        /// <summary>A PC that is up again loses every row that lasts "until conscious" or "this Downed" (and Left for Dead).</summary>
+        void ClearUntilConscious(Combatant c)
+        {
+            if (c.IsDowned) return;
+            int n = c.Injuries.RemoveAll(i => i.Def.tier == "UntilConscious" || i.Def.deathSaveScope == "ThisDowned" ||
+                                              i.Def.special == "LeftForDead");
+            if (n > 0) _log.LogStatus($"      {c.Name} is conscious: {n} 'until conscious' injur{(n == 1 ? "y ends" : "ies end")}");
+        }
+
+        /// <summary>Spend a Rally. Minor rows and Open wound end the moment a Rally is spent.</summary>
+        void SpendRally(Combatant c)
+        {
+            c.Rallies--;
+            foreach (var i in c.Injuries.Where(i => i.Def.endsOnRally).ToList())
+            {
+                c.Injuries.Remove(i);
+                _log.LogStatus($"      {c.Name} spends a Rally: {i.Def.label} ends");
+            }
+        }
+
+        /// <summary>"+2 on your next save" (Ready for round two): used by the next save of any kind. Returns the bonus.</summary>
+        int SaveBoon(Combatant c, List<string> why)
+        {
+            var b = c.Injuries.FirstOrDefault(i => i.Def.special == "BoonNextSave" && !i.Used);
+            if (b == null) return 0;
+            b.Used = true; c.Injuries.Remove(b);
+            why.Add($"{b.Def.label} +2");
+            return 2;
+        }
+
+        /// <summary>A save an injury row calls for (d20 11+). Moxie saves take Despair/Shaken; saves against Prone take Pulled thigh.</summary>
+        bool InjurySave(Combatant c, string type, bool vsProne, string what, string detail = "")
+        {
+            var why = new List<string>();
+            int mod = 0;
+            if (type == "Moxie")
+                foreach (var i in c.Injuries.Where(i => i.Def.moxieSaveMod != 0)) { mod += i.Def.moxieSaveMod; why.Add($"{i.Def.label} {i.Def.moxieSaveMod}"); }
+            if (vsProne)
+                foreach (var i in c.Injuries.Where(i => i.Def.proneSaveMod != 0)) { mod += i.Def.proneSaveMod; why.Add($"{i.Def.label} {i.Def.proneSaveMod}"); }
+            mod += SaveBoon(c, why);
+            bool ok = Combatant.RollSave(out int roll, mod + c.SaveBonus);
+            if (!ok) Count($"Injury: failed save ({what})");
+            _log.LogStatus($"    [INJURY SAVE] {c.Name} {type} save vs {what}{detail}: d20({roll})" +
+                           (why.Count > 0 ? $" {mod:+0;-0} ({string.Join(", ", why)})" : "") + $" -> {(ok ? "saved" : "fails")}");
+            return ok;
+        }
+
+        /// <summary>Lose PD with no damage roll (Internal bleeding, Bleeding gut). A Downed PC makes a forced death save instead.</summary>
+        void LosePD(Combatant c, int n, string why)
+        {
+            if (!c.IsAlive) return;
+            if (c.IsDowned)
+            {
+                _log.LogStatus($"    {c.Name} bleeds while Downed ({why}): forced death save");
+                DeathSave(c);
+                if (!c.IsAlive) { _grid.Remove(c); Visual?.UpdateToken(c); }
+                return;
+            }
+            c.CurrentPD = Mathf.Max(0, c.CurrentPD - n);
+            _log.LogStatus($"    {c.Name} loses {n} PD ({why}) -> {c.CurrentPD}");
+            if (c.CurrentPD == 0) { c.DownedBy = null; _log.LogDowned(c.Name); }
+            _log.UpdateCombatant(c);
+        }
+
+        /// <summary>
+        /// Start of a PC's turn, before anything else (also while Downed): Adrenaline rush, Internal bleeding,
+        /// Open wound, expired Minor rows, and "until conscious" rows on a PC that is up again.
+        /// </summary>
+        void InjuryStartOfTurn(Combatant c)
+        {
+            if (!c.IsPlayerCharacter || c.Injuries.Count == 0) return;
+            var ar = c.Injuries.FirstOrDefault(i => i.Def.special == "AdrenalineRush");
+            if (ar != null && c.IsDowned) ComeUp(c, c.RallyValue, ar.Def.label);
+            ClearUntilConscious(c);
+
+            // Minor: 10 rounds (or a Rally, or the encounter's end)
+            foreach (var i in c.Injuries.Where(i => i.Def.tier == "Minor" && i.Encounter == _cur.Index && _round >= i.Round + 10).ToList())
+            {
+                c.Injuries.Remove(i);
+                _log.LogStatus($"    {c.Name}: {i.Def.label} ends (10 rounds)");
+            }
+
+            // Internal bleeding: −1 PD every round, no save; while Downed each point forces a death save
+            foreach (var i in c.Injuries.Where(i => i.Def.special == "InternalBleeding").ToList())
+            {
+                if (!c.IsAlive) break;
+                Count("Injury: internal bleeding tick");
+                LosePD(c, 1, i.Def.label);
+            }
+
+            // Open wound: ongoing damage each turn while conscious, until a Rally is spent
+            if (c.IsAlive && !c.IsDowned)
+                foreach (var i in c.Injuries.Where(i => i.Def.ongoing != "").ToList())
+                {
+                    var parts = i.Def.ongoing.Split(' ');
+                    int dmg = Dice.Roll(parts[0]);
+                    _log.LogStatus($"    [{i.Def.label.ToUpper()}] {c.Name} takes {i.Def.ongoing} = {dmg}");
+                    ApplyDamage(c, dmg, parts[1], false, null, i.Def.label, false);
+                    if (c.IsDowned || !c.IsAlive) break;
+                }
+        }
+
+        /// <summary>
+        /// The start of a conscious PC's acting turn: the "start of turn" saves (Broken rib, Flee, Freeze,
+        /// Paranoia, Seek cover, Berserk, Crotch hit), Blood in eyes wiped, Catatonic. False = the turn is over.
+        /// </summary>
+        bool InjuryTurnStart(Combatant c, TurnBudget turn)
+        {
+            c.SpeedZero = false;
+            _movedThisTurn = 0; _proneMoveChecked = false;
+            if (c.Injuries.Count == 0) return true;
+
+            foreach (var i in c.Injuries.Where(i => i.Def.special == "WipeOnTurn").ToList())
+            {
+                c.Injuries.Remove(i);
+                _log.LogStatus($"    {c.Name} wipes the blood from their eyes ({i.Def.label} ends)");
+            }
+
+            if (c.Injuries.Any(i => i.Def.special == "Catatonic"))
+            {
+                _log.LogStatus($"    {c.Name} is Catatonic: Speed 0, no actions but Defend");
+                if (turn.CanUseStandard) { turn.SpendStandard(); UseDefend(c); }
+                return false;
+            }
+
+            foreach (var i in c.Injuries.Where(i => i.Def.saveTrigger == "TurnStart").ToList())
+            {
+                if (i.Def.nextTurnOnly) c.Injuries.Remove(i);   // "next turn only": this is that turn
+                bool ok = InjurySave(c, i.Def.saveType, false, i.Def.label);
+                if (ok)
+                {
+                    if (i.Def.endsOnSave) { c.Injuries.Remove(i); _log.LogStatus($"      {i.Def.label} ends"); }
+                    continue;
+                }
+                var nearestFoe = _grid.GetNearest(c, _all.Where(e => e.IsAlive && !e.IsDowned && e.IsPlayerCharacter != c.IsPlayerCharacter).ToList());
+                switch (i.Def.onFail)
+                {
+                    case "OneAction":
+                        turn.Actions = Mathf.Min(turn.Actions, 1);
+                        _log.LogStatus($"      {c.Name}: a Standard or a Move this turn, not both");
+                        break;
+                    case "SpeedZero":
+                        c.SpeedZero = true;
+                        _log.LogStatus($"      {c.Name}: Speed 0 this turn");
+                        break;
+                    case "FearedOfEnemies":
+                    case "FleeEnemies":
+                        if (nearestFoe == null) break;
+                        c.AddCondition(new ActiveCondition { Name = "Feared", Ends = ConditionEnd.EndOfTurn, Source = nearestFoe, TimedBy = c });
+                        _log.LogStatus($"      {c.Name} is Feared of {nearestFoe.Name} this turn");
+                        if (i.Def.onFail == "FleeEnemies" && turn.CanUseStandard)
+                        {
+                            turn.SpendStandard();
+                            _log.LogStatus($"      {c.Name} spends the turn moving away");
+                        }
+                        break;
+                    case "AttackNearest":
+                        turn.AttackNearest = true;
+                        break;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>After each attack a PC makes (Bleeding gut, Bruised kidney).</summary>
+        void InjuryAfterAttack(Combatant c)
+        {
+            if (!c.IsPlayerCharacter || !c.IsAlive || c.IsDowned) return;
+            foreach (var i in c.Injuries.Where(i => i.Def.saveTrigger == "AfterAttack").ToList())
+                if (!InjurySave(c, i.Def.saveType, i.Def.onFail == "Prone", i.Def.label)) InjuryFail(c, i.Def);
+        }
+
+        /// <summary>After each Standard Action a PC takes this turn (Busted kidney).</summary>
+        void InjuryAfterStandards(Combatant c, int standards)
+        {
+            for (int n = 0; n < standards; n++)
+                foreach (var i in c.Injuries.Where(i => i.Def.saveTrigger == "AfterStandard").ToList())
+                {
+                    if (!c.IsAlive || c.IsDowned) return;
+                    if (!InjurySave(c, i.Def.saveType, i.Def.onFail == "Prone", i.Def.label)) InjuryFail(c, i.Def);
+                }
+        }
+
+        void InjuryFail(Combatant c, InjuryDef row)
+        {
+            if (row.onFail == "Prone" && !c.HasCondition("Prone"))
+            {
+                ApplyCondition(c, "Prone", ConditionEnd.UntilStand, c);
+                _log.LogCondition(c.Name, $"Prone ({row.label})");
+            }
+            else if (row.onFail == "LosePD") LosePD(c, 1, row.label);
+        }
+
+        /// <summary>Lose a leg / Broken leg: moving more than N spaces in a turn = a save or Prone (checked once per turn, after the move).</summary>
+        void InjuryAfterMove(Combatant c, int spaces)
+        {
+            if (c != _actor || !c.IsPlayerCharacter || c.Injuries.Count == 0) return;
+            _movedThisTurn += spaces;
+            if (_proneMoveChecked) return;
+            var row = c.Injuries.Select(i => i.Def).Where(d => d.proneOnMoveOver > 0 && _movedThisTurn > d.proneOnMoveOver)
+                                .OrderBy(d => d.proneOnMoveOver).FirstOrDefault();
+            if (row == null) return;
+            _proneMoveChecked = true;
+            if (!InjurySave(c, row.saveType, true, row.label, $" (moved {_movedThisTurn})"))
+            {
+                ApplyCondition(c, "Prone", ConditionEnd.UntilStand, c);
+                _log.LogCondition(c.Name, $"Prone ({row.label})");
+            }
+        }
+
+        /// <summary>
+        /// Attack-roll modifiers from injuries and boons: the attacker's penalties (all / ranged / weapon / POW /
+        /// AGI) and "next attack" boons; the target's boons against its next attacker. One-shot boons are used here.
+        /// </summary>
+        int InjuryAttackMod(Combatant attacker, Combatant target, CombatAbility ability, string atkStat, List<string> why)
+        {
+            int mod = 0;
+            void Add(int n, string w) { if (n == 0) return; mod += n; why.Add($"{w} {n:+0;-0}"); }
+            foreach (var i in attacker.Injuries.ToList())
+            {
+                var d = i.Def;
+                Add(d.attackMod, d.label);
+                if (ability.IsRanged) Add(d.rangedAttackMod, d.label);
+                if (attacker.IsPlayerCharacter && ability.WeaponDieCount > 0) Add(d.weaponAttackMod, d.label);
+                if (atkStat == "POW") Add(d.powAttackMod, d.label);
+                if (atkStat == "AGI") Add(d.agiAttackMod, d.label);
+                if (d.special == "BoonNextAttack" || (d.special == "BoonVsDowner" && i.DownedBy == target))
+                { Add(2, d.label); attacker.Injuries.Remove(i); }
+            }
+            foreach (var i in target.Injuries.ToList())
+                if (i.Def.special == "BoonNextAttackAgainst" || (i.Def.special == "BoonDownerPenalty" && i.DownedBy == attacker))
+                { Add(-2, $"{target.Name}'s {i.Def.label}"); target.Injuries.Remove(i); }
+            return mod;
+        }
+
+        /// <summary>New phobia: at the start of an encounter with the feared creature type, a Moxie save or Feared of it (save ends).</summary>
+        void PhobiaChecks(List<Combatant> party, List<Combatant> enemies)
+        {
+            foreach (var c in party.Where(p => p.IsAlive && !p.IsDowned))
+                foreach (var i in c.Injuries.Where(i => i.Def.special == "Phobia" && i.PhobiaOf != null).ToList())
+                {
+                    var feared = enemies.Where(e => e.IsAlive && e.CreatureType == i.PhobiaOf).ToList();
+                    if (feared.Count == 0) continue;
+                    if (InjurySave(c, i.Def.saveType, false, i.Def.label, $" ({i.PhobiaOf})")) continue;
+                    var src = _grid.GetNearest(c, feared);
+                    c.AddCondition(new ActiveCondition { Name = "Feared", Ends = ConditionEnd.SaveEnds, Source = src });
+                    _log.LogCondition(c.Name, $"Feared of {src.Name} (save ends) — {i.Def.label}");
+                }
+        }
+
+        /// <summary>The end of an encounter: Minor and "until Between Encounters" rows end; boons end after the next encounter.</summary>
+        void InjuryEndOfEncounter(Combatant c)
+        {
+            int idx = _cur?.Index ?? 0;
+            foreach (var i in c.Injuries.Where(i => i.Def.tier is "Minor" or "BetweenEncounters" ||
+                                                    (i.Def.tier is "Boon" or "NextEncounter" && idx >= i.Encounter + 1)).ToList())
+            {
+                c.Injuries.Remove(i);
+                _log.LogStatus($"  {c.Name}: {i.Def.label} ends (end of encounter)");
             }
         }
 
@@ -1730,6 +2142,7 @@ namespace BlueCrystal.Combat
             var c = new Combatant
             {
                 Name = name, Role = def.role, IsPlayerCharacter = false,
+                CreatureType = System.Text.RegularExpressions.Regex.Replace(def.label ?? def.defName, @"\s*\(.*\)\s*$", ""),
                 IsMinion = def.IsMinion, IsPrime = def.IsPrime, Level = def.level, Tier = def.enemyType,
                 POW = def.pow, AGI = def.agi, STA = def.sta, INT = def.intel, CUN = def.cun, PER = def.per,
                 Initiative = 0,

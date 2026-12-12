@@ -42,6 +42,8 @@ namespace BlueCrystal.Combat
         public Combatant DownedBy;
         /// <summary>A one-shot effect (a "next" boon or death-save bonus) has been used.</summary>
         public bool      Used;
+        /// <summary>New phobia: the creature type that Downed the PC (null if nothing did).</summary>
+        public string    PhobiaOf;
 
         public override string ToString() => Def.label;
     }

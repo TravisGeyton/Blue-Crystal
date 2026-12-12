@@ -50,6 +50,12 @@ namespace BlueCrystal.Combat
         public Combatant LastAttacker;
         /// <summary>PCs: "Killing Blow" or "Life Points exhausted" once dead.</summary>
         public string    DeathCause;
+        /// <summary>Monsters: Easy Prey / Finish It — it spends its next action attacking this PC (Injury rows 10–11).</summary>
+        public Combatant ForcedTarget;
+        /// <summary>Speed 0 for the rest of this turn (Injury rows Freeze, Crotch hit).</summary>
+        public bool      SpeedZero;
+        /// <summary>Monsters: the stat block's caste, its label without the tier ("Instar Soldier") — New phobia's creature type.</summary>
+        public string    CreatureType;
 
         /// <summary>
         /// Defiance — universal (VoL §8): Standard Action, CD 5, spend a Rally, recover PD = Rally value,
@@ -88,8 +94,9 @@ namespace BlueCrystal.Combat
             return true;
         }
 
+        /// <summary>A condition applied in combat, or one an injury imposes for as long as it lasts (Injury Table).</summary>
         public bool HasCondition(string name)
-            => Conditions.Any(c => c.Name == name);
+            => Conditions.Any(c => c.Name == name) || Injuries.Any(i => i.Def.condition == name);
 
         // ── Condition effects (VoL §7) ────────────────────────────────────────
 
@@ -105,11 +112,24 @@ namespace BlueCrystal.Combat
             HasCondition("Prone")        ? "Prone" :
             HasCondition("Blinded")      ? "Blinded" : null;
 
-        /// <summary>Immobilized, Restrained (and Stunned, which takes no actions) cannot move.</summary>
-        public bool CanMove => !HasCondition("Immobilized") && !HasCondition("Restrained") && !HasCondition("Stunned");
+        /// <summary>Immobilized, Restrained (and Stunned, which takes no actions) cannot move; nor can a PC
+        /// with a broken or fractured spine, or one that is Catatonic (Injury Table).</summary>
+        public bool CanMove => !HasCondition("Immobilized") && !HasCondition("Restrained") && !HasCondition("Stunned") &&
+                               !Injuries.Any(i => i.Def.cannotMove || i.Def.special == "Catatonic");
 
-        /// <summary>Speed after conditions: 0 if it can't move; Slowed = Speed 2.</summary>
-        public int EffectiveSpeed => !CanMove ? 0 : HasCondition("Slowed") ? Mathf.Min(Speed, 2) : Speed;
+        /// <summary>Speed after injuries: halved once however many rows halve it (rounded down), then each Speed −N.</summary>
+        public int InjuredSpeed
+        {
+            get
+            {
+                int s = Speed;
+                if (Injuries.Any(i => i.Def.speedHalved)) s /= 2;
+                return Mathf.Max(0, s + Injuries.Sum(i => i.Def.speedMod));
+            }
+        }
+
+        /// <summary>Speed after conditions and injuries: 0 if it can't move (or Speed 0 this turn); Slowed = Speed 2.</summary>
+        public int EffectiveSpeed => !CanMove || SpeedZero ? 0 : HasCondition("Slowed") ? Mathf.Min(InjuredSpeed, 2) : InjuredSpeed;
 
         /// <summary>Stunned and Blinded creatures cannot flank (as attacker or as the flanking ally).</summary>
         public bool CanFlank => IsAlive && !IsDowned && !HasCondition("Stunned") && !HasCondition("Blinded");
