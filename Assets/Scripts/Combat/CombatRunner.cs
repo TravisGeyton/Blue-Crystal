@@ -1019,6 +1019,16 @@ namespace BlueCrystal.Combat
                         ApplyCondition(t, $"Ongoing {ability.OngoingDamageType}", ConditionEnd.SaveEnds, attacker, ongoingAmt);
                     }
 
+                    if (attacker.VulnerableOnHit > 0 && t.IsAlive)
+                    {
+                        // Passive Vulnerable on any target hit (Skarrix, VOL_RULES §12): after this hit's
+                        // damage, so it boosts the next one; highest-wins (§4); save ends
+                        string vt = string.IsNullOrEmpty(attacker.VulnerableOnHitType) ? DamageMath.All : attacker.VulnerableOnHitType;
+                        var applied = ApplyCondition(t, $"Vulnerable {vt}", ConditionEnd.SaveEnds, attacker, attacker.VulnerableOnHit);
+                        Count($"Vulnerable on hit: {attacker.Name}");
+                        _log.LogCondition(t.Name, $"Vulnerable {applied.Value} {vt}{EndText(applied)} — passive");
+                    }
+
                     if (ability.VulnerabilityAmount > 0 && t.IsAlive)
                     {
                         // Vulnerable N [type] on hit; one per type, highest wins (VoL §4); save ends (§3)

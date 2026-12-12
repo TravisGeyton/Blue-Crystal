@@ -35,6 +35,9 @@ namespace BlueCrystal.Combat
         /// <summary>Innate Vulnerable N per damage type; key "all" is a floor (VoL §4). Applied Vulnerable is a condition, "Vulnerable &lt;type&gt;".</summary>
         public Dictionary<string, int>  Vulnerabilities = new Dictionary<string, int>();
         public List<ActiveCondition>    Conditions  = new List<ActiveCondition>();
+        /// <summary>Passive: every target this creature hits gains Vulnerable N [type] (save ends; highest wins). Skarrix: 5 Void.</summary>
+        public int    VulnerableOnHit;
+        public string VulnerableOnHitType;
         /// <summary>Auras this creature projects (VoL §2 auras; EnemyDef &lt;auras&gt;).</summary>
         public List<Aura>               Auras       = new List<Aura>();
         public Dictionary<string, int>  Cooldowns   = new Dictionary<string, int>();

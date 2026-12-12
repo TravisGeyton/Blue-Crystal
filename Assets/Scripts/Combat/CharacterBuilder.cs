@@ -495,7 +495,9 @@ namespace BlueCrystal.Combat
 
             // ── SLOT 1: Void ──────────────────────────────────────────────────
             // Passive: Void Step (+2 AD when moving 3+ spaces — handled in movement code)
-            // Passive 2 (Alternate Dimensional): Vulnerability 5 Void on any target hit
+            // Passive 2 (Alternate Dimensional): Vulnerability 5 Void on any target hit — live
+            // (VOL_RULES §12, RULED 2026-12-12); highest-wins, save ends (duration unstated)
+            c.VulnerableOnHit = 5; c.VulnerableOnHitType = "Void";
             // Passive 3 (Wormhole): all attack ranges +10 — already ranged so effective
 
             // AW1: Voidblast — INT vs Reflex, 1d10+STA Void (range 10)
