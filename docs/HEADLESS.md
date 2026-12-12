@@ -57,6 +57,11 @@ Each run writes to its own folder: `<outDir>\run_<yyyy-MM-dd_HH-mm-ss>_seed<seed
       "round": 2, "attacker": "...", "target": "...", "ability": "...", "damageType": "Slashing",
       "raw": 1, "resisted": 0, "absorbedByShielding": 0, "dealt": 1, "onHit": true }]
   }],
+  "injuries": [{                // every Injury Table roll this run, in order (VoL §8)
+    "encounter": 3, "round": 6, "pc": "...", "row": 31, "name": "Fractured foot", "tier": "Major",
+    "simImplemented": true }],  // false = the row's effect is not represented in the sim (RULES_GAP)
+  "pcDeathsByCause": { "Killing Blow": 1, "Life Points exhausted": 2 },
+  "pcDeaths": [{ "encounter": 3, "round": 9, "pc": "...", "cause": "Killing Blow" }],
   "partyFinal": [ /* same shape as combatants, after the last encounter */ ]
 }
 ```
@@ -67,7 +72,9 @@ Minion-on-minion kills don't pass through damage, so they don't appear.
 
 `events` keys: `"<trigger> (<Reaction|Interrupt|Free|Passive>)"` for triggered abilities,
 `"Heroic Opportunity: <name>"`, `"Defend: <name>"`, `"Defiance: <monster>"`, `"Action Recovery: <prime>"`,
-`"Aura: <aura>"`, `"Vulnerable on hit: <name>"` (Skarrix's passive) and `"Collision"`.
+`"Aura: <aura>"`, `"Vulnerable on hit: <name>"` (Skarrix's passive), `"Collision"`, and the Injury Table's
+`"Injury: …"` keys — `failed save (<row>)`, `forced attack (Easy Prey / Finish It)`, `back up (<row>)`,
+`internal bleeding tick`, `attacks the nearest creature`, `Downed PC ignored`.
 
 ## How it fits together
 

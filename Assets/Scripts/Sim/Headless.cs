@@ -168,6 +168,38 @@ namespace BlueCrystal.Sim
             }
             j.Close(']');
 
+            // Injury Table (VoL §8): every roll this run, in order
+            j.Key("injuries"); j.Open('[');
+            foreach (var i in runner.Injuries)
+            {
+                j.Open('{');
+                j.Prop("encounter", i.Encounter);
+                j.Prop("round", i.Round);
+                j.Prop("pc", i.Pc);
+                j.Prop("row", i.Row);
+                j.Prop("name", i.Name);
+                j.Prop("tier", i.Tier);
+                j.Prop("simImplemented", i.SimImplemented);
+                j.Close('}');
+            }
+            j.Close(']');
+
+            j.Key("pcDeathsByCause"); j.Open('{');
+            j.Prop(CombatRunner.DeathCauseKillingBlow, runner.PcDeaths.Count(d => d.Cause == CombatRunner.DeathCauseKillingBlow));
+            j.Prop(CombatRunner.DeathCauseLifePoints,  runner.PcDeaths.Count(d => d.Cause == CombatRunner.DeathCauseLifePoints));
+            j.Close('}');
+            j.Key("pcDeaths"); j.Open('[');
+            foreach (var d in runner.PcDeaths)
+            {
+                j.Open('{');
+                j.Prop("encounter", d.Encounter);
+                j.Prop("round", d.Round);
+                j.Prop("pc", d.Pc);
+                j.Prop("cause", d.Cause);
+                j.Close('}');
+            }
+            j.Close(']');
+
             j.Key("partyFinal"); j.Open('[');
             foreach (var c in runner.Party) WriteCombatant(j, CombatantResult.From(c));
             j.Close(']');
