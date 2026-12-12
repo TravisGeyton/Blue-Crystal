@@ -42,6 +42,15 @@ namespace BlueCrystal.Combat
         public List<Aura>               Auras       = new List<Aura>();
         public Dictionary<string, int>  Cooldowns   = new Dictionary<string, int>();
 
+        /// <summary>Injury Table rows in effect on this PC (VoL §8). Kept across encounters; each ends per its tier.</summary>
+        public List<ActiveInjury>       Injuries    = new List<ActiveInjury>();
+        /// <summary>The creature whose damage took this PC to 0 PD (the Injury Table's "the creature that Downed you").</summary>
+        public Combatant DownedBy;
+        /// <summary>The last enemy to damage this creature ("your attacker", Finish It).</summary>
+        public Combatant LastAttacker;
+        /// <summary>PCs: "Killing Blow" or "Life Points exhausted" once dead.</summary>
+        public string    DeathCause;
+
         /// <summary>
         /// Defiance — universal (VoL §8): Standard Action, CD 5, spend a Rally, recover PD = Rally value,
         /// +2 all defenses until the start of your next turn; not while Downed. Replaces Resurgence.

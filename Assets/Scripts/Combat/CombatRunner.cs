@@ -30,6 +30,10 @@ namespace BlueCrystal.Combat
 
         public List<EncounterResult> Results { get; } = new List<EncounterResult>();
         public List<Combatant>       Party   { get; private set; } = new List<Combatant>();
+        /// <summary>Every Injury Table roll this run, in order (VoL §8).</summary>
+        public List<InjuryRecord>    Injuries { get; } = new List<InjuryRecord>();
+        /// <summary>Every PC death this run, with its cause.</summary>
+        public List<PcDeathRecord>   PcDeaths { get; } = new List<PcDeathRecord>();
 
         private readonly ICombatLog    _log;
         private readonly bool          _animate;
@@ -1203,6 +1207,7 @@ namespace BlueCrystal.Combat
             if (resist > 0) _log.LogResist(target.Name, resist, dt, raw + vuln, dmg);
             if (target.Shielding > 0) { int abs=Mathf.Min(target.Shielding,dmg); target.Shielding-=abs; dmg-=abs; absorbed=abs; _log.LogStatus($"    Shield absorbs {abs}"); }
             target.CurrentPD -= dmg;
+            if (attacker != null && attacker.IsPlayerCharacter != target.IsPlayerCharacter) target.LastAttacker = attacker;
             _log.LogDamage(target.Name, dmg, dt, crit?"(CRIT)":"");
             RecordDamage(attacker, target, source, dt, raw, resist, absorbed, dmg, onHit);
             _log.UpdateCombatant(target);
@@ -1210,7 +1215,7 @@ namespace BlueCrystal.Combat
             {
                 target.CurrentPD = 0;
                 if (!target.IsPlayerCharacter) MonsterDies(target, attacker);
-                else if (!wasDowned) _log.LogDowned(target.Name);
+                else if (!wasDowned) { target.DownedBy = attacker; _log.LogDowned(target.Name); }
                 else
                 {
                     // VoL §8: damage to a Downed PC is applied and forces a death save immediately.
@@ -1489,13 +1494,66 @@ namespace BlueCrystal.Combat
             yield return null;
         }
 
-        /// <summary>d20, 11+ (VoL §8). Failure costs a Life Point (Injury Table not built, R6).</summary>
+        /// <summary>d20, 11+ (VoL §8). Failure costs a Life Point, and a Life Point lost rolls on the Injury Table.</summary>
         void DeathSave(Combatant c)
         {
             int roll=Random.Range(1,21); bool ok=roll>=11;
             _log.LogDeathSave(c.Name,roll,ok);
-            if (!ok) { c.LifePoints--; if (c.LifePoints<=0) _log.LogDeath(c.Name,false); }
+            if (!ok) LoseLifePoint(c);
             _log.UpdateCombatant(c);
+        }
+
+        /// <summary>
+        /// A Life Point lost (VoL §8, Injury Table §1). At 0 Life Points the character is dead and no
+        /// row is rolled (FLAGGED, RULES_GAP R39). Otherwise a PC rolls once on the Injury Table; NPCs and
+        /// monsters never roll.
+        /// </summary>
+        void LoseLifePoint(Combatant c)
+        {
+            if (!c.IsAlive) return;
+            c.LifePoints--;
+            _log.LogStatus($"    {c.Name} loses a Life Point ({c.LifePoints} left)");
+            if (c.LifePoints <= 0) { PcDies(c, DeathCauseLifePoints); return; }
+            if (c.IsPlayerCharacter) RollInjury(c);
+        }
+
+        public const string DeathCauseLifePoints = "Life Points exhausted";
+        public const string DeathCauseKillingBlow = "Killing Blow";
+
+        void PcDies(Combatant c, string cause)
+        {
+            c.LifePoints = 0;
+            c.DeathCause = cause;
+            _log.LogDeath(c.Name, false);
+            _log.LogStatus($"    {c.Name}: cause of death — {cause}");
+            PcDeaths.Add(new PcDeathRecord { Encounter = _cur?.Index ?? 0, Round = _round, Pc = c.Name, Cause = cause });
+        }
+
+        /// <summary>The Injury Table: d89, equal weights (VOL_INJURY_TABLE §1). The row resolves at once.</summary>
+        void RollInjury(Combatant c)
+        {
+            int d = Random.Range(1, InjuryTable.Die + 1);
+            var row = InjuryTable.Row(d);
+            Injuries.Add(new InjuryRecord
+            {
+                Encounter = _cur?.Index ?? 0, Round = _round, Pc = c.Name, Row = row.row, Name = row.label,
+                Tier = row.tier, SimImplemented = row.simImplemented,
+            });
+            _log.LogStatus($"    [INJURY] {c.Name}: d{InjuryTable.Die}({d}) {row.label} [{row.tier}] — {row.logText.Replace("{pc}", c.Name)}" +
+                           (row.simImplemented ? "" : " (not in the sim)"));
+            ApplyInjury(c, row);
+        }
+
+        void ApplyInjury(Combatant c, InjuryDef row)
+        {
+            if (row.special == "KillingBlow") { PcDies(c, DeathCauseKillingBlow); return; }
+            c.Injuries.Add(new ActiveInjury { Def = row, Encounter = _cur?.Index ?? 0, Round = _round, DownedBy = c.DownedBy });
+            // "Suffer one failed death save now": a Life Point and another roll (recursion allowed, RULED)
+            for (int i = 0; i < row.failedDeathSaves && c.IsAlive; i++)
+            {
+                _log.LogStatus($"    {c.Name} suffers a failed death save ({row.label})");
+                LoseLifePoint(c);
+            }
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -1815,6 +1873,19 @@ namespace BlueCrystal.Combat
             MaxPD   = c.MaxPD,
             Rallies = c.Rallies,
         };
+    }
+
+    public class InjuryRecord
+    {
+        public int    Encounter, Round, Row;
+        public string Pc, Name, Tier;
+        public bool   SimImplemented;
+    }
+
+    public class PcDeathRecord
+    {
+        public int    Encounter, Round;
+        public string Pc, Cause;
     }
 
     public class LowDamageAttack

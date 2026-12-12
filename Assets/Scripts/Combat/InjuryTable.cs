@@ -31,4 +31,18 @@ namespace BlueCrystal.Combat
             Rows = all.OrderBy(d => d.row).ToList();
         }
     }
+
+    /// <summary>An Injury Table row in effect on a PC.</summary>
+    public class ActiveInjury
+    {
+        public InjuryDef Def;
+        /// <summary>When it was rolled.</summary>
+        public int       Encounter, Round;
+        /// <summary>The creature that Downed the PC when it was rolled (boons, phobia, Exaggerated wound).</summary>
+        public Combatant DownedBy;
+        /// <summary>A one-shot effect (a "next" boon or death-save bonus) has been used.</summary>
+        public bool      Used;
+
+        public override string ToString() => Def.label;
+    }
 }
