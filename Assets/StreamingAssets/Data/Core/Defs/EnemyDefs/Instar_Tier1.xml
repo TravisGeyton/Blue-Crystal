@@ -69,6 +69,7 @@
       <li>
         <name>Scatter</name>
         <triggerCondition>OnDeath</triggerCondition>
+        <action>Free</action>  <!-- RULED 2026-12-12 (VOL_RULES §12) -->
         <description>Before dying, shift 1 space. Allies must spend an action to pursue.</description>
         <effects>
           <li>Slide1</li>
@@ -135,7 +136,9 @@
     <triggeredAbilities>
       <li>
         <name>Alert Pheromone</name>
-        <triggerCondition>OnHit</triggerCondition>
+        <!-- OnHitBy = when this creature is hit ("When hit"); OnHit = when it hits (Rally the Swarm) -->
+        <triggerCondition>OnHitBy</triggerCondition>
+        <action>Free</action>  <!-- RULED 2026-12-12 (VOL_RULES §12) -->
         <description>When hit: all Instar within 10 spaces gain +2 Initiative and may shift 1 space as a Free Action.</description>
         <effects></effects>
       </li>
@@ -218,6 +221,7 @@
       <li>
         <name>Carapace Brace</name>
         <triggerCondition>OnForcedMovement</triggerCondition>
+        <action>Passive</action>  <!-- RULED 2026-12-12 (VOL_RULES §12) -->
         <description>When pushed, pulled, or slid: reduce the forced movement by 2 spaces.</description>
         <effects></effects>
       </li>
@@ -298,6 +302,7 @@
       <li>
         <name>Press the Line</name>
         <triggerCondition>OnAdjacentAllyKilled</triggerCondition>
+        <action>Reaction</action>  <!-- RULED 2026-12-12 (VOL_RULES §12) -->
         <description>When an adjacent Instar ally is killed: immediately shift 1 space toward the attacker and make a free Blade Strike.</description>
         <effects></effects>
       </li>
@@ -382,6 +387,7 @@
       <li>
         <name>Press the Line</name>
         <triggerCondition>OnAdjacentAllyKilled</triggerCondition>
+        <action>Reaction</action>  <!-- RULED 2026-12-12 (VOL_RULES §12) -->
         <description>When an adjacent Instar ally is killed: immediately shift 1 space toward the attacker and make a free Blade Strike.</description>
         <effects></effects>
       </li>

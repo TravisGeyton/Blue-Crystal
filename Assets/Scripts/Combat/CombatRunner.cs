@@ -42,6 +42,9 @@ namespace BlueCrystal.Combat
         private List<Combatant> _all = new List<Combatant>();
         /// <summary>The current round (Immediate Actions: one per creature per round).</summary>
         private int             _round;
+        /// <summary>Initiative scores this encounter; Alert Pheromone raises them and turn order re-sorts at the next round.</summary>
+        private readonly Dictionary<Combatant, int> _initScore = new Dictionary<Combatant, int>();
+        private bool            _initDirty;
         /// <summary>Creatures that have made their one Opportunity Attack during the current turn.</summary>
         private readonly HashSet<Combatant> _oaUsedThisTurn = new HashSet<Combatant>();
 
@@ -210,6 +213,8 @@ namespace BlueCrystal.Combat
             var initiative = all
                 .Select(c => (c, Random.Range(1,21) + c.Initiative))
                 .OrderByDescending(x => x.Item2).ToList();
+            _initScore.Clear(); _initDirty = false;
+            foreach (var (c, roll) in initiative) _initScore[c] = roll;
 
             _log.AddLogLine("== INITIATIVE ===========================================", Color.white);
             foreach (var (c, roll) in initiative)
@@ -226,6 +231,13 @@ namespace BlueCrystal.Combat
                 _round = round;
                 _log.SetRound(round);
                 _log.LogRound(round);
+                // Alert Pheromone: raised Initiative re-sorts turn order from the next round (VOL_RULES §12)
+                if (_initDirty)
+                {
+                    _initDirty = false;
+                    initiative = initiative.Select(x => (x.c, _initScore[x.c])).OrderByDescending(x => x.Item2).ToList();
+                    _log.AddLogLine("  [INITIATIVE] re-sorted: " + string.Join(", ", initiative.Select(x => $"{x.c.Name} {x.Item2}")), Color.gray);
+                }
                 yield return Wait(ActionDelay);
 
                 foreach (var (combatant, _) in initiative)
@@ -938,6 +950,7 @@ namespace BlueCrystal.Combat
                     if (target.IsMinion) { target.CurrentPD=0; target.LifePoints=0; _log.LogDeath(target.Name,true); _grid.Remove(target); }
                     else ApplyDamage(target, ability.FixedDamage, ability.DamageType, false, attacker, ability.Name, true);
                     FireTriggers(attacker, "OnHit", target);
+                    FireTriggers(target, "OnHitBy", attacker);
                     if (ability.IsMeleeStrike) FireTriggers(target, "OnMeleeHit", attacker);
                 }
                 else
@@ -1046,7 +1059,9 @@ namespace BlueCrystal.Combat
                         string mt  = fm.Groups[1].Value;
                         int spaces = fm.Groups[2].Value.Length > 0 ? int.Parse(fm.Groups[2].Value) : 1;
                         var src = _grid.GetPosition(attacker);
-                        int moved = _grid.ForcedMove(t, src, mt, spaces, out int prevented, out var blocker);
+                        if (!t.HasCondition("Restrained")) spaces = Mathf.Max(0, spaces - ForcedMoveReduction(t, attacker));
+                        int moved = 0, prevented = 0; Combatant blocker = null;
+                        if (spaces > 0) moved = _grid.ForcedMove(t, src, mt, spaces, out prevented, out blocker);
                         if (moved > 0) _log.LogStatus($"    {t.Name} {(mt == "Slide" ? "slid" : mt.ToLower() + "ed")} {moved} space(s).");
                         else if (t.HasCondition("Restrained")) _log.LogStatus($"    {t.Name} is Restrained: can't be force-moved.");
                         if (prevented > 0) Collision(t, blocker, prevented, attacker);
@@ -1056,6 +1071,7 @@ namespace BlueCrystal.Combat
                 // Triggers on the hit resolve after it (VoL §5): the attacker's own (Rally the Swarm),
                 // then each creature struck by a melee attack (Corrosive Shell)
                 FireTriggers(attacker, "OnHit", target);
+                foreach (var t in targets) FireTriggers(t, "OnHitBy", attacker);   // "When hit" (Alert Pheromone)
                 if (ability.IsMeleeStrike)
                     foreach (var t in targets) FireTriggers(t, "OnMeleeHit", attacker);
 
@@ -1175,7 +1191,7 @@ namespace BlueCrystal.Combat
             if (target.CurrentPD <= 0)
             {
                 target.CurrentPD = 0;
-                if (!target.IsPlayerCharacter) { target.LifePoints=0; _log.LogDeath(target.Name,target.IsMinion); _log.MarkDead(target); _grid.Remove(target); }
+                if (!target.IsPlayerCharacter) MonsterDies(target, attacker);
                 else if (!wasDowned) _log.LogDowned(target.Name);
                 else
                 {
@@ -1210,6 +1226,45 @@ namespace BlueCrystal.Combat
         /// no save. Crushing (VoL §5). The sim's grid edge is not a wall — movement just stops there.
         /// Falling needs elevation, which the grid doesn't have.
         /// </summary>
+        /// <summary>
+        /// A monster at 0 PD dies: its OnDeath triggers fire first ("before dying" — Scatter), then it is
+        /// removed, then each living ally that was adjacent gets its OnAdjacentAllyKilled trigger (Press the Line).
+        /// </summary>
+        void MonsterDies(Combatant m, Combatant killer)
+        {
+            FireTriggers(m, "OnDeath", killer);
+            bool placed = _grid.TryGetPosition(m, out var at);
+            m.LifePoints = 0;
+            _log.LogDeath(m.Name, m.IsMinion);
+            _log.MarkDead(m);
+            _grid.Remove(m);
+            if (!placed) return;
+            foreach (var ally in _all.Where(a => a.IsAlive && a.IsPlayerCharacter == m.IsPlayerCharacter &&
+                                                 _grid.TryGetPosition(a, out var ap) && ap.DistanceTo(at) <= 1).ToList())
+                FireTriggers(ally, "OnAdjacentAllyKilled", killer);
+        }
+
+        /// <summary>
+        /// Carapace Brace: forced movement against `t` is shorter by the highest OnForcedMovement reduction it
+        /// can use now (a Passive always; an Immediate only if it has one left this round).
+        /// </summary>
+        int ForcedMoveReduction(Combatant t, Combatant source)
+        {
+            int best = 0; CombatAbility used = null;
+            foreach (var ab in t.Triggered.Where(a => a.Trigger == "OnForcedMovement" && a.ForcedMoveReduction > best))
+            {
+                bool ok = ab.TriggerAction is TriggerAction.Passive or TriggerAction.Free
+                    ? t.IsAlive && !t.IsDowned
+                    : CanTakeImmediate(t);
+                if (ok) { best = ab.ForcedMoveReduction; used = ab; }
+            }
+            if (used == null) return 0;
+            if (used.TriggerAction is TriggerAction.Reaction or TriggerAction.Interrupt) t.ImmediateUsedRound = _round;
+            Count($"{used.Name} ({used.TriggerAction})");
+            _log.LogStatus($"    [{used.TriggerAction.ToString().ToUpper()}] {t.Name}: {used.Name} — forced movement {best} shorter");
+            return best;
+        }
+
         const string CollisionType = "Crushing";
 
         void Collision(Combatant moved, Combatant blocker, int prevented, Combatant source)
@@ -1265,16 +1320,17 @@ namespace BlueCrystal.Combat
                 if (ab.Trigger != trigger) continue;
                 if (only != null && ab.TriggerAction != only) continue;
                 if (ab.TriggerAction == TriggerAction.Interrupt && only == null) continue;   // interrupts fire before, not after
-                if (ab.TriggerAction == TriggerAction.Free)
+                if (ab.TriggerAction == TriggerAction.Free || ab.TriggerAction == TriggerAction.Passive)
                 {
-                    if (!owner.IsAlive || owner.IsDowned) continue;
+                    // OnDeath fires as the creature dies ("before dying"), at 0 PD
+                    if (!owner.IsAlive || (owner.IsDowned && trigger != "OnDeath")) continue;
                 }
                 else
                 {
                     if (!CanTakeImmediate(owner)) continue;
                     owner.ImmediateUsedRound = _round;
                 }
-                string kind = ab.TriggerAction == TriggerAction.Free ? "FREE" : ab.TriggerAction.ToString().ToUpper();
+                string kind = ab.TriggerAction.ToString().ToUpper();
                 _log.LogStatus($"    [{kind}] {owner.Name}: {ab.Name}");
                 Count($"{ab.Name} ({ab.TriggerAction})");
                 ResolveTriggered(owner, ab, other);
@@ -1283,6 +1339,43 @@ namespace BlueCrystal.Combat
 
         void ResolveTriggered(Combatant owner, CombatAbility ab, Combatant other)
         {
+            // +N Initiative to the owner and its allies within range; turn order re-sorts next round
+            if (ab.InitiativeGain > 0 && _grid.TryGetPosition(owner, out var ip))
+                foreach (var a in _all.Where(a => a.IsAlive && a.IsPlayerCharacter == owner.IsPlayerCharacter &&
+                                                  _initScore.ContainsKey(a) && _grid.TryGetPosition(a, out var ap) &&
+                                                  ap.DistanceTo(ip) <= ab.AllyShiftRadius))
+                {
+                    _initScore[a] += ab.InitiativeGain;
+                    _initDirty = true;
+                    _log.LogStatus($"      {a.Name}: +{ab.InitiativeGain} Initiative (now {_initScore[a]}, from next round)");
+                }
+
+            // The owner shifts (a Combat Maneuver: never provokes) toward or away from whoever caused it
+            if (ab.SelfShift > 0 && other != null && _grid.TryGetPosition(other, out var otherPos) && _grid.IsOnGrid(owner))
+            {
+                var path = ab.SelfShiftToward
+                    ? _grid.MoveToward(owner, otherPos, ab.SelfShift, 1)
+                    : _grid.MoveAwayFrom(owner, otherPos, ab.SelfShift, int.MaxValue);
+                if (path.Count > 0)
+                {
+                    _log.LogStatus($"      {owner.Name} shifts {path.Count} {(ab.SelfShiftToward ? "toward" : "away from")} {other.Name}");
+                    Visual?.UpdateToken(owner);
+                }
+            }
+
+            // A free attack against whoever caused it, if in reach (Press the Line: a free Blade Strike)
+            if (!string.IsNullOrEmpty(ab.FreeAttack) && other != null && other.IsAlive && _grid.IsOnGrid(other))
+            {
+                var atk = owner.AtWills.FirstOrDefault(a => a.Name == ab.FreeAttack);
+                if (atk != null && owner.IsAlive && !owner.IsDowned && InReach(owner, other, atk.Reach))
+                {
+                    _log.LogStatus($"      {owner.Name} makes a free {atk.Name} against {other.Name}");
+                    var mates = _all.Where(a => a.IsAlive && a != owner && a.IsPlayerCharacter == owner.IsPlayerCharacter).ToList();
+                    Drain(ResolveAttack(owner, other, atk, mates, _grid.HasFlankingBonus(owner, other, mates)));
+                }
+                else if (atk != null) _log.LogStatus($"      {owner.Name}: {other.Name} is out of reach for {ab.FreeAttack}");
+            }
+
             // Damage with no attack roll: "the attacker takes INT Acid damage"
             int amt = ab.FixedDamage > 0 ? ab.FixedDamage
                     : !string.IsNullOrEmpty(ab.DamageStat) ? GetStat(owner, ab.DamageStat) : 0;
@@ -1318,7 +1411,15 @@ namespace BlueCrystal.Combat
         static readonly System.Text.RegularExpressions.Regex TriggerDamageText =
             new System.Text.RegularExpressions.Regex(@"\b(\d+|POW|AGI|STA|INT|CUN|PER) (\w+) damage");
         static readonly System.Text.RegularExpressions.Regex AllyShiftText =
-            new System.Text.RegularExpressions.Regex(@"within (\d+) spaces may shift (\d+) space", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            new System.Text.RegularExpressions.Regex(@"within (\d+) spaces[^.]*? may shift (\d+) space", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex InitiativeText =
+            new System.Text.RegularExpressions.Regex(@"within (\d+) spaces gain \+(\d+) Initiative", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex SelfShiftText =
+            new System.Text.RegularExpressions.Regex(@"(?<!may )\bshift (\d+) spaces?( toward the attacker)?", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex FreeAttackText =
+            new System.Text.RegularExpressions.Regex(@"make a free ([A-Z][\w ]*?)\.");
+        static readonly System.Text.RegularExpressions.Regex ForcedReduceText =
+            new System.Text.RegularExpressions.Regex(@"reduce the forced movement by (\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         /// <summary>
         /// A monster triggered ability from its def. Action type from the text: "Immediate Interrupt",
@@ -1333,7 +1434,8 @@ namespace BlueCrystal.Combat
                 Name          = e.name,
                 Description   = d,
                 Trigger       = e.triggerCondition,
-                TriggerAction = d.IndexOf("Interrupt", System.StringComparison.OrdinalIgnoreCase) >= 0 ? TriggerAction.Interrupt
+                TriggerAction = !string.IsNullOrEmpty(e.action) ? (TriggerAction)System.Enum.Parse(typeof(TriggerAction), e.action)
+                              : d.IndexOf("Interrupt", System.StringComparison.OrdinalIgnoreCase) >= 0 ? TriggerAction.Interrupt
                               : d.IndexOf("as a free action", System.StringComparison.OrdinalIgnoreCase) >= 0 ? TriggerAction.Free
                               : TriggerAction.Reaction,
             };
@@ -1345,6 +1447,19 @@ namespace BlueCrystal.Combat
             }
             var s = AllyShiftText.Match(d);
             if (s.Success) { ab.AllyShiftRadius = int.Parse(s.Groups[1].Value); ab.AllyShiftSpaces = int.Parse(s.Groups[2].Value); }
+            var ini = InitiativeText.Match(d);
+            if (ini.Success) { ab.AllyShiftRadius = int.Parse(ini.Groups[1].Value); ab.InitiativeGain = int.Parse(ini.Groups[2].Value); }
+            var self = SelfShiftText.Match(d);
+            if (!s.Success && self.Success) { ab.SelfShift = int.Parse(self.Groups[1].Value); ab.SelfShiftToward = self.Groups[2].Success; }
+            var fa = FreeAttackText.Match(d);
+            if (fa.Success)
+            {
+                ab.FreeAttack = fa.Groups[1].Value.Trim();
+                if (!def.atWillAbilities.Any(a => a.name == ab.FreeAttack))
+                    throw new System.InvalidOperationException($"{def.defName} '{e.name}': free attack '{ab.FreeAttack}' is not one of its at-wills");
+            }
+            var fr = ForcedReduceText.Match(d);
+            if (fr.Success) ab.ForcedMoveReduction = int.Parse(fr.Groups[1].Value);
             return ab;
         }
 

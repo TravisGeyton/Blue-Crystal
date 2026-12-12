@@ -304,7 +304,12 @@ namespace BlueCrystal.Defs
             if (IsMinion)
                 DamageTypes.Require(minionDamageType, $"{where} minionDamageType");
             foreach (var a in atWillAbilities)      a.damageTypes = DamageFormula.Types(a.damageFormula, $"{where} ability '{a.name}'");
-            foreach (var a in triggeredAbilities)   a.damageTypes = DamageFormula.Types(a.damageFormula, $"{where} ability '{a.name}'");
+            foreach (var a in triggeredAbilities)
+            {
+                a.damageTypes = DamageFormula.Types(a.damageFormula, $"{where} ability '{a.name}'");
+                if (a.action != "" && System.Array.IndexOf(EnemyAbilityEntry.TriggerActions, a.action) < 0)
+                    throw new System.FormatException($"{where} triggered '{a.name}': unknown <action> '{a.action}'. Valid: {string.Join(", ", EnemyAbilityEntry.TriggerActions)}");
+            }
             foreach (var a in rechargeAbilities)    a.damageTypes = DamageFormula.Types(a.damageFormula, $"{where} ability '{a.name}'");
             foreach (var a in auras)
             {
@@ -341,6 +346,9 @@ namespace BlueCrystal.Defs
         public List<string> damageTypes = new List<string>();
         public List<string> effects = new List<string>();
         public string triggerCondition; // For triggered abilities only
+        /// <summary>Triggered only: Reaction | Interrupt | Free | Passive. Empty = read from the description (VoL §5).</summary>
+        public string action;
+        public static readonly string[] TriggerActions = { "Reaction", "Interrupt", "Free", "Passive" };
         public string description;
 
         public static EnemyAbilityEntry FromXml(XElement el)
@@ -351,6 +359,7 @@ namespace BlueCrystal.Defs
                 attackFormula    = el.Element("attackFormula")?.Value ?? "",
                 damageFormula    = el.Element("damageFormula")?.Value ?? "",
                 triggerCondition = el.Element("triggerCondition")?.Value ?? "",
+                action           = el.Element("action")?.Value.Trim() ?? "",
                 description      = el.Element("description")?.Value ?? "",
             };
             var effectsEl = el.Element("effects");

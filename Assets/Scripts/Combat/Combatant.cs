@@ -265,9 +265,10 @@ namespace BlueCrystal.Combat
     /// How a triggered ability is taken (VoL §5). Interrupt and Reaction are Immediate Actions: one per
     /// round, never on your own turn; an Interrupt resolves before its trigger, a Reaction after. A
     /// trigger that names no action type is a Reaction. "As a free action" = Free: every time, own turn
-    /// included, no limit (RULED 2026-12-09).
+    /// included, no limit (RULED 2026-12-09). Passive: no action at all, always on, no limit (Carapace
+    /// Brace, RULED 2026-12-12). A def may state the type with &lt;action&gt;; that wins over the text.
     /// </summary>
-    public enum TriggerAction { Reaction, Interrupt, Free }
+    public enum TriggerAction { Reaction, Interrupt, Free, Passive }
 
     /// <summary>How a condition ends (VoL §3, §7). Nothing ends "at end of round".</summary>
     public enum ConditionEnd
@@ -324,6 +325,15 @@ namespace BlueCrystal.Combat
         public TriggerAction TriggerAction;
         /// <summary>Triggered: allies within this many spaces may shift AllyShiftSpaces (Rally the Swarm).</summary>
         public int           AllyShiftRadius, AllyShiftSpaces;
+        /// <summary>Triggered: the owner and its allies within AllyShiftRadius gain +N Initiative, re-sorted from the next round (Alert Pheromone).</summary>
+        public int           InitiativeGain;
+        /// <summary>Triggered: the owner shifts N spaces — toward the creature that caused it, or away (Press the Line / Scatter).</summary>
+        public int           SelfShift;
+        public bool          SelfShiftToward;
+        /// <summary>Triggered: the owner makes this at-will as a free attack against the creature that caused it (Press the Line).</summary>
+        public string        FreeAttack;
+        /// <summary>Triggered (OnForcedMovement): forced movement against the owner is N spaces shorter (Carapace Brace).</summary>
+        public int           ForcedMoveReduction;
 
         /// <summary>Monsters: hits more than one target (burst/blast) — −2 to hit, ×0.75 damage (VoL §2).</summary>
         public bool   MultiTarget;
