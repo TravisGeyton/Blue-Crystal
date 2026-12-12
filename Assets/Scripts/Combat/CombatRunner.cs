@@ -816,16 +816,18 @@ namespace BlueCrystal.Combat
             string behaviourKey = def?.aiBehaviour ?? "Aggressive";
             var ai = AIBehaviourRegistry.Get(behaviourKey);
 
-            // Downed PCs are targets like any other (RULES_GAP X.8): Downed = Helpless, so every hit crits
+            // Downed PCs are legal targets (RULES_GAP X.8), but the AI leaves them alone while a standing
+            // PC is within reach this turn (MonsterTargets — the sim's tactics, not a rule)
             var liveParty = party.Where(p=>p.IsAlive).ToList();
             if (!liveParty.Any()) yield break;
+            var targets = MonsterTargets(actor, liveParty);
 
-            var decision = ai.Decide(actor, _grid, liveParty,
+            var decision = ai.Decide(actor, _grid, targets,
                 enemies.Where(e=>e.IsAlive&&e!=actor).ToList());
 
             // Feared: it already fled; it may still attack from where it stands, never moving closer
             if (turn.FearedOf != null && decision.Action != AIDecision.ActionType.Attack)
-                decision = AIDecision.MakeAttack(_grid.GetNearest(actor, liveParty),
+                decision = AIDecision.MakeAttack(_grid.GetNearest(actor, targets),
                     AIUtil.BestAbility(actor), "Feared — attacks from where it stands if it can");
 
             _log.LogStatus($"  [{behaviourKey}] {actor.Name}: {decision.Reasoning}");
@@ -845,7 +847,8 @@ namespace BlueCrystal.Combat
                 case AIDecision.ActionType.Attack:
                     if (decision.Target != null && decision.Ability != null)
                         yield return Run(Engage(actor, decision.Ability, decision.Target, allies, party, turn,
-                            inReach => inReach.OrderBy(p => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(p)))
+                            inReach => inReach.OrderBy(p => p.IsDowned)   // standing first (sim tactics)
+                                              .ThenBy(p => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(p)))
                                               .FirstOrDefault()));
                     break;
 
@@ -877,7 +880,8 @@ namespace BlueCrystal.Combat
                 var ability = AIUtil.BestAbility(actor);
                 if (ability == null) break;
                 var foe = party.Where(p => p.IsAlive && InReach(actor, p, ability.Reach))
-                               .OrderBy(p => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(p))).FirstOrDefault();
+                               .OrderBy(p => p.IsDowned)   // a standing PC in reach before a Downed one (sim tactics)
+                               .ThenBy(p => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(p))).FirstOrDefault();
                 if (foe == null) { _log.LogStatus($"    [{actor.Tier}] {actor.Name}: no target in reach for attack {i + 1}"); break; }
                 _log.LogStatus($"    [{actor.Tier}] {actor.Name} attack {i + 1} of {attacks}: {ability.Name}");
                 if (ability.ProvokesWhenAdjacent &&
@@ -887,6 +891,20 @@ namespace BlueCrystal.Combat
                 Visual?.HighlightAttack(foe);
                 yield return Run(ResolveAttack(actor, foe, ability, allies, flanking));
             }
+        }
+
+        /// <summary>
+        /// THE SIM'S CHOICE, NOT A RULE: who a monster considers attacking this turn. Hitting a Downed PC is
+        /// legal (and always crits), but a monster spends no attack on one while a standing PC is within
+        /// reach this turn (grid distance ≤ Speed + reach of its chosen ability). It attacks the Downed only
+        /// when no standing PC is reachable, or when none is left standing — killing them ends the fight.
+        /// </summary>
+        List<Combatant> MonsterTargets(Combatant actor, List<Combatant> liveParty)
+        {
+            var standing = liveParty.Where(p => !p.IsDowned && _grid.IsOnGrid(p)).ToList();
+            if (standing.Count == 0 || !_grid.TryGetPosition(actor, out var at)) return liveParty;
+            int reach = (AIUtil.BestAbility(actor)?.Reach ?? 1) + actor.EffectiveSpeed;
+            return standing.Any(p => at.DistanceTo(_grid.GetPosition(p)) <= reach) ? standing : liveParty;
         }
 
         // ── Attack Resolution ─────────────────────────────────────────────────
