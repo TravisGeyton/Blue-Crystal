@@ -42,7 +42,7 @@ Defence = 14 + (level − 1) + floor(attribute ÷ 5)
 
 **A monster's defenses, PD, attack bonuses and damage derive from Level (L), Role and Tier** — never
 from its attributes. **Its attributes are real and still used** wherever a rule or ability names them:
-Life Points = STA, "Ongoing INT Acid" means its INT, skill checks, attribute-keyed riders. **Its gear
+"Ongoing INT Acid" means its INT, skill checks, attribute-keyed riders. **Its gear
 is flavour** (`VoL_Conversion_Baseline` §8a). (Corrected 2026-12-09 — the first version of this file
 said attributes were flavour, which is wrong; code that zeroed monster attributes must be reverted.)
 `STEP = floor((L − 1) / 8)`.
@@ -208,10 +208,14 @@ Shaken, Surprised, Invisible. `Dying` in the old table is **stale**: the state i
   defenses until the start of your next turn. Cannot be used while Downed. (Replaces 4E Second Wind.)
 - **Between encounters:** each character may spend any number of Rallies at base value, no action.
   **Never automatic** — always the player's choice.
+- **Life Points (PCs only) = 3 + floor(STA ÷ 5)** — RULED 2026-12-16. **Monsters have no Life
+  Points: at 0 PD they die.** (The Baseline's "Life Points = STA" line is retired.)
 - **Downed** (PD 0): Downed + **Helpless**. Every turn a **death save** (d20, 11+). Success: nothing
-  changes — still Downed, still Helpless. Failure: **roll on the Injury Table**, which resolves it (up,
-  crippled, or dead). Being healed while Downed skips the table. There is no stabilise state and no
-  three-strikes.
+  changes — still Downed, still Helpless. Failure: lose a Life Point and **roll on the Injury Table**.
+  A row that does not bring you up leaves you Downed and still saving. The Life Point that reaches
+  zero is death — no roll. Being healed while Downed skips the table. There is no stabilise state and
+  no three-strikes. (RULED 2026-12-16.)
+- **Attributes never drop below 1** from any condition or injury penalty (RULED 2026-12-16).
 - **Damage while Downed — RULED 2026-12-09:** damage to a Downed character is applied normally (it
   is not discarded), and being damaged while Downed **forces a death save immediately**, in addition to
   the one every turn. A failed forced save works like any failed death save (Life Point loss → Injury

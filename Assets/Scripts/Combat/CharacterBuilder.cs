@@ -40,6 +40,9 @@ namespace BlueCrystal.Combat
         /// <summary>Rallies per Expedition = 5 + highest attribute ÷ 3.</summary>
         public static int Rallies(int highestAttribute) => 5 + highestAttribute / 3;
 
+        /// <summary>Life Points (PCs only) = 3 + floor(STA ÷ 5) (VoL §8, RULED 2026-12-16).</summary>
+        public static int LifePoints(int sta) => 3 + sta / 5;
+
         /// <summary>Attribute points at level L: 6 × 1 base + 6 species + 2 free + 2 per level after the first.</summary>
         public static int AttributePoints(int level) => 6 + 6 + 2 + 2 * (level - 1);
 
@@ -221,7 +224,7 @@ namespace BlueCrystal.Combat
             int highest  = new[] { c.POW, c.AGI, c.STA, c.INT, c.CUN, c.PER }.Max();
             c.RallyValue = PcFormula.RallyValue(c.MaxPD);
             c.Rallies    = PcFormula.Rallies(highest);
-            c.LifePoints = c.STA;
+            c.LifePoints = PcFormula.LifePoints(c.STA);
         }
 
         static int S(Combatant c, string stat) => stat switch

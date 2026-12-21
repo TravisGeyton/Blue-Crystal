@@ -128,14 +128,15 @@ namespace BlueCrystal.Defs
         public int epCost;
 
         // ── Stats ─────────────────────────────────────────────────────────────
-        // Attributes are live (VoL §2): Life Points = STA, and any rule or ability that names one
+        // Attributes are live (VoL §2): any rule or ability that names one
         // ("Ongoing INT Acid") reads it. They never feed defenses, PD, attack or damage.
 
         public int pow, agi, sta, intel, cun, per;
 
         // ── Legacy numbers: FLAVOUR ONLY ──────────────────────────────────────
         // Defenses, pd and lifePoints are not read by combat: MonsterMath derives defenses and PD
-        // from level + role + tier, and Life Points = STA (VoL §2). Kept so the defs still load.
+        // from level + role + tier (VoL §2), and monsters have no Life Points (VoL §8, RULED
+        // 2026-12-16). Kept so the defs still load.
 
         public int ad;
         public int reflex;
@@ -149,7 +150,7 @@ namespace BlueCrystal.Defs
         /// </summary>
         public int pd;
 
-        /// <summary>Life Points (= STA for standard enemies).</summary>
+        /// <summary>Not read: monsters have no Life Points (VoL §8, RULED 2026-12-16). Flavour, like pd.</summary>
         public int lifePoints;
 
         // ── Movement ──────────────────────────────────────────────────────────

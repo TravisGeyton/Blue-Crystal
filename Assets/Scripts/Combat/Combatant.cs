@@ -18,7 +18,11 @@ namespace BlueCrystal.Combat
 
         public int POW, AGI, STA, INT, CUN, PER;
         public int AD, Reflex, Moxie, Metal;
-        public int MaxPD, CurrentPD, LifePoints, Rallies, RallyValue, Shielding;
+        public int MaxPD, CurrentPD, Rallies, RallyValue, Shielding;
+        /// <summary>PCs only: 3 + floor(STA ÷ 5) (VoL §8, RULED 2026-12-16). Monsters have none — at 0 PD they die.</summary>
+        public int LifePoints;
+        /// <summary>Set when the creature dies: a monster at 0 PD, a PC at 0 Life Points or on a Killing Blow.</summary>
+        public bool Dead;
         public int Speed;
 
         public List<CombatAbility>      AtWills     = new List<CombatAbility>();
@@ -71,7 +75,7 @@ namespace BlueCrystal.Combat
 
         public bool IsDowned   => CurrentPD <= 0;
         public bool IsBloodied => CurrentPD <= MaxPD / 2;
-        public bool IsDead     => LifePoints <= 0;
+        public bool IsDead     => Dead;
         public bool IsAlive    => !IsDead;
         /// <summary>Added to the d20 initiative roll. PCs: floor(PER ÷ 3) (VoL §1); set by the builders.</summary>
         public int  Initiative;
@@ -110,6 +114,7 @@ namespace BlueCrystal.Combat
         /// Attribute modifiers from conditions (VoL_Conditions): Fatigued −2 POW and AGI; Deafened −4 PER.
         /// Read wherever an attribute is read in combat (attack rolls, damage, abilities that name it) —
         /// not fed back into the defenses, PD or Initiative derived at build time (RULES_GAP R40).
+        /// The penalised attribute never drops below 1 (RULED 2026-12-16; floored in CombatRunner.GetStat).
         /// </summary>
         public int ConditionStatMod(string stat)
             => stat switch

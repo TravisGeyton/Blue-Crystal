@@ -408,9 +408,9 @@
   <InjuryDef>
     <defName>Injury_45_PulledThigh</defName><label>Pulled thigh</label><row>45</row><sheetRow>49</sheetRow>
     <tier>Injury</tier><group>Injury</group>
-    <description>−2 to saves vs being knocked Prone; forced movement against you grants a save, taken at −2.</description>
+    <description>−2 to saves vs being knocked Prone.</description>
     <logText>{pc} pulls a thigh muscle.</logText>
-    <simImplemented>true</simImplemented><notInSim>the forced-movement save (no rule says what that save does; RULES_GAP)</notInSim>
+    <simImplemented>true</simImplemented>
     <proneSaveMod>-2</proneSaveMod>
   </InjuryDef>
 

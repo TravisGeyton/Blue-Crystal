@@ -18,6 +18,9 @@ is superseded; its §1 Downed loop stands and is repeated here.*
 - **Recursion is allowed** (RULED 2026-12-12): a row that says "suffer one failed death save" costs a
   Life Point and triggers another roll, which may chain.
 - **The die is the row count: d89, equal weights.** Weights can be added after playtesting.
+- **Life Points = 3 + floor(STA ÷ 5)** (RULED 2026-12-16). The Life Point that reaches zero is death
+  and rolls nothing. Monsters have no Life Points. A row that does not bring you up leaves you Downed
+  and still making death saves.
 
 ## 2. Time, recovery and who heals you
 
@@ -128,7 +131,7 @@ Numbers in brackets are the row's position on Travis's original d100 sheet.
 | 42 | Sprained wrist [46] | −2 attacks with hand-held weapons |
 | 43 | Sprained ankle [47] | Speed halved; Running = Reflex save or Prone |
 | 44 | Pulled bicep [48] | −2 POW checks |
-| 45 | Pulled thigh [49] | −2 to saves vs being knocked Prone; forced movement against you grants a save, taken at −2 |
+| 45 | Pulled thigh [49] | −2 to saves vs being knocked Prone |
 
 ### Severe mental trauma
 

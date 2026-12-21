@@ -39,8 +39,8 @@ can't fire — no PC has an Immediate Action.
 **Sim after the Injury Table (not retuned):** seed 42 — wins 2 of 3, wiped in encounter 3, mean 13.0 rounds
 (pass 5: 12.7); 13 injuries rolled, PC deaths 1 Killing Blow + 3 Life Points exhausted. Seed 7 — wins 1 of 2,
 wiped in encounter 2, mean 16.0 (17.0); 20 injuries, deaths 1 + 3. Attacks on Downed PCs 18 % / 37 % of monster
-attacks (34 % / 39 %): on seed 42 Mosskin's Exaggerated wound kept the Champion off them. **Vorn has 1 Life Point
-and Skarrix 2 (Life Points = STA), so Vorn dies on his first failed death save and never rolls on the table (R41).**
+attacks (34 % / 39 %): on seed 42 Mosskin's Exaggerated wound kept the Champion off them. Vorn had 1 Life Point
+and Skarrix 2 (Life Points = STA) — superseded in pass 6b (R41).
 
 ### Injury rows the sim can't represent (`simImplemented=false`, 23)
 
@@ -55,9 +55,22 @@ and Skarrix 2 (Life Points = STA), so Vorn dies on his first failed death save a
 | 80, 81, 82 | Memorable scar, Impressive scar, Storied Armour | no Fear-tagged PC ability; Influence; armour keywords |
 
 Rows the sim runs only in part (`notInSim` in the XML): every Severe / Major row's town recovery and Anatomy
-checks; the skill-check halves of rows 2, 16, 17, 28, 29; Running / Charging in 21, 27, 43; the forced-movement
-save in 45 (R43); Internal bleeding's stabilisation (R42); Catatonic's and the dislocations' Anatomy checks;
+checks; the skill-check halves of rows 2, 16, 17, 28, 29; Running / Charging in 21, 27, 43; Internal bleeding's stabilisation (R42); Catatonic's and the dislocations' Anatomy checks;
 Blood in eyes' Simple action; Broken spine's retirement.
+
+## Pass 6b — what it closed (VOL_RULES §8 and `VOL_INJURY_TABLE.md` §1, RULED 2026-12-16)
+
+| closed | what changed |
+|---|---|
+| R41 | PC Life Points = 3 + floor(STA ÷ 5) (`PcFormula.LifePoints`): Vorn 3, Skarrix 3, Grukka 5, Mosskin 5. Monsters have no Life Points: `Combatant.Dead` marks death (monster at 0 PD, PC at 0 Life Points or Killing Blow); `BuildEnemy` no longer sets them; `EnemyDef.lifePoints` is flavour |
+| R39 | The Life Point that reaches zero is death, no roll; a row that doesn't bring the PC up leaves them Downed and saving — unchanged, now RULED |
+| R40 | An attribute never drops below 1 from a condition or injury penalty (`GetStat`) |
+| R43 | Pulled thigh (45): −2 to saves vs Prone only; forced-movement clause dropped (XML) |
+| R42, R44 | Closed; readings stand (R42: Internal bleeding still can't be stabilised in the sim) |
+
+**Sim after pass 6b (not retuned):** seed 42 — wins 3 of 4, wiped in encounter 4, mean 10.5 rounds; 12 injuries,
+PC deaths 0 Killing Blow + 4 Life Points exhausted. Seed 7 — wins 1 of 2, wiped in encounter 2, mean 10.0;
+12 injuries, deaths 0 + 4. Attacks on Downed PCs 8 % / 30 % of monster attacks.
 
 ## Pass 5 — what it closed (VOL_RULES 2026-12-12 rulings)
 
@@ -396,7 +409,7 @@ state and no three-strikes. NPCs and monsters at 0 PD are simply out of the figh
 | Resistance on a multi-typed attack unless all types resisted | not violated (pass 4, `DamageMath.Resistance`); no content deals two types yet |
 | Add Vulnerables or Shieldings together | not violated (pass 4: both highest-wins; checked by `DamageMath.SelfCheck`) |
 | Roll recharge dice for anyone (revised) | not violated since pass 1. Before it, monsters rolled a d6 every turn |
-| Roll injuries for NPCs or monsters, or let a PC take Life Point damage without an injury roll (new) | not violated since the Injury Table pass — except the Life Point that kills (R39) |
+| Roll injuries for NPCs or monsters, or let a PC take Life Point damage without an injury roll (new) | not violated since the Injury Table pass. The Life Point that reaches zero is death with no roll — RULED 2026-12-16, so not a violation |
 | Treat a successful death save as progress | not violated; the log says "still Downed" since pass 4 |
 | "Dying" exists | not violated |
 | Half a Move to stand from Prone | not violated: standing costs the whole Move (pass 2) |
@@ -501,12 +514,12 @@ Data notes, which disagree with their own descriptions rather than with VOL_RULE
 | R35 | **Monster Defiance AI.** Code: used as its Standard Action the first turn it starts Wounded; an Elite/Prime's extra attacks still follow. The def flag is `<defiance>true</defiance>` (no Instar has one) | Converted creatures with Defiance |
 | R36 | **Aura shape.** Code: a damage aura hits an enemy that **ends its turn** in it (the 4E wording on every Bestiary aura); not while Downed (like ongoing). Damage is the def's flat number | Gnashing Horde and other aura content |
 | R37 | **Cooldown ×1.5 scope (new §2 text):** "Standard-Action powers only; never on a power that makes more than one attack". Swarm Assault (CD) makes one Champion attack plus a free attack from each adjacent ally in the text, but one roll in the code, and keeps ×1.5. Not changed — it lowers the Champion's damage | Champion damage |
-| R39 | **The Life Point that kills, and what happens after a row.** Code: at 0 Life Points the PC dies and **no row is rolled** (the roll couldn't matter). After a row that doesn't bring the PC up, it **stays Downed** and keeps making death saves — VOL_RULES §8 says the table "resolves it (up, crippled, or dead)", but most rows do none of those | Injury count per death |
-| R40 | **Attribute penalties from conditions** (Fatigued −2 POW/AGI, Deafened −4 PER) apply where combat reads an attribute (attack, damage) but are **not fed back** into the defenses, PD or Initiative derived at build time; and nothing floors an attribute (Skarrix's PER 1 becomes −3). Monster attacks come from `MonsterMath`, so Fatigued doesn't touch a monster's attack roll | Small |
-| R41 | **PC Life Points = STA** gives Vorn 1 and Skarrix 2 (Grukka 14, Mosskin 12): Vorn dies on his first failed death save and never rolls on the table; Skarrix rolls once at most. Intended? | Who survives a Downing |
-| R42 | **Internal bleeding (row 20)** stops only on a DC 20 Anatomy check, and the sim has no skill checks, so it bleeds every combat round for the rest of the run (code: at the start of the PC's turn; between encounters no time passes, so no bleeding there). Who makes the check, and as what action? | Row 20 is near-certain death in the sim |
-| R43 | **Readings the code had to pick** (each in the row's `notInSim`): "your attacker" (Finish It) = the last enemy to damage the PC; New phobia's "creature type" = the stat block's caste ("Instar Soldier") — Instar are a faction, not a category; Easy Prey / Finish It = the monster's next turn's action, lapsing if the PC gets up; "Feared of all enemies" / "away from all enemies" = from the nearest enemy (Feared has one source); Paranoia / Berserk's "nearest creature" includes allies (standing before Downed); Pulled thigh's "forced movement against you grants a save, taken at −2" — no rule says what that save does, not implemented; Blood in eyes is wiped for free at the PC's next conscious turn (no Simple actions); "hand-held weapon" = any PC attack with weapon dice; "Speed halved" twice still halves once; Minor rows end at the encounter's end | Each row named |
-| R44 | **Tiers.** The brief's tier list has no tier for rows 50–58 ("until Between Encounters"): the XML adds `BetweenEncounters`. Boons (75–79) use `Boon`, so `NextEncounter` is valid but unused. Row 15 (Broken spine) is `Permanent` (the table says "Permanent, no cure") and 46 (New phobia) `Permanent`; Survivability rows are `UntilConscious` | Data only |
+| R39 | ~~The Life Point that kills, and what happens after a row~~ — **RULED (§8, 2026-12-16): as the code does it.** The Life Point that reaches zero is death, no roll; a row that doesn't bring the PC up leaves them Downed and saving. Pass 6b | — |
+| R40 | ~~Attribute penalties from conditions~~ — **RULED (§8, 2026-12-16): attributes never drop below 1** from a condition or injury penalty (`CombatRunner.GetStat`). Pass 6b. Still the code's reading: the penalties are not fed back into the defenses, PD or Initiative derived at build time | — |
+| R41 | ~~PC Life Points = STA~~ — **RULED (§8, 2026-12-16): PC Life Points = 3 + floor(STA ÷ 5); monsters have no Life Points** (0 PD is death; the monster Life Point tracking is gone, `Combatant.Dead` marks death). Vorn 3, Skarrix 3, Grukka 5, Mosskin 5. Pass 6b | — |
+| R42 | ~~Internal bleeding (row 20)~~ — **closed in pass 6b, no ruling on the check.** The sim still can't stabilise it (no skill checks): it bleeds every combat round for the rest of the run. Its stabilisation stays in the row's `notInSim` | — |
+| R43 | ~~Readings the code had to pick~~ — **closed in pass 6b.** Pulled thigh (row 45) RULED (2026-12-16): −2 to saves vs Prone only; the forced-movement clause is dropped from the table and the XML. The other readings stand as the code has them: "your attacker" = the last enemy to damage the PC; New phobia's creature type = the caste ("Instar Soldier"); Easy Prey / Finish It = the monster's next action, lapsing if the PC gets up; "Feared of / away from all enemies" = from the nearest; Paranoia / Berserk's nearest creature includes allies; Blood in eyes wiped free at the next conscious turn; "hand-held weapon" = any PC attack with weapon dice; Speed halved twice halves once; Minor rows end at the encounter's end | — |
+| R44 | ~~Tiers~~ — **closed in pass 6b**: `BetweenEncounters` (rows 50–58) stays; `NextEncounter` valid but unused; rows 15 and 46 `Permanent`; Survivability rows `UntilConscious` | — |
 | R38 | **Monster targeting of Downed PCs — the sim's choice, not a rule (pass 5).** "In reach" = grid distance ≤ Speed + the reach of the ability it picked. A lost fight still ends with every monster hitting Downed PCs for many rounds | How long a wipe takes |
 | R26 | **Armour save bonuses** (`metalSaveBonus`, `reflexSaveBonus`): VoL saves are untyped d20 11+, so these have nowhere to apply; the old code added Scale's +1 to the Metal *defense*, now removed | Grukka Metal 27 (would be 28) |
 | R14 | **Provisional roles** added in pass 1 so loading doesn't fail: `Instar_Scout_Minion` and `Instar_Scout_Standard` = **Skirmisher**, `Instar_Forager_Standard` = **Brute**. Marked PROVISIONAL in the XML | Confirm or change; none is in the sim's encounter |

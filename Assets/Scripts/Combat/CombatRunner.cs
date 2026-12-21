@@ -1040,7 +1040,7 @@ namespace BlueCrystal.Combat
                 {
                     _log.LogHit(attacker.Name, target.Name, ability.Name,
                                d20, atkVal, bonus, total, def, defName, false);
-                    if (target.IsMinion) { target.CurrentPD=0; target.LifePoints=0; _log.LogDeath(target.Name,true); _grid.Remove(target); }
+                    if (target.IsMinion) { target.CurrentPD=0; target.Dead=true; _log.LogDeath(target.Name,true); _grid.Remove(target); }
                     else ApplyDamage(target, ability.FixedDamage, ability.DamageType, false, attacker, ability.Name, true);
                     FireTriggers(attacker, "OnHit", target);
                     FireTriggers(target, "OnHitBy", attacker);
@@ -1329,7 +1329,7 @@ namespace BlueCrystal.Combat
         {
             FireTriggers(m, "OnDeath", killer);
             bool placed = _grid.TryGetPosition(m, out var at);
-            m.LifePoints = 0;
+            m.Dead = true;   // monsters have no Life Points: 0 PD is death (VoL §8, RULED 2026-12-16)
             _log.LogDeath(m.Name, m.IsMinion);
             _log.MarkDead(m);
             _grid.Remove(m);
@@ -1601,17 +1601,17 @@ namespace BlueCrystal.Combat
         }
 
         /// <summary>
-        /// A Life Point lost (VoL §8, Injury Table §1). At 0 Life Points the character is dead and no
-        /// row is rolled (FLAGGED, RULES_GAP R39). Otherwise a PC rolls once on the Injury Table; NPCs and
-        /// monsters never roll.
+        /// A PC's Life Point lost (VoL §8, Injury Table §1). The Life Point that reaches zero is death and
+        /// rolls nothing (RULED 2026-12-16); otherwise the PC rolls once on the Injury Table. Monsters have
+        /// no Life Points and never get here.
         /// </summary>
         void LoseLifePoint(Combatant c)
         {
-            if (!c.IsAlive) return;
+            if (!c.IsAlive || !c.IsPlayerCharacter) return;
             c.LifePoints--;
             _log.LogStatus($"    {c.Name} loses a Life Point ({c.LifePoints} left)");
             if (c.LifePoints <= 0) { PcDies(c, DeathCauseLifePoints); return; }
-            if (c.IsPlayerCharacter) RollInjury(c);
+            RollInjury(c);
         }
 
         public const string DeathCauseLifePoints = "Life Points exhausted";
@@ -1620,6 +1620,7 @@ namespace BlueCrystal.Combat
         void PcDies(Combatant c, string cause)
         {
             c.LifePoints = 0;
+            c.Dead = true;
             c.DeathCause = cause;
             _log.LogDeath(c.Name, false);
             _log.LogStatus($"    {c.Name}: cause of death — {cause}");
@@ -1991,7 +1992,16 @@ namespace BlueCrystal.Combat
         int RollDie(string die) => Dice.Roll(die);
 
         /// <summary>An attribute as read in combat: the base value plus condition modifiers (Fatigued, Deafened).</summary>
-        int GetStat(Combatant c,string s)=>(s switch{"POW"=>c.POW,"AGI"=>c.AGI,"STA"=>c.STA,"INT"=>c.INT,"CUN"=>c.CUN,"PER"=>c.PER,_=>1}) + c.ConditionStatMod(s);
+        /// <summary>
+        /// An attribute as read in combat, with condition modifiers. A condition or injury penalty never
+        /// takes an attribute below 1 (VoL §8, RULED 2026-12-16).
+        /// </summary>
+        int GetStat(Combatant c,string s)
+        {
+            int b = s switch{"POW"=>c.POW,"AGI"=>c.AGI,"STA"=>c.STA,"INT"=>c.INT,"CUN"=>c.CUN,"PER"=>c.PER,_=>1};
+            int m = c.ConditionStatMod(s);
+            return m < 0 ? Mathf.Max(Mathf.Min(b, 1), b + m) : b + m;
+        }
 
         /// <param name="attacker">If given: Prone gives +2 to all defenses against a non-adjacent attacker (VoL §7).</param>
         int GetDefense(Combatant c, string d, Combatant attacker = null)
@@ -2141,7 +2151,8 @@ namespace BlueCrystal.Combat
         {
             // VoL §2: defenses, PD, attack and damage from level + role + tier (MonsterMath), never
             // from attributes. The attributes are real and used wherever a rule or ability names them
-            // (Life Points = STA, "Ongoing INT Acid"). The def's defenses and pd are flavour.
+            // ("Ongoing INT Acid"). The def's defenses and pd are flavour. Monsters have no Life
+            // Points (VoL §8, RULED 2026-12-16): at 0 PD they die.
             // Initiative: no monster rule yet (VOL_RULES §2) — d20 + 0 (FLAGGED, R24).
             var c = new Combatant
             {
@@ -2157,7 +2168,6 @@ namespace BlueCrystal.Combat
                 Speed  = def.speed,
             };
             c.MaxPD = c.CurrentPD = MonsterMath.PD(def.role, def.level, def.enemyType);
-            c.LifePoints = def.sta;   // VoL §2: Life Points = STA
             c.HeroicOpportunities = MonsterMath.HeroicOpportunities(def.enemyType);   // per encounter (VoL §9)
             c.HasMonsterDefiance  = def.defiance;                                     // only if the block carries it (VoL §2)
             foreach (var a in def.auras)
