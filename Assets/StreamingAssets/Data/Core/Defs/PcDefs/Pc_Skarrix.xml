@@ -30,5 +30,12 @@
       <Tier1>Void_EntropicLeach</Tier1>
       <Tier3>Void_BlackHole</Tier3>
     </slot1>
+    <!-- CharacterBuilder.SelfCheck: POW AGI STA INT CUN PER AD Reflex Metal Moxie PD RallyValue Rallies Initiative Speed LifePoints.
+         computed from this def, its race, armour and passives by an
+         independent script (pass 7), not by CharacterBuilder. -->
+    <selfCheck>
+      <L1>1, 1, 2, 5, 4, 1, 15, 15, 14, 14, 24, 6, 6, 0, 8, 3</L1>
+      <L11>1, 1, 2, 15, 14, 1, 25, 27, 24, 26, 74, 18, 10, 0, 8, 3</L11>
+    </selfCheck>
   </PcDef>
 </PcDefs>

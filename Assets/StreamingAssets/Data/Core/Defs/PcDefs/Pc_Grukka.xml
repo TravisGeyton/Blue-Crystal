@@ -29,5 +29,12 @@
       <Tier1>Crushing_HammerSlam</Tier1>
       <Tier3>Crushing_Avalanche</Tier3>
     </slot1>
+    <!-- CharacterBuilder.SelfCheck: POW AGI STA INT CUN PER AD Reflex Metal Moxie PD RallyValue Rallies Initiative Speed LifePoints.
+         computed from this def, its race, armour and passives by an
+         independent script (pass 7), not by CharacterBuilder. -->
+    <selfCheck>
+      <L1>5, 2, 4, 1, 1, 1, 18, 14, 15, 14, 28, 7, 6, 0, 6, 3</L1>
+      <L11>15, 2, 14, 1, 1, 1, 28, 24, 27, 24, 98, 24, 10, 0, 6, 5</L11>
+    </selfCheck>
   </PcDef>
 </PcDefs>

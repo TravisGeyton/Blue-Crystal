@@ -29,5 +29,12 @@
       <Tier2>Healing_SurgicalSlice</Tier2>
       <Tier3>Healing_Triage</Tier3>
     </slot1>
+    <!-- CharacterBuilder.SelfCheck: POW AGI STA INT CUN PER AD Reflex Metal Moxie PD RallyValue Rallies Initiative Speed LifePoints.
+         computed from this def, its race, armour and passives by an
+         independent script (pass 7), not by CharacterBuilder. -->
+    <selfCheck>
+      <L1>1, 1, 5, 4, 1, 2, 16, 14, 15, 14, 30, 7, 6, 0, 7, 4</L1>
+      <L11>1, 1, 12, 11, 7, 2, 26, 26, 26, 25, 94, 23, 9, 0, 7, 5</L11>
+    </selfCheck>
   </PcDef>
 </PcDefs>

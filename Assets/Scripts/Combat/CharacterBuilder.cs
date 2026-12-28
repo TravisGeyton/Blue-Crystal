@@ -114,7 +114,9 @@ namespace BlueCrystal.Combat
 
         /// <summary>
         /// Load-time unit check (throws on failure; the headless sim then exits non-zero).
-        /// 1. Every PcDef's &lt;selfCheck&gt; levels: the built PC's numbers equal the listed ones.
+        /// 1. Every PcDef's &lt;selfCheck&gt; levels — L1 and the def's own level at least (the party's L11):
+        ///    the built PC's numbers equal the listed ones. The listed numbers were worked out from the
+        ///    defs by a separate script, so this compares two implementations of §1/§8 and R25.
         ///    Vorn L1 worked by hand against the §1 formulas:
         ///    attributes 1 base + Lycopex (AGI +3, PER +2, CUN +1) + free AGI +1, PER +1
         ///      = POW 1, AGI 5, STA 1, INT 1, CUN 2, PER 4 (14 points)
@@ -129,6 +131,9 @@ namespace BlueCrystal.Combat
         {
             foreach (var def in DefDatabase<PcDef>.AllDefs)
             {
+                if (!def.selfCheck.ContainsKey(1) || !def.selfCheck.ContainsKey(def.level))
+                    throw new System.InvalidOperationException(
+                        $"CharacterBuilder.SelfCheck: {def.defName} needs <selfCheck> numbers for L1 and for its level, L{def.level}");
                 foreach (var kv in def.selfCheck)
                 {
                     var got = CheckNumbers(Build(def, kv.Key));

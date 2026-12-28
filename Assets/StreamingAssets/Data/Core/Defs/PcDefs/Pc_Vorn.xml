@@ -28,9 +28,11 @@
       <Tier3>TwoHanded_Expertise</Tier3>
     </slot1>
     <!-- CharacterBuilder.SelfCheck: POW AGI STA INT CUN PER AD Reflex Metal Moxie PD RallyValue Rallies Initiative Speed LifePoints.
-         L1 worked by hand in CharacterBuilder.SelfCheck's comment. -->
+         L1 worked by hand in CharacterBuilder.SelfCheck's comment; computed from this def, its race, armour and passives by an
+         independent script (pass 7), not by CharacterBuilder. -->
     <selfCheck>
       <L1>1, 5, 1, 1, 2, 4, 19, 16, 14, 14, 22, 5, 6, 1, 7, 3</L1>
+      <L11>7, 12, 1, 1, 2, 11, 30, 27, 25, 26, 72, 18, 9, 3, 7, 3</L11>
     </selfCheck>
   </PcDef>
 </PcDefs>
