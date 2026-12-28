@@ -7,6 +7,7 @@
 
   <AbilityDef>
     <defName>TwoHanded_CleavingStrike</defName><label>Cleaving Strike</label>
+    <!-- Comment vs code (code is the truth): single target; the second adjacent target comes from CombatRunner matching the name "Cleaving". -->
     <description>AW1: Cleaving Strike — POW vs AD, 1[W]+POW+1d6; 1 or 2 adjacent</description>
     <tree>TwoHanded</tree><slot>AtWill1</slot><kind>AtWill</kind>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
@@ -25,6 +26,7 @@
 
   <AbilityDef>
     <defName>TwoHanded_Unstoppable</defName><label>Unstoppable</label>
+    <!-- Comment vs code (code is the truth): Shielding 2d6 + STA as stated (CombatRunner adds the 2d6); standing from Prone free isn't in the ability: a Prone Vorn stands afterwards with his Move Action, as on any turn. -->
     <description>Utility: Unstoppable (CD3Esc) — gain 2d6+STA Shielding; stand from Prone free</description>
     <tree>TwoHanded</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
     <selfUtility>true</selfUtility><shieldingStat>STA</shieldingStat>
@@ -41,6 +43,7 @@
 
   <AbilityDef>
     <defName>TwoHanded_Expertise</defName><label>Expertise</label>
+    <!-- Comment vs code (code is the truth): Push 2 on a hit; nothing happens "on CD". -->
     <description>CD10: Expertise — 3[W]+POW; target Prone; push +2 on CD</description>
     <tree>TwoHanded</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>

@@ -15,6 +15,7 @@
 
   <AbilityDef>
     <defName>Verdanthos_GraspingRoots</defName><label>Grasping Roots (Racial)</label>
+    <!-- Comment vs code (code is the truth): one target, not 1-2. -->
     <description>AW1: Grasping Roots — INT vs Reflex, 1d6+STA; Immobilized; Melee 3; 1-2 targets</description>
     <tree>Verdanthos</tree><slot>AtWill1</slot><kind>AtWill</kind>
     <attackStat>INT</attackStat><targetDefense>Reflex</targetDefense>
@@ -34,6 +35,7 @@
 
   <AbilityDef>
     <defName>Verdanthos_HealingSpores</defName><label>Healing Spores (Racial)</label>
+    <!-- Comment vs code (code is the truth): self only: Mosskin spends a Rally and heals the Rally value; no burst, no ally. -->
     <description>Utility: Healing Spores (CD3Esc) — Burst 5; self or ally Rallies</description>
     <tree>Verdanthos</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
     <selfUtility>true</selfUtility><grantsRally>true</grantsRally><burst>5</burst>
@@ -61,6 +63,7 @@
 
   <AbilityDef>
     <defName>Verdanthos_Fragrance</defName><label>Fragrance (Racial)</label>
+    <!-- Comment vs code (code is the truth): a Close Blast modelled as a burst of radius 5 centred on Mosskin; Stunned on a hit, no cascade. -->
     <description>Tier 3: Fragrance (CD10) — Close Blast 5 INT vs Moxie; Stunned cascade</description>
     <tree>Verdanthos</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
     <attackStat>INT</attackStat><targetDefense>Moxie</targetDefense>

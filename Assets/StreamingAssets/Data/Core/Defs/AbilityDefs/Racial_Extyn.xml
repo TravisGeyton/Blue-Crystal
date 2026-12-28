@@ -32,6 +32,7 @@
 
   <AbilityDef>
     <defName>Extyn_MemoryOfTheExtyn</defName><label>Memory of the Extyn (Racial)</label>
+    <!-- Comment vs code (code is the truth): no re-roll: a self utility that only logs. -->
     <description>Utility: Memory of the Extyn (CD3Esc) — free reaction: re-roll miss/failed save</description>
     <tree>Extyn</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
     <selfUtility>true</selfUtility>
@@ -39,6 +40,7 @@
 
   <AbilityDef>
     <defName>Extyn_ExothermicReaction</defName><label>Exothermic Reaction (Racial)</label>
+    <!-- Comment vs code (code is the truth): a Blast modelled as a burst of radius 3 centred on Skarrix. -->
     <description>Tier 1: Exothermic Reaction (CD5) — Blast 3 CUN vs Reflex; 1d8+INT Fire</description>
     <tree>Extyn</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD5</cooldown>
     <attackStat>CUN</attackStat><targetDefense>Reflex</targetDefense>
@@ -49,6 +51,7 @@
 
   <AbilityDef>
     <defName>Extyn_IncessantBuzzing</defName><label>Incessant Buzzing (Racial)</label>
+    <!-- Comment vs code (code is the truth): a Close Blast modelled as a burst of radius 2 centred on Skarrix. -->
     <description>Tier 2: Incessant Buzzing (CD3) — Close Blast 2 CUN vs Moxie; 1d10+INT Sonic; Dazed</description>
     <tree>Extyn</tree><slot>Tier2</slot><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>CUN</attackStat><targetDefense>Moxie</targetDefense>
@@ -59,6 +62,7 @@
 
   <AbilityDef>
     <defName>Extyn_SecretedResin</defName><label>Secreted Resin (Racial)</label>
+    <!-- Comment vs code (code is the truth): a single-target ranged 10 attack, not a Line. -->
     <description>Tier 3: Secreted Resin (CD10) — Line 10 CUN vs Reflex; 2d10+INT Crushing; Immobilized</description>
     <tree>Extyn</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
     <attackStat>CUN</attackStat><targetDefense>Reflex</targetDefense>

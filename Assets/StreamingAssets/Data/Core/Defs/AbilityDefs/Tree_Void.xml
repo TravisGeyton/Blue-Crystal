@@ -8,6 +8,7 @@
 
   <AbilityDef>
     <defName>Void_VoidStep</defName><label>Void Step</label>
+    <!-- Comment vs code (code is the truth): not handled in movement code (or anywhere): no AD bonus for moving. -->
     <description>Passive: Void Step (+2 AD when moving 3+ spaces — handled in movement code)</description>
     <tree>Void</tree><slot>Passive</slot><kind>Passive</kind>
   </AbilityDef>
@@ -21,6 +22,7 @@
 
   <AbilityDef>
     <defName>Void_Wormhole</defName><label>Wormhole</label>
+    <!-- Comment vs code (code is the truth): no effect: ranges are not raised. -->
     <description>Passive 3 (Wormhole): all attack ranges +10 — already ranged so effective</description>
     <tree>Void</tree><slot>Passive3</slot><kind>Passive</kind>
   </AbilityDef>
@@ -46,6 +48,7 @@
 
   <AbilityDef>
     <defName>Void_FoldSpace</defName><label>Fold Space</label>
+    <!-- Comment vs code (code is the truth): no teleport and no AD: a self utility that only logs. -->
     <description>Utility: Fold Space (CD3Esc) — teleport 5 spaces; +2 AD</description>
     <tree>Void</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
     <selfUtility>true</selfUtility>
@@ -53,6 +56,7 @@
 
   <AbilityDef>
     <defName>Void_EntropicLeach</defName><label>Entropic Leach</label>
+    <!-- Comment vs code (code is the truth): on a hit the target takes 1d6 + INT Void; Skarrix spends a Rally (heals the Rally value) and heals INT — not 1d6 + INT. -->
     <description>CD5: Entropic Leach — INT vs Reflex, range 20; Rally + gain 1d6+INT PD; target loses equal PD</description>
     <tree>Void</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD5</cooldown>
     <attackStat>INT</attackStat><targetDefense>Reflex</targetDefense>
@@ -63,6 +67,7 @@
 
   <AbilityDef>
     <defName>Void_BlackHole</defName><label>Black Hole</label>
+    <!-- Comment vs code (code is the truth): one ranged 10 attack on a target, plus every enemy within 5 of Skarrix (bursts centre on the attacker): 5d6 + INT to each, Slowed and Pull 2 once on a hit; no concentration, no centre-only damage, no pull each turn. -->
     <description>CD10: Black Hole — Burst 5 concentration; 5d6+INT Void to centre; all in burst Slowed; pulled 2 toward centre each turn</description>
     <tree>Void</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
     <attackStat>INT</attackStat><targetDefense>Reflex</targetDefense>

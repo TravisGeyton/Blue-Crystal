@@ -8,6 +8,7 @@
 
   <AbilityDef>
     <defName>Actolia_Punch</defName><label>Punch (Racial)</label>
+    <!-- Comment vs code (code is the truth): no +level damage and no +2 to hit the same target. -->
     <description>AW1: Punch — STA vs AD, 1[W]+1d6+POW+lvl; +2 to hit same target</description>
     <tree>Actolia</tree><slot>AtWill1</slot><kind>AtWill</kind>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
@@ -17,6 +18,7 @@
 
   <AbilityDef>
     <defName>Actolia_Claw</defName><label>Claw (Racial)</label>
+    <!-- Comment vs code (code is the truth): no free second Claw on a hit. -->
     <description>AW2: Claw — STA vs AD, 1d8+POW; free second Claw on hit</description>
     <tree>Actolia</tree><slot>AtWill2</slot><kind>AtWill</kind>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
@@ -53,6 +55,7 @@
 
   <AbilityDef>
     <defName>Actolia_Crush</defName><label>Crush (Racial)</label>
+    <!-- Comment vs code (code is the truth): one attack, 1d8 + POW + 4d10 on a hit — not two Claws, and no +STA. -->
     <description>Tier 3: Crush (CD10) — 2 free Claw attacks; if both hit +4d10+STA</description>
     <tree>Actolia</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
