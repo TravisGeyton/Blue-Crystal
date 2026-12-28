@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Grukka — Actolia / Crushing, Scale Armour. Moved from CharacterBuilder.BuildGrukka (pass 7).
+     Scale's +1 is to Metal *saves* (ArmourDef.metalSaveBonus), not the Metal defense the old code raised.
+     No weapon: there is no Crushing WeaponDef yet (the tree's [W] is d6). -->
+<PcDefs>
+  <PcDef>
+    <defName>Pc_Grukka</defName>
+    <label>Grukka (Actolia/Crush)</label>
+    <description>Actolia / Crushing, Scale Armour. Priorities POW, STA.</description>
+    <race>Actolia</race>
+    <level>11</level>
+    <attributePriorities>POW, STA</attributePriorities>
+    <armour>ScaleArmour</armour>
+    <racial>
+      <AtWill1>Actolia_Punch</AtWill1>
+      <AtWill2>Actolia_Claw</AtWill2>
+      <Utility>Actolia_ChestThump</Utility>
+      <Tier1>Actolia_Frenzy</Tier1>
+      <Tier2>Actolia_Aggression</Tier2>
+      <Tier3>Actolia_Crush</Tier3>
+    </racial>
+    <slot1Tree>Crushing</slot1Tree>
+    <slot1>
+      <Passive>Crushing_BasePassive</Passive>
+      <Passive2>Crushing_Passive2</Passive2>
+      <AtWill1>Crushing_UnavoidableBlow</AtWill1>
+      <AtWill2>Crushing_CrushingStrike</AtWill2>
+      <Utility>Crushing_StaggeringSmash</Utility>
+      <Tier1>Crushing_HammerSlam</Tier1>
+      <Tier3>Crushing_Avalanche</Tier3>
+    </slot1>
+  </PcDef>
+</PcDefs>

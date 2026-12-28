@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Skarrix — Extyn / Void, Cloth Robes. Moved from CharacterBuilder.BuildSkarrix (pass 7).
+     No weapon: every Skarrix attack is natural or a spell. -->
+<PcDefs>
+  <PcDef>
+    <defName>Pc_Skarrix</defName>
+    <label>Skarrix (Extyn/Void)</label>
+    <description>Extyn / Void, Cloth Robes. Priorities INT, CUN.</description>
+    <race>Extyn</race>
+    <level>11</level>
+    <attributePriorities>INT, CUN</attributePriorities>
+    <armour>ClothRobes</armour>
+    <racial>
+      <Passive>Extyn_MindResistance</Passive>
+      <AtWill1>Extyn_Bite</AtWill1>
+      <AtWill2>Extyn_Sting</AtWill2>
+      <Utility>Extyn_MemoryOfTheExtyn</Utility>
+      <Tier1>Extyn_ExothermicReaction</Tier1>
+      <Tier2>Extyn_IncessantBuzzing</Tier2>
+      <Tier3>Extyn_SecretedResin</Tier3>
+    </racial>
+    <slot1Tree>Void</slot1Tree>
+    <slot1>
+      <Passive>Void_VoidStep</Passive>
+      <Passive2>Void_AlternateDimensional</Passive2>
+      <Passive3>Void_Wormhole</Passive3>
+      <AtWill1>Void_Voidblast</AtWill1>
+      <AtWill2>Void_DarknessOfTheVoid</AtWill2>
+      <Utility>Void_FoldSpace</Utility>
+      <Tier1>Void_EntropicLeach</Tier1>
+      <Tier3>Void_BlackHole</Tier3>
+    </slot1>
+  </PcDef>
+</PcDefs>

@@ -2104,21 +2104,21 @@ namespace BlueCrystal.Combat
 
         List<Combatant> BuildParty()
         {
-            CharacterBuilder.SelfCheck();   // Vorn L1 = the §1 formulas; all PCs valid at L1–32
+            CharacterBuilder.SelfCheck();   // each PcDef's <selfCheck> levels; all PCs valid at L1–32
             DamageMath.SelfCheck();         // §4 resistance / Vulnerable / Shielding arithmetic
             MonsterMath.SelfCheck();        // §2 band tax, Action Recovery, monster Defiance
             AuraMath.SelfCheck();           // §2 aura stacking
             InjuryTable.SelfCheck();        // §8 one InjuryDef per d89 row
             var party = new List<Combatant>
             {
-                CharacterBuilder.BuildVorn(),
-                CharacterBuilder.BuildGrukka(),
-                CharacterBuilder.BuildMosskin(),
-                CharacterBuilder.BuildSkarrix()
+                CharacterBuilder.Build("Pc_Vorn"),
+                CharacterBuilder.Build("Pc_Grukka"),
+                CharacterBuilder.Build("Pc_Mosskin"),
+                CharacterBuilder.Build("Pc_Skarrix")
             };
             // Heroic Opportunities: 1 per Expedition for a PC (VoL §9) — the sim's run is the Expedition
             foreach (var c in party) c.HeroicOpportunities = 1;
-            // The PCs are hard-coded, so check their damage types here ("" = deals no typed damage)
+            // AbilityDef checks the damage types at load; checked again on the built PCs ("" = deals no typed damage)
             foreach (var c in party)
                 foreach (var ab in c.AtWills.Concat(c.CooldownAbilities))
                 {

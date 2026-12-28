@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mosskin — Verdanthos / Healing, Gambeson. Moved from CharacterBuilder.BuildMosskin (pass 7).
+     Speed 5 + 2 = 7 (was 8, RULES_GAP G1.7). -->
+<PcDefs>
+  <PcDef>
+    <defName>Pc_Mosskin</defName>
+    <label>Mosskin (Verdanthos/Heal)</label>
+    <description>Verdanthos / Healing, Gambeson. Priorities INT, STA, CUN.</description>
+    <race>Verdanthos</race>
+    <level>11</level>
+    <attributePriorities>INT, STA, CUN</attributePriorities>
+    <armour>Gambeson</armour>
+    <weapon>Shortsword</weapon>
+    <racial>
+      <Passive>Verdanthos_Resistances</Passive>
+      <AtWill1>Verdanthos_GraspingRoots</AtWill1>
+      <AtWill2>Verdanthos_Thorn</AtWill2>
+      <Utility>Verdanthos_HealingSpores</Utility>
+      <Tier1>Verdanthos_SporeCloud</Tier1>
+      <Tier2>Verdanthos_Entangle</Tier2>
+      <Tier3>Verdanthos_Fragrance</Tier3>
+    </racial>
+    <slot1Tree>Healing</slot1Tree>
+    <slot1>
+      <AtWill1>Healing_MeasuredBlow</AtWill1>
+      <AtWill2>Healing_PhysiciansStrike</AtWill2>
+      <Utility>Healing_GetUpAndFight</Utility>
+      <Tier1>Healing_BattlefieldMedicine</Tier1>
+      <Tier2>Healing_SurgicalSlice</Tier2>
+      <Tier3>Healing_Triage</Tier3>
+    </slot1>
+  </PcDef>
+</PcDefs>

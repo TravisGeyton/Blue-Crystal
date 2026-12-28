@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vorn — Lycopex / Two-Handed, Leather Armour. Moved from CharacterBuilder.BuildVorn (pass 7). -->
+<PcDefs>
+  <PcDef>
+    <defName>Pc_Vorn</defName>
+    <label>Vorn  (Lycopex/2H)</label>
+    <description>Lycopex / Two-Handed, Leather Armour. Priorities AGI, PER, POW.</description>
+    <race>Lycopex</race>
+    <level>11</level>
+    <attributePriorities>AGI, PER, POW</attributePriorities>
+    <armour>LeatherArmour</armour>
+    <weapon>Greatsword</weapon>
+    <racial>
+      <Passive>Lycopex_CombatReflexes</Passive>
+      <AtWill1>Lycopex_Bite</AtWill1>
+      <AtWill2>Lycopex_Snap</AtWill2>
+      <Utility>Lycopex_Stalk</Utility>
+      <Tier1>Lycopex_Prey</Tier1>
+      <Tier2>Lycopex_ViciousHowl</Tier2>
+      <Tier3>Lycopex_BloodthirstyPack</Tier3>
+    </racial>
+    <slot1Tree>TwoHanded</slot1Tree>
+    <slot1>
+      <AtWill1>TwoHanded_CleavingStrike</AtWill1>
+      <AtWill2>TwoHanded_Devastation</AtWill2>
+      <Utility>TwoHanded_Unstoppable</Utility>
+      <Tier1>TwoHanded_UnstoppableAttacks</Tier1>
+      <Tier3>TwoHanded_Expertise</Tier3>
+    </slot1>
+    <!-- CharacterBuilder.SelfCheck: POW AGI STA INT CUN PER AD Reflex Metal Moxie PD RallyValue Rallies Initiative Speed LifePoints.
+         L1 worked by hand in CharacterBuilder.SelfCheck's comment. -->
+    <selfCheck>
+      <L1>1, 5, 1, 1, 2, 4, 19, 16, 14, 14, 22, 5, 6, 1, 7, 3</L1>
+    </selfCheck>
+  </PcDef>
+</PcDefs>

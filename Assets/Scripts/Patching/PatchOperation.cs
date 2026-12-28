@@ -90,6 +90,7 @@ namespace BlueCrystal.Patching
                 "EnemyDef"      => DefDatabase<EnemyDef>     .GetNamedSilent(defName),
                 "ConditionDef"  => DefDatabase<ConditionDef> .GetNamedSilent(defName),
                 "DamageTypeDef" => DefDatabase<DamageTypeDef>.GetNamedSilent(defName),
+                "PcDef"         => DefDatabase<PcDef>        .GetNamedSilent(defName),
                 _ => null
             };
         }
