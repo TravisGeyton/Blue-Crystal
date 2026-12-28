@@ -58,6 +58,32 @@ Rows the sim runs only in part (`notInSim` in the XML): every Severe / Major row
 checks; the skill-check halves of rows 2, 16, 17, 28, 29; Running / Charging in 21, 27, 43; Internal bleeding's stabilisation (R42); Catatonic's and the dislocations' Anatomy checks;
 Blood in eyes' Simple action; Broken spine's retirement.
 
+## Pass 7 — PC abilities and builds into XML (refactor, no behaviour change)
+
+| commit | closed | what changed |
+|---|---|---|
+| `416a042` | data | `AbilityDef` rewritten to mirror the old `AW()`/`CD()` helpers (+ tree, slot, kind, passive bonuses); `AbilityDefs/` — 8 files by tree, 45 actives + 8 passives. Unknown fields are a load error |
+| `5d4b6bf` | G1.9 (abilities), CLAUDE.md debt | `PcDef` + `PcDefs/Pc_{Vorn,Grukka,Mosskin,Skarrix}.xml`; `CharacterBuilder.Build(PcDef, level)` = R25 allocation + `PcFormula` + the abilities in def order. No stat or ability literals left in C# |
+| `627cd25` | SelfCheck | all four PCs' L1 and L11 numbers in each PcDef's `<selfCheck>`, worked out from the defs by a separate script |
+| `363ba45` | comments | each AbilityDef keeps the old C# comment as `<description>`; 32 carry a `<!-- Comment vs code -->` where the text claims more than the code does |
+
+Every step: `sim.ps1 2 42` and `2 7` byte-identical to the baseline logs taken before the pass (the
+`Session:` timestamp line aside). A throwaway check also compared all 45 abilities field by field.
+
+**For Travis to rule (data the move had to place):**
+- Combat Reflexes (+1 AD, +1 Reflex) had no tree in the C#: placed in **Lycopex, Passive**.
+- Slot names: the slot-1 trees' cooldown powers are `Tier1` (the first after Utility: Unstoppable
+  Attacks, Hammer Slam, Battlefield Medicine, Entropic Leach), `Tier2` (Surgical Slice) and `Tier3`
+  (the CD10). The extra passives are `Passive2` / `Passive3`.
+- Weapons (listed, checked to exist, **not read** — abilities carry their own dice): Vorn
+  **Greatsword** (d12), Mosskin **Shortsword** (d6). Grukka has none (no Crushing WeaponDef exists;
+  the tree's [W] is d6) and Skarrix none.
+- **Stalk** is built with CD3Esc but sits with the at-wills, so its cooldown never limits it, and
+  a self utility applies no condition, so it never gains Concealment (G10.4). Kept as is.
+- The `<!-- Comment vs code -->` notes list 32 abilities that do less than their text — the
+  biggest: Punch, Claw, Crush, Bloodthirsty Pack, Memory of the Extyn, Fold Space, Void Step,
+  Wormhole, Black Hole, Avalanche, and the healers' self-only Rally powers.
+
 ## Pass 6b — what it closed (VOL_RULES §8 and `VOL_INJURY_TABLE.md` §1, RULED 2026-12-16)
 
 | closed | what changed |
@@ -242,7 +268,7 @@ because a Standard can't be spent as a second Move (G5.3).
 | G1.6 — **CLOSED (pass 2, `6671a9b`)** | `CharacterBuilder.cs:124,197,275,359` | Rallies = max(STA, 2): 2 / 4 / 5 / 2 | **5 + highest attribute ÷ 3**: 6 / 7 / 6 / 7 | HIGH |
 | G1.7 — **CLOSED (pass 3)** | `CharacterBuilder.cs:277` | Mosskin (Verdanthos) Speed 8. Armour is +2 AD, which fits Gambeson (Extra Light, +2 Speed) | Verdanthos 5 + Extra Light 2 = **7** | MEDIUM |
 | G1.8 — **CLOSED (pass 3)** | `RaceDef_EnemyDef.cs:11-79`, `Races_All.xml` | RaceDef has no base Speed; Speed is a hand-set number per PC | Speed by species (Verdanthos 5, Theranyx 7, others 6) plus armour | LOW |
-| G1.9 — **CLOSED for stats (pass 3); abilities still in code** | `CharacterBuilder.cs:*` (all PCs) | PCs are built in code, not from RaceDef + ArmourDef + level; the AD, Speed and PD formulas are never applied | stats are derived by the §1 formulas | MEDIUM (structural: the cause of G1.1–1.8) |
+| G1.9 — **CLOSED (stats pass 3; abilities and builds pass 7: `AbilityDefs/`, `PcDefs/`)** | `CharacterBuilder.cs:*` (all PCs) | PCs are built in code, not from RaceDef + ArmourDef + level; the AD, Speed and PD formulas are never applied | stats are derived by the §1 formulas | MEDIUM (structural: the cause of G1.1–1.8) |
 | G1.10 — **CLOSED (pass 3)** | `Combatant.cs` (`Initiative`); `CombatRunner.RunCombat` | Initiative = d20 + AGI + PER (was X.6) | **d20 + floor(PER ÷ 3)**; AGI does not contribute. Monster initiative not yet rebuilt | MEDIUM |
 
 Correct already: which attribute each defense uses (max of the pair). Vorn's +1 AD / +1 Reflex from
@@ -290,7 +316,7 @@ Correct already: d20 + stat ≥ defense to hit (`CombatRunner.cs:469-475`), and 
 | G4.1 — **CLOSED (pass 1, `7ce71c9`)** | `CombatRunner.cs:759` (`ExtractDmgType`) | Parser knows 8 types. **Acid, Air, Earth, Electricity, Star and Water fall back to Slashing**: the Spitter's Acid attacks resolve as Slashing, so Mosskin's Resist 5 Slashing applies to them | 14 types, as declared | HIGH (bug) |
 | G4.2 — **CLOSED (pass 4, `6dc0533`)** | `Combatant.cs:32-33`, `CombatAbility.DamageType` (single string) | An attack has exactly one type; the all-types resistance rule can't be expressed. Since pass 1, a multi-typed monster formula is refused when the encounter is built rather than silently losing a type | resistance applies only if the target resists **every** type the attack deals; dual-typing bypasses | MEDIUM (no dual-typed content yet) |
 | G4.3 — **CLOSED (pass 4, `6dc0533`: the rule; pass 5, `c06c053`: Skarrix's passive)** | `Combatant.cs:132-136` (fields exist), never read | Vulnerable not implemented. Skarrix's "Vulnerability 5 Void on hit" passive (`CharacterBuilder.cs:392`) is a comment | Vulnerable, highest-wins; `Vulnerable N all` is a floor | MEDIUM |
-| G4.4 | `CharacterBuilder.cs:*`; `WeaponDef.cs:15` | PC weapon attacks hard-code their type per ability. WeaponDef is never used and has `damageType`, not `Group` | a weapon attack takes its type **from the weapon (its Group)**; ability text never names one | MEDIUM (values happen to agree today) |
+| G4.4 | `AbilityDefs/*.xml`; `WeaponDef.cs:15` | PC weapon attacks state their type per ability (`<damageType>`); the PcDef's `<weapon>` is not read. WeaponDef is never used and has `damageType`, not `Group` | a weapon attack takes its type **from the weapon (its Group)**; ability text never names one | MEDIUM (values happen to agree today) |
 | G4.5 | `DamageTypes_All.xml:102` | Poison `category` = Elemental | Poison is **Other** (with Mind) | LOW |
 | G4.6 | — | No Phantom/Mechanid packages | Phantom: natural Void, Immune Disease/Poison, Resist 10 Void, Vuln 5 Star; Mechanid: Immune Disease/Poison | LOW (no such creatures) |
 | G4.7 | — | No Immune keyword at all (only Resist) | packages use Immune | LOW |
@@ -390,10 +416,10 @@ state and no three-strikes. NPCs and monsters at 0 PD are simply out of the figh
 
 | id | code | now | rule | sev |
 |---|---|---|---|---|
-| G10.1 | `CombatAbility.Reach` | **Monsters fixed in pass 1** (stated "Range N", else melee 1; Crushing Charge is now melee, not range 10). **PCs unchanged:** range is guessed: any power that attacks with PER or INT, or mentions "spaces", gets range 10. Vorn's melee Bite / Prey / Vicious Howl (PER) and Mosskin's Melee 3 powers hit from 10 squares. **Pass 2 (`6e7ee00`):** PC powers with a stated Melee/Close/Range use it (`CharacterBuilder.Kind`); Thorn, Darkness of the Void and Black Hole state none and keep range 10 (assumed) | Small/Medium reach **1**; powers use their stated range | LOW (residual) |
-| G10.2 | `CombatGrid.cs:167-197`; `CharacterBuilder.cs` | Close Blast N and Line N are modelled as a Close **Burst** N around the attacker (Vicious Howl, Exothermic Reaction, Fragrance: blasts; Secreted Resin: a line → single target) | blast/burst/line shapes per their keyword | MEDIUM |
+| G10.1 | `CombatAbility.Reach` | **Monsters fixed in pass 1** (stated "Range N", else melee 1; Crushing Charge is now melee, not range 10). **PCs unchanged:** range is guessed: any power that attacks with PER or INT, or mentions "spaces", gets range 10. Vorn's melee Bite / Prey / Vicious Howl (PER) and Mosskin's Melee 3 powers hit from 10 squares. **Pass 2 (`6e7ee00`):** PC powers with a stated Melee/Close/Range use it (`CharacterBuilder.Kind`; since pass 7 `<attackKind>`/`<range>` in the AbilityDef); Thorn, Darkness of the Void and Black Hole state none and keep range 10 (assumed) | Small/Medium reach **1**; powers use their stated range | LOW (residual) |
+| G10.2 | `CombatGrid.cs:167-197`; `AbilityDefs/*.xml` (`<burst>`) | Close Blast N and Line N are modelled as a Close **Burst** N around the attacker (Vicious Howl, Exothermic Reaction, Fragrance: blasts; Secreted Resin: a line → single target) | blast/burst/line shapes per their keyword | MEDIUM |
 | G10.3 | — | No size; every creature is 1×1, reach 1 | size → space and reach table | LOW (all sim creatures are Medium) |
-| G10.4 | `CharacterBuilder.cs:138` | Stalk applies a "Concealed" condition that does nothing; no cover or concealment | Total Concealment: attacker −5 (no miss chance) | LOW |
+| G10.4 | `AbilityDefs/Racial_Lycopex.xml` (Stalk) | Stalk names a "Concealed" condition, but a self utility applies no condition (pass 7 note), so nothing happens; no cover or concealment | Total Concealment: attacker −5 (no miss chance) | LOW |
 
 ### §11 Monster conditional-damage envelope (design-time)
 

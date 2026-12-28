@@ -38,6 +38,7 @@
 
   <AbilityDef>
     <defName>Void_DarknessOfTheVoid</defName><label>Darkness of the Void</label>
+    <!-- Comment vs code (code is the truth): "MoxiePenalty" lowers the target's Moxie defense by 1 + INT (RULES_GAP X.11), not its Moxie saves. -->
     <description>AW2: Darkness of the Void — INT vs Reflex, 1d8+STA Void; target takes +1+INT penalty to Moxie saves</description>
     <tree>Void</tree><slot>AtWill2</slot><kind>AtWill</kind>
     <attackStat>INT</attackStat><targetDefense>Reflex</targetDefense>

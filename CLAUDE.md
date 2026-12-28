@@ -10,7 +10,7 @@ combat. The ruleset is called **VoL** (Valley of Light) in the design docs; the 
 - **No prefabs. No scene editing.** All UI and the combat grid are built procedurally in code (`CombatUI`, `GridVisual`). `Assets/Scenes/SampleScene.unity` is the only scene; leave it alone.
 - **Scene setup (the one hand-made thing):** a `Canvas` GameObject (UI → Canvas, with its EventSystem) carrying both `CombatUI` and `CombatSimulator`. `CombatUI.Awake` calls `GetComponent<Canvas>()` on its own object and builds everything else from there. On an empty GameObject it throws `MissingComponentException: There is no 'Canvas'`.
 - **Force Text serialization** is on. Any asset you must touch is YAML.
-- **Game data lives in XML, not in C# — with one known exception.** Enemies, weapons, armour, races, damage types and the Injury Table are defs under `Assets/StreamingAssets/Data/Core/Defs/`. (`ConditionDef` and `AbilityDef` exist as types, but `ConditionDefs/` and `AbilityDefs/` hold no XML yet.) The exception: the four protagonists' Level 11 ability sets are hard-coded in `Scripts/Combat/CharacterBuilder.cs`. That is tech debt, not a pattern to copy — new content goes in XML.
+- **Game data lives in XML, not in C#.** Enemies, weapons, armour, races, damage types, the Injury Table, PC abilities (`AbilityDefs/`, one file per tree) and the test PCs (`PcDefs/`) are defs under `Assets/StreamingAssets/Data/Core/Defs/`. (`ConditionDef` exists as a type, but `ConditionDefs/` holds no XML yet.) AbilityDef and PcDef reject unknown fields. New content goes in XML.
 - **Commit before you start, commit when a step works.** Git is the undo button.
 
 ## Layout
@@ -27,19 +27,22 @@ Assets/Scripts/
                CombatGrid.cs / GridPosition.cs / GridVisual.cs   16x10 tactical grid, routing (BestStepToward), tokens
                Combatant.cs             Combatant, CombatAbility (~20 fields), ActiveCondition (Value for magnitude)
                InjuryTable.cs           the d89 table (InjuryDefs, checked at load) + ActiveInjury
-               CharacterBuilder.cs      the four PCs (Vorn, Grukka, Mosskin, Skarrix) built in code
+               CharacterBuilder.cs      PcFormula + builds a PC from its PcDef (R25 allocation, abilities by tree/slot);
+                                        SelfCheck compares each PcDef's <selfCheck> L1/L11 numbers
                AIBehaviour.cs           IAIBehaviour, AIBehaviourRegistry; Aggressive/Predator/Prey/Mindless/Scout
   Database/    DefLoader.cs             load order: Core defs -> Mod defs -> Mod patches
                DefDatabase<T>.cs        static registry per def type, keyed by defName
                DefHotReloader.cs        watches the Data folder in play mode
-  Defs/        BaseDef, AbilityDef, ArmourDef, WeaponDef, InjuryDef, RaceDef_EnemyDef (RaceDef + EnemyDef + ConditionDef)
+  Defs/        BaseDef, AbilityDef, PcDef, ArmourDef, WeaponDef, InjuryDef, RaceDef_EnemyDef (RaceDef + EnemyDef + ConditionDef)
                DamageTypeDef.cs         DamageTypeDef + ConditionDef, and the parsers: DamageTypes (the 14),
                                         DamageFormula (load-time check of enemy damage formulas), Dice (NdM)
   Patching/    PatchOperation.cs        Replace / AddToList / RemoveFromList — RimWorld-style XML patching
   Sim/         Headless.cs              BlueCrystal.Sim.Headless.Main — batch-mode entry point, writes summary.json
 Assets/StreamingAssets/Data/
   Core/Defs/{ArmourDefs,DamageTypeDefs,EnemyDefs,InjuryDefs,RaceDefs,WeaponDefs}/*.xml
-  Core/Defs/{AbilityDefs,ConditionDefs}/    empty — no XML yet
+  Core/Defs/AbilityDefs/{Racial_<race>,Tree_<tree>}.xml   PC abilities, one file per tree
+  Core/Defs/PcDefs/Pc_<name>.xml           the four test PCs
+  Core/Defs/ConditionDefs/                 empty — no XML yet
   Mods/ExampleMod/Patches/Example_Patches.xml
 sim.ps1                                 runs the headless sim (see Verifying)
 docs/HEADLESS.md                        headless sim usage and summary.json format
@@ -63,15 +66,14 @@ Namespaces follow the folders: `BlueCrystal.Combat`, `.Database`, `.Defs`, `.Pat
 - **Monster targeting of Downed PCs is the sim's tactics, not a rule** (`CombatRunner.MonsterTargets`): legal, but skipped while a standing PC is reachable this turn.
 - **Damage types:** 14 — Piercing, Slashing, Crushing; Acid, Air, Earth, Electricity, Fire, Star, Void, Water, Sonic; Mind, Poison. **Resistance applies only if the target resists every type the attack deals** (`DamageMath`; a multi-typed attack's type string is "Fire · Poison"). Vulnerable and Shielding are highest-wins, never added. Weapon attacks take their type from the weapon; natural attacks declare their own — Instar damage type is per attack, from its `damageFormula`. A damage formula naming an unknown type is a load error, never a fallback to Slashing.
 - **Instar** are the antagonist faction (castes: Scout, Forager, Soldier, Spitter, Elite). Tier 1 = dungeon levels 1–4, `Instar_Tier1.xml` — but that file also holds the T3 variants the sim's hard-coded encounter uses (`Instar_Soldier_T3_Standard`, `Instar_Soldier_T3_Elite`, `Instar_Spitter_T3_Standard`).
-- **Monster defenses, PD, attack and damage come from `MonsterMath`** (level + role + tier, VoL §2, band tax included; `MonsterMath.SelfCheck` at load), never from attributes; the EnemyDef's defenses, pd and gear are flavour. **Monster attributes are real** and are set on the Combatant: anything a rule or ability names ("Ongoing INT Acid" = its INT) reads them — never zero them. **Monsters have no Life Points** (0 PD is death; `Combatant.Dead`); PC Life Points = 3 + floor(STA ÷ 5). Monster crit is a flat 5 %. Every EnemyDef needs a `<level>`. PC numbers come from `PcFormula` in `CharacterBuilder.cs`; `CharacterBuilder.SelfCheck` checks Vorn's L1 numbers at load.
+- **Monster defenses, PD, attack and damage come from `MonsterMath`** (level + role + tier, VoL §2, band tax included; `MonsterMath.SelfCheck` at load), never from attributes; the EnemyDef's defenses, pd and gear are flavour. **Monster attributes are real** and are set on the Combatant: anything a rule or ability names ("Ongoing INT Acid" = its INT) reads them — never zero them. **Monsters have no Life Points** (0 PD is death; `Combatant.Dead`); PC Life Points = 3 + floor(STA ÷ 5). Monster crit is a flat 5 %. Every EnemyDef needs a `<level>`. PC numbers come from `PcFormula` in `CharacterBuilder.cs`, applied to a `PcDef`; `CharacterBuilder.SelfCheck` checks all four PCs' L1 and L11 numbers (each PcDef's `<selfCheck>`) at load. An AbilityDef's `kind` decides the list (AtWill → `AtWills`, Cooldown → `CooldownAbilities`, Passive → bonuses at build) and the PcDef's order is the list order the AI reads. `CombatAbility.Description` stays null for PCs: `Reach` guesses from it.
 - **Every EnemyDef needs a `<role>`** (Brute, Soldier, Skirmisher, Controller, Lurker, Artillery); a missing one is a load error. Soldier caste = Soldier, Spitter = Artillery. Scout = Skirmisher and Forager = Brute are provisional until Travis rules. Artillery AI prefers ranged abilities and backs away from an adjacent target.
 
 The authoritative rules are in the design docs, not in this file. If they disagree with the code, **the docs win and the code has a bug** — but ask before changing a rule the sim depends on. The extract the code is checked against is `docs/VOL_RULES.md`. Docs: `D:\VoL\docs\` (VoL_Monster_Math.md, VoL_Conditions.md, VoL_Action_Economy.md, VoL_Creature_Categories.md, VoL_Conversion_Baseline.md); the Combat GDD is `D:\VoL\BlueCrystal_CombatGDD_v13.docx` or later.
 
 ## Known debt (do not "fix" in passing; each is its own task)
 
-- Still unconverted from VoL: the Injury Table's town recovery (no town yet: Severe/Major/Trauma rows last the whole run) and its 23 `simImplemented=false` rows (skill checks, weapon items, inventory — listed in `docs/RULES_GAP.md`), Simple/Free Actions, Running/Charging, binary-state aura effects. The gap list is `docs/RULES_GAP.md` ("What's left after pass 5" has each blocker); the Injury Table pass, passes 1 (cooldowns, dice, damage types, monster movement, roles), 2 (conditions, saves, action economy, Defiance), 3 (PC formulas, `MonsterMath`), 4 (`DamageMath`, immediate actions and triggers, Heroic Opportunities, DEFEND, collision) and 5 (band tax, Action Recovery, monster Defiance, auras, Crushing collision, Skarrix's passive, the Instar triggers, Downed targeting) are done.
-- PC abilities in `CharacterBuilder.cs` should migrate to `AbilityDefs/*.xml`.
+- Still unconverted from VoL: the Injury Table's town recovery (no town yet: Severe/Major/Trauma rows last the whole run) and its 23 `simImplemented=false` rows (skill checks, weapon items, inventory — listed in `docs/RULES_GAP.md`), Simple/Free Actions, Running/Charging, binary-state aura effects. The gap list is `docs/RULES_GAP.md` ("What's left after pass 5" has each blocker); the Injury Table pass, passes 1 (cooldowns, dice, damage types, monster movement, roles), 2 (conditions, saves, action economy, Defiance), 3 (PC formulas, `MonsterMath`), 4 (`DamageMath`, immediate actions and triggers, Heroic Opportunities, DEFEND, collision) 5 (band tax, Action Recovery, monster Defiance, auras, Crushing collision, Skarrix's passive, the Instar triggers, Downed targeting) and 7 (PC abilities and builds moved to `AbilityDefs/` and `PcDefs/`, no behaviour change) are done. Many PC abilities do less than their text says — each AbilityDef notes it in a `<!-- Comment vs code -->`.
 
 ## Verifying your work
 
