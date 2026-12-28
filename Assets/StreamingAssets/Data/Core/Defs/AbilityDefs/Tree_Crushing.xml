@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Crushing tree (Grukka, slot 1). Moved from CharacterBuilder.BuildGrukka (pass 7, no behaviour change).
+  [W] = d6. <description> is the comment that stood above each ability in the C#.
+-->
+<AbilityDefs>
+
+  <AbilityDef>
+    <defName>Crushing_BasePassive</defName><label>Crushing (base passive)</label>
+    <description>Base passive: on miss still deal POW dmg</description>
+    <tree>Crushing</tree><slot>Passive</slot><kind>Passive</kind>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Crushing_Passive2</defName><label>Crushing (passive 2)</label>
+    <description>Passive 2: +5% crit with Crushing</description>
+    <tree>Crushing</tree><slot>Passive2</slot><kind>Passive</kind>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Crushing_UnavoidableBlow</defName><label>Unavoidable Blow</label>
+    <description>AW1: Unavoidable Blow — POW vs AD, 1[W]+POW; miss: POW dmg</description>
+    <tree>Crushing</tree><slot>AtWill1</slot><kind>AtWill</kind>
+    <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
+    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>POW</damageStat><damageType>Crushing</damageType>
+    <missDamage>0</missDamage>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Crushing_CrushingStrike</defName><label>Crushing Strike</label>
+    <description>AW2: Crushing Strike — POW vs AD, 1[W]+POW+STA</description>
+    <tree>Crushing</tree><slot>AtWill2</slot><kind>AtWill</kind>
+    <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
+    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>POW</damageStat><damageStat2>STA</damageStat2><damageType>Crushing</damageType>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Crushing_StaggeringSmash</defName><label>Staggering Smash</label>
+    <description>Utility: Staggering Smash (CD3Esc) — 2[W]+POW; Prone</description>
+    <tree>Crushing</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
+    <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
+    <weaponDice>2</weaponDice><weaponDie>d6</weaponDie><damageStat>POW</damageStat><damageType>Crushing</damageType>
+    <condition>Prone</condition>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Crushing_HammerSlam</defName><label>Hammer Slam</label>
+    <description>CD3: Hammer Slam — Burst 3; 1[W]+POW to all</description>
+    <tree>Crushing</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD3</cooldown>
+    <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
+    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>POW</damageStat><damageType>Crushing</damageType>
+    <burst>3</burst>
+    <attackKind>Close</attackKind><range>3</range>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Crushing_Avalanche</defName><label>Avalanche</label>
+    <description>CD10: Avalanche — 1[W]+POW; Slowed; 5-turn Regen+AD+saves aura</description>
+    <tree>Crushing</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
+    <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
+    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>POW</damageStat><damageType>Crushing</damageType>
+    <condition>Slowed</condition><regenStat>STA</regenStat><regenFlat>0</regenFlat>
+  </AbilityDef>
+
+</AbilityDefs>

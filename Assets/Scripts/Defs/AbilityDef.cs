@@ -1,208 +1,205 @@
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace BlueCrystal.Defs
 {
     /// <summary>
-    /// Defines an ability (active or passive) in a skill tree.
+    /// One PC ability (AbilityDefs/*.xml, one file per tree). The fields mirror what the sim's
+    /// CombatAbility takes — CharacterBuilder.FromDef copies them one to one — plus the tree and slot
+    /// the ability sits in. <c>description</c> keeps the design text; it is NOT copied to
+    /// CombatAbility.Description (CombatAbility.Reach guesses a reach from that text).
     ///
-    /// HYBRID DESIGN:
-    /// AbilityDef stores all the DATA for an ability (stats, targeting, cooldown,
-    /// damage values, stat references). The BEHAVIOUR is handled by C# IAbilityEffect
-    /// implementations registered in AbilityEffectRegistry.
+    /// kind:  AtWill   → the Combatant's AtWills list (usable every turn, whatever its cooldown says)
+    ///        Cooldown → CooldownAbilities (ticks once per round, usable at 0)
+    ///        Passive  → no list; its passive fields (adBonus, reflexBonus, resistances,
+    ///                   vulnerableOnHit) are applied when the PC is built. A passive with none is
+    ///                   description only (nothing in the sim implements it).
     ///
-    /// XML says: "this ability deals 1[W]+[POW] damage and applies Prone"
-    /// C# says:  what DealDamage and ApplyCondition_Prone actually DO in the game.
-    ///
-    /// This means designers can create new abilities entirely in XML as long as
-    /// the effect types they need already exist in C#.
+    /// Every child element must be a known field: an unknown one is a load error.
     /// </summary>
     public class AbilityDef : BaseDef
     {
-        // ── Tree placement ────────────────────────────────────────────────────
+        public static readonly string[] Kinds       = { "AtWill", "Cooldown", "Passive" };
+        public static readonly string[] Slots       = { "AtWill1", "AtWill2", "Utility", "Passive", "Passive2", "Passive3", "Tier1", "Tier2", "Tier3" };
+        public static readonly string[] Stats       = { "POW", "AGI", "STA", "INT", "CUN", "PER" };
+        public static readonly string[] Defenses    = { "AD", "Metal", "Reflex", "Moxie" };
+        public static readonly string[] AttackKinds = { "Melee", "Ranged", "Close" };
 
-        /// <summary>defName of the SkillTreeDef this ability belongs to.</summary>
-        public string treeDefName;
+        static readonly HashSet<string> Known = new HashSet<string>
+        {
+            "defName", "label", "description",
+            "tree", "slot", "kind", "cooldown",
+            "attackStat", "attackStat2", "targetDefense", "targetDefense2",
+            "weaponDice", "weaponDie", "damageStat", "damageStat2", "damageType", "bonusDice",
+            "condition", "forcedMovement", "missDamage",
+            "grantsRally", "selfHealStat", "shieldingStat", "selfUtility",
+            "burst", "attackKind", "range",
+            "ongoingStat", "ongoingType", "regenStat", "regenFlat", "vulnerability", "vulnerabilityType",
+            "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
+        };
 
-        /// <summary>
-        /// Slot within the tree.
-        /// AtWill1 | AtWill2 | Utility | PassiveBase | Tier1 |
-        /// Tier2Active | Tier2Passive | Tier3 | SynergyAW1 | etc.
-        /// </summary>
-        public string treeSlot;
+        static readonly HashSet<string> PassiveOnly = new HashSet<string>
+            { "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType" };
 
-        // ── Frequency ─────────────────────────────────────────────────────────
+        // ── Placement ─────────────────────────────────────────────────────────
+        /// <summary>The tree: a race for racial abilities (Lycopex), else the slot tree (TwoHanded).</summary>
+        public string tree;
+        /// <summary>AtWill1 | AtWill2 | Utility | Passive | Passive2 | Passive3 | Tier1 | Tier2 | Tier3.</summary>
+        public string slot;
+        public string kind;
+        /// <summary>"AtWill", "CD&lt;N&gt;" or "CD&lt;N&gt;Esc" — CombatAbility.CooldownType.</summary>
+        public string cooldown;
 
-        /// <summary>AtWill | CooldownX | CooldownXEscalating | Cooldown10 | Passive</summary>
-        public string cooldownType = "AtWill";
-
-        /// <summary>Base cooldown in rounds. Only relevant for Cooldown types.</summary>
-        public int cooldownValue;
-
-        // ── Action economy ────────────────────────────────────────────────────
-
-        /// <summary>Standard | Move | Simple | Free | Opportunity | Reaction</summary>
-        public string actionType = "Standard";
-
-        // ── Targeting ─────────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Melee1 | Melee2 | CloseBurstX | CloseBlastX | BurstX | Spaces | Personal
-        /// For ranged values, use "Spaces" and set rangeValue.
-        /// </summary>
-        public string rangeType = "Melee1";
-
-        /// <summary>Range in spaces, used when rangeType is "Spaces" or burst/blast sizes.</summary>
-        public int rangeValue;
-
-        /// <summary>Maximum number of targets. 0 = unlimited (area).</summary>
-        public int maxTargets = 1;
-
-        // ── Attack roll ───────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Stat(s) used to hit. e.g. "POW" or "POW,STA" for synergy abilities
-        /// that let the attacker choose. Attacker always uses the higher value.
-        /// </summary>
-        public List<string> attackStats = new List<string>();
-
-        /// <summary>
-        /// Defense(s) targeted. e.g. "AD" or "AD,Reflex" for synergy abilities.
-        /// Attacker always targets the lower defense.
-        /// </summary>
-        public List<string> targetDefenses = new List<string>();
-
-        /// <summary>Flat hit bonus from this ability (stacks with tree base bonus).</summary>
-        public int hitBonus;
+        // ── Attack ────────────────────────────────────────────────────────────
+        public string attackStat = "", attackStat2 = "", targetDefense = "", targetDefense2 = "";
+        /// <summary>Melee | Ranged | Close, with range; empty = unstated (CombatAbility.Reach guesses).</summary>
+        public string attackKind = "";
+        public int    range;
+        /// <summary>Burst / blast radius (0 = single target).</summary>
+        public int    burst;
+        public bool   selfUtility;
 
         // ── Damage ────────────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Weapon die multiplier. e.g. 1 = 1[W], 2 = 2[W], 0 = no weapon die.
-        /// </summary>
-        public int weaponDieCount = 1;
-
-        /// <summary>
-        /// Additional dice beyond weapon die. e.g. "1d6", "2d4", "1d8"
-        /// Empty string = no additional dice.
-        /// </summary>
-        public string additionalDice;
-
-        /// <summary>
-        /// Stat(s) added to damage. e.g. "POW" or "POW,STA" for synergy.
-        /// When multiple stats listed, all are added (unlike attack which picks highest).
-        /// </summary>
-        public List<string> damageStats = new List<string>();
-
-        /// <summary>defName of the DamageTypeDef for this ability's damage.</summary>
-        public string damageType;
-
-        /// <summary>If true, a miss deals half damage.</summary>
-        public bool halfDamageOnMiss;
+        public int    weaponDice;
+        public string weaponDie = "", damageStat = "", damageStat2 = "", damageType = "", bonusDice = "";
+        public int    missDamage;
+        public string ongoingStat = "", ongoingType = "";
 
         // ── Effects ───────────────────────────────────────────────────────────
+        public string condition = "", forcedMovement = "";
+        public bool   grantsRally;
+        public string selfHealStat = "", shieldingStat = "", regenStat = "";
+        public int    regenFlat;
+        public int    vulnerability;
+        public string vulnerabilityType = "";
 
-        /// <summary>
-        /// List of effect keys. Each key maps to an IAbilityEffect implementation
-        /// registered in AbilityEffectRegistry. Applied on hit unless the effect
-        /// itself specifies otherwise (e.g. "OnMiss_Push2" triggers on miss).
-        ///
-        /// Examples: "ApplyCondition_Prone", "ForcedMovement_Push2",
-        ///           "GrantShielding_STA", "AllowRally", "DealDamage"
-        /// </summary>
-        public List<string> effects = new List<string>();
+        // ── Passive ───────────────────────────────────────────────────────────
+        public int adBonus, reflexBonus;
+        /// <summary>Resist N per damage type, in XML order: &lt;resistances&gt;&lt;Slashing&gt;5&lt;/Slashing&gt;…</summary>
+        public List<KeyValuePair<string, int>> resistances = new List<KeyValuePair<string, int>>();
+        public int    vulnerableOnHit;
+        public string vulnerableOnHitType = "";
 
-        /// <summary>
-        /// Effects triggered on miss (separate from on-hit effects).
-        /// </summary>
-        public List<string> missEffects = new List<string>();
-
-        // ── Miss behaviour ────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Special miss behaviour key. e.g. "NoEffect" | "HalfDamage" | "Custom"
-        /// </summary>
-        public string onMiss = "NoEffect";
-
-        // ── Passive data (for passive abilities) ──────────────────────────────
-
-        /// <summary>
-        /// Passive stat modifiers applied while this ability is in the character's tree.
-        /// Key = stat/defense name, Value = modifier amount.
-        /// e.g. "AD" → 1 means +1 AD while this passive is active.
-        /// </summary>
-        public Dictionary<string, int> passiveModifiers = new Dictionary<string, int>();
-
-        // ── Flavour ───────────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Short evocative quote or flavour text shown in the ability tooltip.
-        /// </summary>
-        public string flavourText;
-
-        // ── Loading ───────────────────────────────────────────────────────────
+        public bool IsPassive => kind == "Passive";
 
         public override void LoadFromXml(XElement xml)
         {
             base.LoadFromXml(xml);
+            string where = $"AbilityDef '{defName}'";
 
-            treeDefName    = ReadString(xml, "treeDefName");
-            treeSlot       = ReadString(xml, "treeSlot", "AtWill1");
-            cooldownType   = ReadString(xml, "cooldownType", "AtWill");
-            cooldownValue  = ReadInt   (xml, "cooldownValue");
-            actionType     = ReadString(xml, "actionType", "Standard");
-            rangeType      = ReadString(xml, "rangeType", "Melee1");
-            rangeValue     = ReadInt   (xml, "rangeValue");
-            maxTargets     = ReadInt   (xml, "maxTargets", 1);
-            hitBonus       = ReadInt   (xml, "hitBonus");
-            weaponDieCount = ReadInt   (xml, "weaponDieCount", 1);
-            additionalDice = ReadString(xml, "additionalDice");
+            foreach (var el in xml.Elements())
+                if (!Known.Contains(el.Name.LocalName))
+                    throw new System.FormatException($"{where}: unknown field <{el.Name.LocalName}>");
+
+            tree     = Required(xml, "tree", where);
+            slot     = OneOf(Required(xml, "slot", where), Slots, "slot", where);
+            kind     = OneOf(Required(xml, "kind", where), Kinds, "kind", where);
+            cooldown = ReadString(xml, "cooldown", "AtWill");
+
+            attackStat     = Stat(ReadString(xml, "attackStat"),  where);
+            attackStat2    = Stat(ReadString(xml, "attackStat2"), where);
+            targetDefense  = Def (ReadString(xml, "targetDefense"),  where);
+            targetDefense2 = Def (ReadString(xml, "targetDefense2"), where);
+            attackKind     = ReadString(xml, "attackKind");
+            if (attackKind != "") OneOf(attackKind, AttackKinds, "attackKind", where);
+            range          = ReadInt(xml, "range");
+            burst          = ReadInt(xml, "burst");
+            selfUtility    = ReadStrictBool(xml, "selfUtility", where);
+
+            weaponDice     = ReadInt(xml, "weaponDice");
+            weaponDie      = ReadString(xml, "weaponDie");
+            damageStat     = Stat(ReadString(xml, "damageStat"),  where);
+            damageStat2    = Stat(ReadString(xml, "damageStat2"), where);
             damageType     = ReadString(xml, "damageType");
-            halfDamageOnMiss = ReadBool(xml, "halfDamageOnMiss");
-            onMiss         = ReadString(xml, "onMiss", "NoEffect");
-            flavourText    = ReadString(xml, "flavourText");
+            bonusDice      = ReadString(xml, "bonusDice");
+            missDamage     = ReadInt(xml, "missDamage");
+            ongoingStat    = Stat(ReadString(xml, "ongoingStat"), where);
+            ongoingType    = ReadString(xml, "ongoingType");
 
-            // Multi-value stat fields use comma-separated values
-            attackStats    = ParseCommaSeparated(xml, "attackStats");
-            targetDefenses = ParseCommaSeparated(xml, "targetDefenses");
-            damageStats    = ParseCommaSeparated(xml, "damageStats");
+            condition      = ReadString(xml, "condition");
+            forcedMovement = ReadString(xml, "forcedMovement");
+            grantsRally    = ReadStrictBool(xml, "grantsRally", where);
+            selfHealStat   = Stat(ReadString(xml, "selfHealStat"),  where);
+            shieldingStat  = Stat(ReadString(xml, "shieldingStat"), where);
+            regenStat      = Stat(ReadString(xml, "regenStat"),     where);
+            regenFlat      = ReadInt(xml, "regenFlat");
+            vulnerability  = ReadInt(xml, "vulnerability");
+            vulnerabilityType = ReadString(xml, "vulnerabilityType");
 
-            // Effect lists use <li> children
-            effects        = ReadStringList(xml, "effects");
-            missEffects    = ReadStringList(xml, "missEffects");
+            adBonus        = ReadInt(xml, "adBonus");
+            reflexBonus    = ReadInt(xml, "reflexBonus");
+            resistances.Clear();
+            var res = xml.Element("resistances");
+            if (res != null)
+                foreach (var r in res.Elements())
+                {
+                    DamageTypes.Require(r.Name.LocalName, where + " <resistances>");
+                    if (!int.TryParse(r.Value, out int n)) throw new System.FormatException($"{where}: resistance '{r.Name.LocalName}' is not a number");
+                    resistances.Add(new KeyValuePair<string, int>(r.Name.LocalName, n));
+                }
+            vulnerableOnHit     = ReadInt(xml, "vulnerableOnHit");
+            vulnerableOnHitType = ReadString(xml, "vulnerableOnHitType");
 
-            // Passive modifiers: <passiveModifiers><AD>1</AD><Reflex>1</Reflex></passiveModifiers>
-            passiveModifiers.Clear();
-            var passiveEl = xml.Element("passiveModifiers");
-            if (passiveEl != null)
-                foreach (var el in passiveEl.Elements())
-                    if (int.TryParse(el.Value, out int v))
-                        passiveModifiers[el.Name.LocalName] = v;
-        }
-
-        private static List<string> ParseCommaSeparated(XElement xml, string elementName)
-        {
-            var result = new List<string>();
-            var val = xml.Element(elementName)?.Value;
-            if (string.IsNullOrEmpty(val)) return result;
-            foreach (var part in val.Split(','))
+            // ── Consistency ───────────────────────────────────────────────────
+            if (weaponDie != "" && !Regex.IsMatch(weaponDie, @"^d\d+$"))
+                throw new System.FormatException($"{where}: weaponDie '{weaponDie}' is not dN");
+            if (bonusDice != "" && !Regex.IsMatch(bonusDice, @"^\d+d\d+$"))
+                throw new System.FormatException($"{where}: bonusDice '{bonusDice}' is not NdM");
+            if (forcedMovement != "" && !Regex.IsMatch(forcedMovement, @"^(Push|Pull|Slide)\d+$"))
+                throw new System.FormatException($"{where}: forcedMovement '{forcedMovement}' is not Push/Pull/Slide N");
+            foreach (var (field, type) in new[] { ("damageType", damageType), ("ongoingType", ongoingType),
+                                                  ("vulnerabilityType", vulnerabilityType), ("vulnerableOnHitType", vulnerableOnHitType) })
+                if (type != "") DamageTypes.Require(type, $"{where} <{field}>");
+            if (cooldown != "AtWill")
+                try { CooldownLengthCheck(cooldown); }
+                catch (System.ArgumentException) { throw new System.FormatException($"{where}: unknown cooldown '{cooldown}' (AtWill, CD<N>, CD<N>Esc)"); }
+            if (kind == "Cooldown" && cooldown == "AtWill")
+                throw new System.FormatException($"{where}: kind Cooldown needs a <cooldown>");
+            if (IsPassive)
             {
-                var trimmed = part.Trim();
-                if (!string.IsNullOrEmpty(trimmed))
-                    result.Add(trimmed);
+                var active = xml.Elements().Select(e => e.Name.LocalName)
+                    .Where(n => !PassiveOnly.Contains(n) && n != "defName" && n != "label" && n != "description" &&
+                                n != "tree" && n != "slot" && n != "kind").ToList();
+                if (active.Count > 0) throw new System.FormatException($"{where}: a Passive cannot have <{active[0]}>");
             }
-            return result;
+            else
+            {
+                var passive = xml.Elements().Select(e => e.Name.LocalName).FirstOrDefault(PassiveOnly.Contains);
+                if (passive != null) throw new System.FormatException($"{where}: <{passive}> is for kind Passive only");
+            }
         }
 
-        // ── Helpers ───────────────────────────────────────────────────────────
+        /// <summary>Same grammar as CombatAbility.CooldownLength (which lives in BlueCrystal.Combat).</summary>
+        static void CooldownLengthCheck(string cd)
+        {
+            if (!Regex.IsMatch(cd, @"^CD[1-9]\d*(Esc)?$")) throw new System.ArgumentException(cd);
+        }
 
-        public bool IsPassive     => cooldownType == "Passive";
-        public bool IsAtWill      => cooldownType == "AtWill";
-        public bool HasCooldown   => !IsPassive && !IsAtWill;
-        public bool IsAreaEffect  => rangeType.StartsWith("CloseBurst") ||
-                                     rangeType.StartsWith("CloseBlast") ||
-                                     rangeType.StartsWith("Burst");
-        public bool IsMeleeRange  => rangeType == "Melee1" || rangeType == "Melee2";
-        public bool IsSelfOnly    => rangeType == "Personal";
+        static string Required(XElement xml, string name, string where)
+        {
+            var v = xml.Element(name)?.Value;
+            if (string.IsNullOrEmpty(v)) throw new System.FormatException($"{where}: <{name}> is required");
+            return v;
+        }
+
+        static string OneOf(string value, string[] valid, string what, string where)
+        {
+            if (System.Array.IndexOf(valid, value) < 0)
+                throw new System.FormatException($"{where}: unknown {what} '{value}'. Valid: {string.Join(", ", valid)}");
+            return value;
+        }
+
+        static string Stat(string s, string where) => s == "" ? s : OneOf(s, Stats, "attribute", where);
+        static string Def (string s, string where) => s == "" ? s : OneOf(s, Defenses, "defense", where);
+
+        static bool ReadStrictBool(XElement xml, string name, string where)
+        {
+            var v = xml.Element(name)?.Value;
+            if (v == null) return false;
+            if (bool.TryParse(v, out bool b)) return b;
+            throw new System.FormatException($"{where}: <{name}> must be true or false, not '{v}'");
+        }
     }
 }

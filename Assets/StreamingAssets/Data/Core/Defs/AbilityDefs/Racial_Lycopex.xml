@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Lycopex racial tree (Vorn). Moved from CharacterBuilder.BuildVorn (pass 7, no behaviour change).
+  <description> is the comment that stood above each ability in the C#. attackKind/range are the
+  stated reach (RULES_GAP G10.1); an ability without them keeps CombatAbility.Reach's guess.
+-->
+<AbilityDefs>
+
+  <AbilityDef>
+    <defName>Lycopex_CombatReflexes</defName><label>Combat Reflexes</label>
+    <description>Combat Reflexes passive: +1 AD, +1 Reflex</description>
+    <tree>Lycopex</tree><slot>Passive</slot><kind>Passive</kind>
+    <adBonus>1</adBonus><reflexBonus>1</reflexBonus>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Lycopex_Bite</defName><label>Bite (Racial)</label>
+    <description>AW1: Bite — PER vs AD, 1d10+AGI Piercing</description>
+    <tree>Lycopex</tree><slot>AtWill1</slot><kind>AtWill</kind>
+    <attackStat>PER</attackStat><targetDefense>AD</targetDefense>
+    <weaponDice>1</weaponDice><weaponDie>d10</weaponDie><damageStat>AGI</damageStat><damageType>Piercing</damageType>
+    <attackKind>Melee</attackKind><range>1</range>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Lycopex_Snap</defName><label>Snap (Racial)</label>
+    <description>AW2: Snap — PER vs AD, 1d6+AGI; if CS → Prone</description>
+    <tree>Lycopex</tree><slot>AtWill2</slot><kind>AtWill</kind>
+    <attackStat>PER</attackStat><targetDefense>AD</targetDefense>
+    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>AGI</damageStat><damageType>Slashing</damageType>
+    <condition>Prone</condition>
+    <attackKind>Melee</attackKind><range>1</range>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Lycopex_Stalk</defName><label>Stalk (Racial)</label>
+    <description>Utility: Stalk (CD3Esc) — Move 3 spaces; gain Concealment</description>
+    <tree>Lycopex</tree><slot>Utility</slot><kind>AtWill</kind><cooldown>CD3Esc</cooldown>
+    <selfUtility>true</selfUtility><condition>Concealed</condition>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Lycopex_Prey</defName><label>Prey (Racial)</label>
+    <description>Tier 1: Prey (CD3) — Opp/Std; engage mechanic</description>
+    <tree>Lycopex</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD3</cooldown>
+    <attackStat>PER</attackStat><targetDefense>Metal</targetDefense>
+    <weaponDice>1</weaponDice><weaponDie>d4</weaponDie><damageStat>AGI</damageStat><damageType>Piercing</damageType>
+    <forcedMovement>Slide1</forcedMovement>
+    <attackKind>Melee</attackKind><range>1</range>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Lycopex_ViciousHowl</defName><label>Vicious Howl (Racial)</label>
+    <description>Tier 2: Vicious Howl (CD5) — Close Blast 3 PER vs Metal; Prone</description>
+    <tree>Lycopex</tree><slot>Tier2</slot><kind>Cooldown</kind><cooldown>CD5</cooldown>
+    <attackStat>PER</attackStat><targetDefense>Metal</targetDefense>
+    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageType>Sonic</damageType><bonusDice>1d6</bonusDice>
+    <condition>Prone</condition><burst>3</burst>
+    <attackKind>Close</attackKind><range>3</range>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Lycopex_BloodthirstyPack</defName><label>Bloodthirsty Pack (Racial)</label>
+    <description>Tier 3: Bloodthirsty Pack (CD10) — 1-2 allies shift+attack</description>
+    <tree>Lycopex</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
+    <selfUtility>true</selfUtility>
+  </AbilityDef>
+
+</AbilityDefs>
