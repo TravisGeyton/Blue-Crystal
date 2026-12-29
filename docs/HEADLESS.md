@@ -12,7 +12,16 @@ for this and stops with exit code 2 if it does.
 .\sim.ps1 10 42      # 10 encounters, seed 42
 .\sim.ps1 25         # 25 encounters, random seed
 .\sim.ps1            # 10 encounters, random seed
+.\sim.ps1 20 42 1    # 20 encounters, seed 42, reset between encounters
 ```
+
+The third argument picks the mode (default off):
+- **off** (`0`, omitted): a **carry-over run** — the party keeps its PD, Rallies, cooldowns, injuries and
+  Heroic Opportunities from one encounter to the next (only conditions and timed buffs end), and the run
+  stops when the whole party is dead.
+- **on** (`1` / `true` / `on` / `reset`): **reset between encounters** — before every encounter the party is
+  rebuilt from its PcDefs: full PD, Rallies and Life Points, cooldowns clear, no injuries, Heroic
+  Opportunities restored, dead PCs back. Each encounter is a fresh fight, so all of them run.
 
 The script prints the path of `summary.json`. Unity's own output goes to `sim.log` in the project root
 (gitignored). On failure the script prints the last 40 lines of `sim.log` and returns a non-zero exit code.
@@ -27,6 +36,7 @@ Unity.exe -batchmode -nographics -quit -projectPath "<project root>"
           -executeMethod BlueCrystal.Sim.Headless.Main -logFile sim.log
           [-encounterCount N]   default 10
           [-seed N]             default 0 = random (the seed actually used is recorded)
+          [-resetBetweenEncounters]   fresh party every encounter (default: carry-over)
           [-outDir path]        default Documents\BlueCrystal\CombatLogs\headless
 ```
 
@@ -43,7 +53,8 @@ Each run writes to its own folder: `<outDir>\run_<yyyy-MM-dd_HH-mm-ss>_seed<seed
 {
   "seedRequested": 42, "seedUsed": 42,
   "encountersRequested": 10,
-  "encountersRun": 10,          // fewer if the whole party died first (the sim stops there)
+  "encountersRun": 10,          // carry-over: fewer if the whole party died first (the sim stops there)
+  "mode": "carryOver",          // "carryOver" | "resetBetweenEncounters"
   "logFile": "...combat_log.txt",
   "encounters": [{
     "index": 1,
@@ -53,6 +64,16 @@ Each run writes to its own folder: `<outDir>\run_<yyyy-MM-dd_HH-mm-ss>_seed<seed
                      "finalPD": 0, "maxPD": 0, "rallies": 0 }],
     "damageByAbility": { "Blade Strike": 57 },   // PD actually lost, after resistance and shielding
     "events": { "Corrosive Shell (Reaction)": 2, "Rally the Swarm (Free)": 5 },   // special actions fired
+    "stats": {                  // per creature, by name, this encounter
+      "Vorn  (Lycopex/2H)": {
+        "side": "Party",
+        "damageDealt": 120,     // PD removed from enemies (after resistance and Shielding; no overkill)
+        "damageTaken": 80,      // PD this creature lost (same rules)
+        "ralliesSpent": 2,
+        "attacks": 9, "hits": 5,                       // attack rolls (an area attack is one roll)
+        "attacksVsStanding": 9, "hitsVsStanding": 5,   // ... against a target that was not Downed
+        "abilityUses": { "Bite (Racial)": 4 }          // attacks, OAs, self/ally utilities, re-rolls
+      } },                      //   (not Crush's sub-attacks or Claw's free repeat)
     "lowDamageAttacks": [{       // each damage application that dealt 0 or 1
       "round": 2, "attacker": "...", "target": "...", "ability": "...", "damageType": "Slashing",
       "raw": 1, "resisted": 0, "absorbedByShielding": 0, "dealt": 1, "onHit": true }]

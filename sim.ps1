@@ -5,12 +5,17 @@
 .EXAMPLE
   .\sim.ps1 10 42     # 10 encounters, seed 42
   .\sim.ps1           # 10 encounters, random seed (the seed used is recorded in summary.json)
+  .\sim.ps1 20 42 1   # 20 fresh fights: the party is rebuilt before every encounter (-resetBetweenEncounters)
+
+  Third argument: 1 / true / on / reset = reset between encounters; 0 / omitted = carry-over run (PD, Rallies,
+  cooldowns, injuries carry; the run ends when the party is dead). summary.json "mode" records which ran.
 
   The Unity Editor must NOT have this project open. See docs/HEADLESS.md.
 #>
 param(
     [int]$EncounterCount = 10,
-    [int]$Seed = 0
+    [int]$Seed = 0,
+    [string]$ResetBetweenEncounters = '0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +42,13 @@ if (Test-Path $lock) {
     }
 }
 
-Write-Host "Running $EncounterCount encounter(s), seed $Seed (0 = random) ... log: $logFile"
+$reset = @('1', 'true', 'on', 'reset', 'yes') -contains $ResetBetweenEncounters.ToLowerInvariant()
+if (-not $reset -and @('0', 'false', 'off', 'no', '') -notcontains $ResetBetweenEncounters.ToLowerInvariant()) {
+    Write-Error "Third argument (reset between encounters) must be 1/0, true/false, on/off; got '$ResetBetweenEncounters'"
+    exit 3
+}
+$modeText = if ($reset) { 'reset between encounters' } else { 'carry-over' }
+Write-Host "Running $EncounterCount encounter(s), seed $Seed (0 = random), $modeText ... log: $logFile"
 $started = Get-Date
 
 $unityArgs = @(
@@ -48,6 +59,7 @@ $unityArgs = @(
     '-encounterCount', $EncounterCount,
     '-seed', $Seed
 )
+if ($reset) { $unityArgs += '-resetBetweenEncounters' }
 # Unity.exe is a GUI-subsystem app: '&' would return immediately, so wait explicitly.
 $proc = Start-Process -FilePath $unity -ArgumentList $unityArgs -Wait -PassThru -NoNewWindow
 $elapsed = [int]((Get-Date) - $started).TotalSeconds

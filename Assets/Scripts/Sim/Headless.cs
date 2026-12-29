@@ -15,7 +15,7 @@ namespace BlueCrystal.Sim
     ///
     ///   Unity.exe -batchmode -nographics -quit -projectPath &lt;root&gt;
     ///             -executeMethod BlueCrystal.Sim.Headless.Main
-    ///             [-encounterCount N] [-seed N] [-outDir path]
+    ///             [-encounterCount N] [-seed N] [-outDir path] [-resetBetweenEncounters]
     ///
     /// Writes &lt;outDir&gt;/run_&lt;timestamp&gt;_seed&lt;seed&gt;/combat_log.txt and summary.json,
     /// and prints "SUMMARY_PATH=&lt;path&gt;" to the Unity log. See docs/HEADLESS.md.
@@ -48,6 +48,7 @@ namespace BlueCrystal.Sim
         {
             int encounterCount = IntArg(args, "-encounterCount", 10);
             int seedRequested  = IntArg(args, "-seed", 0);
+            bool reset         = args.Any(a => string.Equals(a, "-resetBetweenEncounters", StringComparison.OrdinalIgnoreCase));
             string outRoot     = StringArg(args, "-outDir",
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
                              "BlueCrystal", "CombatLogs", "headless"));
@@ -76,6 +77,7 @@ namespace BlueCrystal.Sim
                 {
                     SimulationCount = encounterCount,
                     LoadDefs        = false,   // loaded above
+                    ResetBetweenEncounters = reset,
                 };
                 runner.RunSync();
             }
@@ -123,6 +125,7 @@ namespace BlueCrystal.Sim
             j.Prop("seedUsed", seedUsed);
             j.Prop("encountersRequested", requested);
             j.Prop("encountersRun", runner.Results.Count);
+            j.Prop("mode", runner.ResetBetweenEncounters ? "resetBetweenEncounters" : "carryOver");
             j.Prop("logFile", logPath);
 
             j.Key("encounters"); j.Open('[');
@@ -145,6 +148,26 @@ namespace BlueCrystal.Sim
                 j.Key("events"); j.Open('{');
                 foreach (var kv in e.Events.OrderBy(kv => kv.Key))
                     j.Prop(kv.Key, kv.Value);
+                j.Close('}');
+
+                j.Key("stats"); j.Open('{');
+                foreach (var kv in e.Stats.OrderBy(kv => kv.Key))
+                {
+                    var s = kv.Value;
+                    j.Key(kv.Key); j.Open('{');
+                    j.Prop("side", s.Side);
+                    j.Prop("damageDealt", s.DamageDealt);
+                    j.Prop("damageTaken", s.DamageTaken);
+                    j.Prop("ralliesSpent", s.RalliesSpent);
+                    j.Prop("attacks", s.Attacks);
+                    j.Prop("hits", s.Hits);
+                    j.Prop("attacksVsStanding", s.AttacksVsStanding);
+                    j.Prop("hitsVsStanding", s.HitsVsStanding);
+                    j.Key("abilityUses"); j.Open('{');
+                    foreach (var u in s.AbilityUses.OrderBy(u => u.Key)) j.Prop(u.Key, u.Value);
+                    j.Close('}');
+                    j.Close('}');
+                }
                 j.Close('}');
 
                 j.Key("lowDamageAttacks"); j.Open('[');

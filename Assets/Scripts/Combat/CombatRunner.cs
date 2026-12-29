@@ -27,6 +27,13 @@ namespace BlueCrystal.Combat
         public int   SimulationCount = 1;
         /// <summary>Call DefLoader.LoadAll() at the start of the run. Headless loads defs itself and turns this off.</summary>
         public bool  LoadDefs        = true;
+        /// <summary>
+        /// Off (default): a carry-over run — PD, Rallies, cooldowns, injuries and Heroic Opportunities carry between encounters,
+        /// and the run ends when the party is dead. On: the party is rebuilt from its PcDefs before every encounter (full PD,
+        /// Rallies and Life Points, cooldowns clear, no injuries, Heroic Opportunities restored, the dead back) — a fresh
+        /// fight each time. Sim tool, not a rule.
+        /// </summary>
+        public bool  ResetBetweenEncounters = false;
 
         public List<EncounterResult> Results { get; } = new List<EncounterResult>();
         public List<Combatant>       Party   { get; private set; } = new List<Combatant>();
@@ -135,6 +142,15 @@ namespace BlueCrystal.Combat
 
             for (int encounter = 1; encounter <= SimulationCount; encounter++)
             {
+                // Fresh-fight mode: a new party from the PcDefs every encounter after the first
+                if (ResetBetweenEncounters && encounter > 1)
+                {
+                    party = BuildParty(selfChecks: false);
+                    Party = party;
+                    foreach (var c in party) _log.RegisterCombatant(c);
+                    _log.AddLogLine("  -- Reset between encounters: the party is rebuilt fresh --", Color.gray);
+                }
+
                 // Check if party is still alive from last encounter
                 if (!party.Any(c => c.IsAlive))
                 {
@@ -1110,6 +1126,7 @@ namespace BlueCrystal.Combat
         {
             _lastHit = false;
             bool charging = _charging; _charging = false;   // only this attack, not an OA or trigger it sets off
+            if (!ability.IsSelfUtility && !_noRepeat) RecordUse(attacker, ability);
             // Self-utility abilities (Unstoppable, Fold Space, etc.) — no attack roll
             if (ability.IsSelfUtility)
             {
@@ -1239,6 +1256,12 @@ namespace BlueCrystal.Combat
             if (conceal != 0) _log.LogStatus($"    [Concealment] {conceal} to hit");
             if (chargeB != 0) _log.LogStatus($"    [CHARGE] +2 to hit");
             _lastHit = hit;
+            if (_cur != null)
+            {
+                var st = StatsOf(attacker);
+                st.Attacks++; if (hit) st.Hits++;
+                if (!target.IsDowned) { st.AttacksVsStanding++; if (hit) st.HitsVsStanding++; }
+            }
 
             // Minion fixed damage path
             if (attacker.IsMinion && ability.FixedDamage > 0)
@@ -1562,6 +1585,7 @@ namespace BlueCrystal.Combat
         void UseAllyUtility(Combatant actor, CombatAbility a, Combatant who)
         {
             _log.LogStatus($"  {actor.Name} uses {a.Name} on {(who == actor ? "self" : who.Name)}.");
+            RecordUse(actor, a);
             bool wasDowned = who.IsDowned;
             if (a.GrantsRally && who.Rallies > 0)
             {
@@ -1665,6 +1689,7 @@ namespace BlueCrystal.Combat
             if (ab == null) return false;
             result = (ab, Random.Range(1, 21), RollDie(ab.RerollBonusDice));
             ab.Use();
+            RecordUse(c, ab);
             Count($"Re-roll: {ab.Name}");
             return true;
         }
@@ -1858,6 +1883,7 @@ namespace BlueCrystal.Combat
         IEnumerator ApplySelfUtility(Combatant actor, CombatAbility ability)
         {
             _log.LogStatus($"  {actor.Name} uses {ability.Name}.");
+            RecordUse(actor, ability);
 
             if (!string.IsNullOrEmpty(ability.ShieldingStat))
             {
@@ -1970,7 +1996,13 @@ namespace BlueCrystal.Combat
             if (vuln > 0)   _log.LogStatus($"    [Vulnerable {vuln}] {target.Name}: {raw} -> {raw + vuln}");
             if (resist > 0) _log.LogResist(target.Name, resist, dt, raw + vuln, dmg);
             if (target.Shielding > 0) { int abs=Mathf.Min(target.Shielding,dmg); target.Shielding-=abs; dmg-=abs; absorbed=abs; _log.LogStatus($"    Shield absorbs {abs}"); }
+            int pdLost = Mathf.Clamp(dmg, 0, Mathf.Max(0, target.CurrentPD));   // PD actually removed (no overkill)
             target.CurrentPD -= dmg;
+            if (_cur != null)
+            {
+                StatsOf(target).DamageTaken += pdLost;
+                if (attacker != null && attacker.IsPlayerCharacter != target.IsPlayerCharacter) StatsOf(attacker).DamageDealt += pdLost;
+            }
             if (attacker != null && attacker.IsPlayerCharacter != target.IsPlayerCharacter) target.LastAttacker = attacker;
             _log.LogDamage(target.Name, dmg, dt, crit?"(CRIT)":"");
             RecordDamage(attacker, target, source, dt, raw, resist, absorbed, dmg, onHit);
@@ -2075,6 +2107,22 @@ namespace BlueCrystal.Combat
         bool CanTakeImmediate(Combatant c)
             => c.IsAlive && !c.IsDowned && !c.HasCondition("Dazed") && !c.HasCondition("Stunned") &&
                c != _actor && c.ImmediateUsedRound != _round && _grid.IsOnGrid(c);
+
+        /// <summary>This encounter's stats for `c` (summary.json "stats").</summary>
+        CombatStats StatsOf(Combatant c)
+        {
+            if (!_cur.Stats.TryGetValue(c.Name, out var s)) _cur.Stats[c.Name] = s = new CombatStats { Side = c.IsPlayerCharacter ? "Party" : "Enemy" };
+            return s;
+        }
+
+        /// <summary>One use of an ability (an attack, OA, self or ally utility, re-roll; not a Crush sub-attack or Claw repeat).</summary>
+        void RecordUse(Combatant c, CombatAbility ab)
+        {
+            if (_cur == null || ab == null) return;
+            var u = StatsOf(c).AbilityUses;
+            u.TryGetValue(ab.Name, out int n);
+            u[ab.Name] = n + 1;
+        }
 
         void Count(string key)
         {
@@ -2414,6 +2462,7 @@ namespace BlueCrystal.Combat
         void SpendRally(Combatant c)
         {
             c.Rallies--;
+            if (_cur != null) StatsOf(c).RalliesSpent++;
             foreach (var i in c.Injuries.Where(i => i.Def.endsOnRally).ToList())
             {
                 c.Injuries.Remove(i);
@@ -2814,13 +2863,16 @@ namespace BlueCrystal.Combat
 
         // ── Builders ──────────────────────────────────────────────────────────
 
-        List<Combatant> BuildParty()
+        List<Combatant> BuildParty(bool selfChecks = true)
         {
-            CharacterBuilder.SelfCheck();   // each PcDef's <selfCheck> levels; all PCs valid at L1–32
-            DamageMath.SelfCheck();         // §4 resistance / Vulnerable / Shielding arithmetic
-            MonsterMath.SelfCheck();        // §2 band tax, Action Recovery, monster Defiance
-            AuraMath.SelfCheck();           // §2 aura stacking
-            InjuryTable.SelfCheck();        // §8 one InjuryDef per d89 row
+            if (selfChecks)
+            {
+                CharacterBuilder.SelfCheck();   // each PcDef's <selfCheck> levels; all PCs valid at L1–32
+                DamageMath.SelfCheck();         // §4 resistance / Vulnerable / Shielding arithmetic
+                MonsterMath.SelfCheck();        // §2 band tax, Action Recovery, monster Defiance
+                AuraMath.SelfCheck();           // §2 aura stacking
+                InjuryTable.SelfCheck();        // §8 one InjuryDef per d89 row
+            }
             var party = new List<Combatant>
             {
                 CharacterBuilder.Build("Pc_Vorn"),
@@ -2996,6 +3048,18 @@ namespace BlueCrystal.Combat
         public List<LowDamageAttack>    LowDamageAttacks = new List<LowDamageAttack>();
         /// <summary>How often each special action fired: triggered abilities, Heroic Opportunities, Defend, collisions.</summary>
         public Dictionary<string, int>  Events           = new Dictionary<string, int>();
+        /// <summary>Per creature (by name): damage, Rallies, attack rolls, ability uses this encounter.</summary>
+        public Dictionary<string, CombatStats> Stats     = new Dictionary<string, CombatStats>();
+    }
+
+    public class CombatStats
+    {
+        public string Side;
+        /// <summary>PD actually removed from enemies / from this creature (after resistance and Shielding; no overkill).</summary>
+        public int DamageDealt, DamageTaken, RalliesSpent;
+        /// <summary>Attack rolls made and hit (each area counts once: one roll); "VsStanding" = the target was not Downed.</summary>
+        public int Attacks, Hits, AttacksVsStanding, HitsVsStanding;
+        public Dictionary<string, int> AbilityUses = new Dictionary<string, int>();
     }
 
     public class CombatantResult
