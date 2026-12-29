@@ -44,12 +44,14 @@ namespace BlueCrystal.Defs
             "grantsRally", "selfHealStat", "shieldingStat", "selfUtility",
             "burst", "blast", "line", "targets", "attackKind", "range", "bonusPerEnemyWithin",
             "ongoingStat", "ongoingType", "regenStat", "regenFlat", "vulnerability", "vulnerabilityType",
-            "pushOnHitWhileOnCooldown",
+            "pushOnHitWhileOnCooldown", "hitsAllies",
+            "weaponDamageType", "weaponMissDamageStat", "weaponCritBonus",
             "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
         };
 
         static readonly HashSet<string> PassiveOnly = new HashSet<string>
-            { "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType" };
+            { "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
+              "weaponDamageType", "weaponMissDamageStat", "weaponCritBonus" };
 
         // ── Placement ─────────────────────────────────────────────────────────
         /// <summary>The tree: a race for racial abilities (Lycopex), else the slot tree (TwoHanded).</summary>
@@ -109,6 +111,8 @@ namespace BlueCrystal.Defs
         public string vulnerabilityType = "";
         /// <summary>While this ability is on cooldown, the user may push any target it hits with an attack N spaces (Expertise: 2).</summary>
         public int    pushOnHitWhileOnCooldown;
+        /// <summary>The area takes allies too ("all creatures in burst", Hammer Slam); the user is never in its own area.</summary>
+        public bool   hitsAllies;
 
         // ── Passive ───────────────────────────────────────────────────────────
         public int adBonus, reflexBonus;
@@ -116,6 +120,13 @@ namespace BlueCrystal.Defs
         public List<KeyValuePair<string, int>> resistances = new List<KeyValuePair<string, int>>();
         public int    vulnerableOnHit;
         public string vulnerableOnHitType = "";
+        /// <summary>
+        /// "With a [type] weapon" passives (Crushing): when an attack that uses the equipped weapon (a Weapon-keyword
+        /// ability) and that weapon deals weaponDamageType — a miss still deals the attacker's weaponMissDamageStat,
+        /// and its crit chance is weaponCritBonus % higher.
+        /// </summary>
+        public string weaponDamageType = "", weaponMissDamageStat = "";
+        public int    weaponCritBonus;
 
         public bool IsPassive => kind == "Passive";
 
@@ -176,6 +187,10 @@ namespace BlueCrystal.Defs
             vulnerability  = ReadInt(xml, "vulnerability");
             vulnerabilityType = ReadString(xml, "vulnerabilityType");
             pushOnHitWhileOnCooldown = ReadInt(xml, "pushOnHitWhileOnCooldown");
+            hitsAllies     = ReadStrictBool(xml, "hitsAllies", where);
+            weaponDamageType     = ReadString(xml, "weaponDamageType");
+            weaponMissDamageStat = Stat(ReadString(xml, "weaponMissDamageStat"), where);
+            weaponCritBonus      = ReadInt(xml, "weaponCritBonus");
 
             adBonus        = ReadInt(xml, "adBonus");
             reflexBonus    = ReadInt(xml, "reflexBonus");
@@ -216,6 +231,11 @@ namespace BlueCrystal.Defs
             if (cooldown != "AtWill")
                 try { CooldownLengthCheck(cooldown); }
                 catch (System.ArgumentException) { throw new System.FormatException($"{where}: unknown cooldown '{cooldown}' (AtWill, CD<N>, CD<N>Esc)"); }
+            if (weaponDamageType != "") DamageTypes.Require(weaponDamageType, $"{where} <weaponDamageType>");
+            if ((weaponMissDamageStat != "" || weaponCritBonus != 0) && weaponDamageType == "")
+                throw new System.FormatException($"{where}: <weaponMissDamageStat> / <weaponCritBonus> need <weaponDamageType> (the weapon they apply with)");
+            if (hitsAllies && burst == 0 && blast == 0 && line == 0)
+                throw new System.FormatException($"{where}: <hitsAllies> is for an area (<burst>, <blast> or <line>)");
             if (pushOnHitWhileOnCooldown > 0 && kind != "Cooldown")
                 throw new System.FormatException($"{where}: <pushOnHitWhileOnCooldown> needs kind Cooldown");
             if (kind == "Cooldown" && cooldown == "AtWill")

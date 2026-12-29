@@ -1,26 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Crushing tree (Grukka, slot 1). Moved from CharacterBuilder.BuildGrukka (pass 7, no behaviour change).
-  [W] comes from the equipped weapon (Grukka: Maul, d12 Crushing; was a d6 in the old C#) — pass 8a. <description> is the ability text from D:\VoL\Crushing_v04.xlsx (pass 8a); "Code vs sheet" notes say where the sim does something else.
+  [W] comes from the equipped weapon (Grukka: Maul, d12 Crushing; was a d6 in the old C#) — pass 8a. <description> is the ability text from D:\VoL\Crushing_v04.xlsx (pass 8a); every ability does what it says (pass 8b) except
+  where a RULING NEEDED note says why not. Not here: the sheet's "Crushing – Alone" signatures, Menace and Menacing Fury
+  (out of scope, RULES_GAP).
 -->
 <AbilityDefs>
 
   <AbilityDef>
     <defName>Crushing_BasePassive</defName><label>Crushing (base passive)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): only Unavoidable Blow deals POW on a miss (its own Miss line, <missDamageStat>); this passive itself carries no effect. -->
     <description>Passive. When you miss with a Crushing weapon you still deal POW dmg.</description>
     <tree>Crushing</tree><treeLevel>4</treeLevel><kind>Passive</kind>
+    <weaponDamageType>Crushing</weaponDamageType><weaponMissDamageStat>POW</weaponMissDamageStat>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Crushing_Passive2</defName><label>Crushing (passive 2)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): not implemented: PC crit chance is 5 % + floor(CUN × 2 ÷ 7) for every attack. -->
     <description>Passive. +5 % critical hit chance with Crushing weapons.</description>
     <tree>Crushing</tree><treeLevel>6</treeLevel><kind>Passive</kind>
+    <weaponDamageType>Crushing</weaponDamageType><weaponCritBonus>5</weaponCritBonus>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Crushing_UnavoidableBlow</defName><label>Unavoidable Blow</label>
+    <!-- RULING NEEDED: with a Crushing weapon the base passive already makes every miss deal POW, so this Miss line
+         adds nothing unless the two stack (2 × POW on a miss). The sim takes the higher, not both. -->
     <description>At Will. Crushing, Weapon. Standard, Melee 1, one creature. POW vs AD. Hit: 1[W] + POW dmg. Miss: POW dmg.</description>
     <tree>Crushing</tree><treeLevel>1</treeLevel><kind>AtWill</kind><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
@@ -47,18 +51,20 @@
 
   <AbilityDef>
     <defName>Crushing_HammerSlam</defName><label>Hammer Slam</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): enemies only, one attack roll for the burst (as every PC burst). -->
     <description>Cooldown 3. Crushing, Weapon. Standard, Close Burst 3, all creatures in the burst. POW vs AD. Hit: 1[W] + POW dmg each. Miss: no effect.</description>
     <tree>Crushing</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
-    <burst>3</burst>
+    <burst>3</burst><hitsAllies>true</hitsAllies>
     <attackKind>Close</attackKind><range>3</range>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Crushing_Avalanche</defName><label>Avalanche</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): one target, not the adjacent enemies; Regeneration STA while on cooldown (10 rounds), not 5 turns; no AD or save bonus and no start-of-turn damage. -->
+    <!-- RULING NEEDED (left as it was): (1) "all adjacent enemies" — adjacent to Grukka or to the target? (2) "for 5 turns" —
+         five of Grukka's turns, or five rounds? (3) the Special's "is slowed" — save ends like the Hit, or until the end of
+         Grukka's next turn? (4) does the Special start on use, or only on a hit? The sim still does: one target, Slowed
+         (save ends), Regeneration STA while on cooldown (10 rounds), no AD or save bonus, no start-of-turn damage. -->
     <description>Cooldown 10. Crushing, Weapon. Standard, Melee 1, one creature and all adjacent enemies. POW vs AD. Hit: 1[W] + POW dmg; target is Slowed (save ends). Miss: no effect. Special: for 5 turns you gain Regeneration STA, +1 Active Defense and +1 to all saves, and any enemy that starts its turn adjacent to you takes 1[W] + POW and is Slowed.</description>
     <tree>Crushing</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>

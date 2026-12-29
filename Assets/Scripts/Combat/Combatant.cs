@@ -49,6 +49,14 @@ namespace BlueCrystal.Combat
         /// <summary>Passive: every target this creature hits gains Vulnerable N [type] (save ends; highest wins). Skarrix: 5 Void.</summary>
         public int    VulnerableOnHit;
         public string VulnerableOnHitType;
+        /// <summary>"With a [type] weapon" passives (AbilityDef weaponDamageType): miss damage stat and crit bonus %.</summary>
+        public List<(string WeaponType, string MissStat, int CritBonus)> WeaponPassives = new List<(string, string, int)>();
+
+        /// <summary>The "with a [type] weapon" passives that apply to an attack with `ab` (a [W] attack whose weapon deals that type).</summary>
+        public IEnumerable<(string WeaponType, string MissStat, int CritBonus)> WeaponPassivesFor(CombatAbility ab)
+            => ab.UsesWeapon && Weapon != null ? WeaponPassives.Where(p => p.WeaponType == Weapon.damageType)
+                                               : Enumerable.Empty<(string, string, int)>();
+
         /// <summary>Auras this creature projects (VoL §2 auras; EnemyDef &lt;auras&gt;).</summary>
         public List<Aura>               Auras       = new List<Aura>();
         public Dictionary<string, int>  Cooldowns   = new Dictionary<string, int>();
@@ -536,6 +544,9 @@ namespace BlueCrystal.Combat
 
         /// <summary>While this is on cooldown, its user may push any target it hits with an attack N spaces (Expertise).</summary>
         public int PushOnHitWhileOnCooldown;
+
+        /// <summary>Its area (burst, blast, line) takes allies too, never the user (Hammer Slam: "all creatures in burst").</summary>
+        public bool HitsAllies;
 
         /// <summary>Vulnerability value applied to target</summary>
         public int VulnerabilityAmount;

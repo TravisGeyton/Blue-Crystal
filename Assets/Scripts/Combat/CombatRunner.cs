@@ -843,8 +843,8 @@ namespace BlueCrystal.Combat
             }
 
             // Pick best ability: a CD ability that's off cooldown, else an at-will
-            var ability = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && a.Action == "Standard")
-                       ?? actor.AtWills.FirstOrDefault(a => a.Action == "Standard");
+            var ability = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && a.Action == "Standard" && AIWouldUse(actor, a, party))
+                       ?? actor.AtWills.FirstOrDefault(a => a.Action == "Standard" && AIWouldUse(actor, a, party));
             if (ability == null) yield break;
 
             // Always refresh live enemies at the moment of acting
@@ -1017,7 +1017,7 @@ namespace BlueCrystal.Combat
             List<Combatant> area = null;
             if (ability.BlastSize > 0 || ability.LineLength > 0)
             {
-                bool Foe(Combatant c) => c.IsAlive && c.IsPlayerCharacter != attacker.IsPlayerCharacter && !Ignores(attacker, c);
+                bool Foe(Combatant c) => c.IsAlive && c != attacker && (ability.HitsAllies || c.IsPlayerCharacter != attacker.IsPlayerCharacter) && !Ignores(attacker, c);
                 var cells = ability.BlastSize > 0 ? _grid.BestBlast(attacker, ability.BlastSize, Foe, target)
                                                   : _grid.BestLine (attacker, ability.LineLength, Foe, target);
                 area = cells.Select(_grid.GetOccupant).Where(c => c != null && Foe(c)).ToList();
@@ -1095,7 +1095,7 @@ namespace BlueCrystal.Combat
 
             // Crit (VoL §3): resolve the hit first, then — on a hit only — roll the crit chance,
             // 5 % + floor((CUN × 2) ÷ 7). Every hit on a Helpless target crits. A natural 20 is not special.
-            int critPct = CritChancePercent(attacker);
+            int critPct = CritChancePercent(attacker, ability);
             bool isCrit = hit && (target.IsHelpless || Random.Range(0, 100) < critPct);
 
             if (hit)
@@ -1108,12 +1108,13 @@ namespace BlueCrystal.Combat
                 if (ability.BurstRadius > 0)
                 {
                     var burstTargets = _grid.GetCloseBurst(attacker, ability.BurstRadius)
-                        .Where(c => c != target && c.IsAlive && !Ignores(attacker, c) &&
-                               (attacker.IsPlayerCharacter ? !c.IsPlayerCharacter : c.IsPlayerCharacter))
+                        .Where(c => c != target && c != attacker && c.IsAlive && !Ignores(attacker, c) &&
+                               (ability.HitsAllies || c.IsPlayerCharacter != attacker.IsPlayerCharacter))
                         .ToList();
                     targets.AddRange(burstTargets);
                     if (burstTargets.Count > 0)
-                        _log.LogStatus($"    [BURST {ability.BurstRadius}] Also hitting {burstTargets.Count} additional target(s)!");
+                        _log.LogStatus($"    [BURST {ability.BurstRadius}] Also hitting {burstTargets.Count} additional target(s)!" +
+                                       (burstTargets.Any(c => c.IsPlayerCharacter == attacker.IsPlayerCharacter) ? " (allies too: all creatures in the burst)" : ""));
                 }
 
                 // Close Blast / Line: everyone the area holds (chosen before the roll)
@@ -1247,15 +1248,20 @@ namespace BlueCrystal.Combat
                 _log.LogMiss(attacker.Name, target.Name, ability.Name,
                             d20, atkVal, bonus, total, def, defName);
 
-                // Miss damage: MissDamage + the attacker's MissDamageStat (Unavoidable Blow: Miss: [POW] dmg)
-                if (ability.MissDamage > 0 || !string.IsNullOrEmpty(ability.MissDamageStat))
+                // Miss damage: MissDamage + the attacker's MissDamageStat (Unavoidable Blow: Miss: [POW] dmg),
+                // or a "when you miss with a [type] weapon you still deal [stat] dmg" passive (Crushing) — the
+                // higher of the two, not both (RULES_GAP: RULING NEEDED on whether they stack).
+                int missDmg = ability.MissDamage + (string.IsNullOrEmpty(ability.MissDamageStat) ? 0 : GetStat(attacker, ability.MissDamageStat));
+                string missWhy = "";
+                foreach (var wp in attacker.WeaponPassivesFor(ability).Where(p => !string.IsNullOrEmpty(p.MissStat)))
                 {
-                    int missDmg = ability.MissDamage + (string.IsNullOrEmpty(ability.MissDamageStat) ? 0 : GetStat(attacker, ability.MissDamageStat));
-                    if (missDmg > 0)
-                    {
-                        ApplyDamage(target, missDmg, ability.DamageTypeFor(attacker), false, attacker, ability.Name, false);
-                        _log.LogStatus($"    [MISS DAMAGE] Miss still deals {missDmg} dmg.");
-                    }
+                    int p = GetStat(attacker, wp.MissStat);
+                    if (p > missDmg) { missDmg = p; missWhy = $" ({wp.WeaponType} weapon passive)"; }
+                }
+                if (missDmg > 0)
+                {
+                    ApplyDamage(target, missDmg, ability.DamageTypeFor(attacker), false, attacker, ability.Name, false);
+                    _log.LogStatus($"    [MISS DAMAGE] Miss still deals {missDmg} dmg{missWhy}.");
                 }
             }
 
@@ -1291,6 +1297,18 @@ namespace BlueCrystal.Combat
             if (moved > 0) _log.LogStatus($"    {t.Name} {(mt == "Slide" ? "slid" : mt.ToLower() + "ed")} {moved} space(s).");
             else if (t.HasCondition("Restrained")) _log.LogStatus($"    {t.Name} is Restrained: can't be force-moved.");
             if (prevented > 0) Collision(t, blocker, prevented, attacker);
+        }
+
+        /// <summary>
+        /// PC AI (sim tactics, not a rule): an area that takes allies (HitsAllies) is used only when no living ally
+        /// stands within it now (bursts: within the radius of the user; blasts and lines: within their size). Checked
+        /// before the user moves.
+        /// </summary>
+        bool AIWouldUse(Combatant actor, CombatAbility a, List<Combatant> allies)
+        {
+            if (!a.HitsAllies || !_grid.TryGetPosition(actor, out var at)) return true;
+            int r = Mathf.Max(a.BurstRadius, Mathf.Max(a.BlastSize, a.LineLength));
+            return !allies.Any(o => o != actor && o.IsAlive && _grid.TryGetPosition(o, out var op) && op.DistanceTo(at) <= r);
         }
 
         /// <summary>
@@ -2103,7 +2121,8 @@ namespace BlueCrystal.Combat
 
         /// <summary>Crit chance in percent: PCs 5 + floor((CUN × 2) ÷ 7) (VoL §3; 15 at the attribute
         /// ceiling); monsters a flat 5 (VoL §2).</summary>
-        int CritChancePercent(Combatant a) => a.IsPlayerCharacter ? 5 + (GetStat(a, "CUN") * 2) / 7 : 5;
+        int CritChancePercent(Combatant a, CombatAbility ab = null)
+            => a.IsPlayerCharacter ? 5 + (GetStat(a, "CUN") * 2) / 7 + (ab == null ? 0 : a.WeaponPassivesFor(ab).Sum(p => p.CritBonus)) : 5;
 
         /// <summary>NdM rolls N dice of M sides (Dice.Roll); empty = 0; anything else throws.</summary>
         int RollDie(string die) => Dice.Roll(die);
