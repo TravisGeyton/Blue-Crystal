@@ -58,6 +58,29 @@ Rows the sim runs only in part (`notInSim` in the XML): every Severe / Major row
 checks; the skill-check halves of rows 2, 16, 17, 28, 29; Running / Charging in 21, 27, 43; Internal bleeding's stabilisation (R42); Catatonic's and the dislocations' Anatomy checks;
 Blood in eyes' Simple action; Broken spine's retirement.
 
+## Terrain pass 1 — generated battlemaps (VOL_RULES §5; VoL_Conditions Cover & Concealment), 2026-12-29
+
+Maps (`Core/Maps/<name>.xml`, `BattleMap`), the generator (`MapGenerator`, `BiomeDefs/Biomes.xml`), and the rules in
+`CombatGrid`: cheapest-path movement with difficult terrain at 2, line of sight, Cover by the corner rule, Concealment
+from obscured squares, collisions into Walls/Obstacles. Report: `docs/reports/2026-12-29_terrain-1.md`.
+
+**Interpretations the code makes (no rule states them — confirm or rule):**
+
+| id | the code does | why |
+|---|---|---|
+| T1 | "Blocked by an obstacle **or an enemy**": the attacker's enemies (the target's side, the target itself excluded) block cover lines; the attacker's allies don't | VoL_Conditions says "an enemy" without saying whose |
+| T2 | **LowCover** blocks a cover line only when it is adjacent to the target; low cover alone gives at most Cover (−2), never Superior | the brief's "Cover to adjacent" |
+| T3 | Cover applies to every attack roll from the attacker's square — melee, ranged, close bursts, blasts, lines — but **not an area burst** (its origin square is the target's) | the Cover table has no exclusions; Concealment's does |
+| T4 | Line of sight is needed for anything beyond adjacent (ranged, reach 2+, area burst centre, every creature an area catches); adjacent creatures always see each other. Obscured squares never block sight | the brief: "LoS for ranged/area targeting (Walls/Obstacles block)" |
+| T5 | A diagonal step may not cut the corner of a Wall or Obstacle (DeepWater corners are fine) | a sim choice: VoL has no squeezing rule (§10 "Squeezing: no rule") |
+| T6 | **DeepWater** stops forced movement with no collision (a creature is never pushed into it); forced movement ignores difficult terrain's cost | the brief: DeepWater "impassable, blocks nothing else" |
+| T7 | Concealment from a square and the Concealment condition (Stalk) don't add: the worse applies | Partial/Total are degrees, not stacking modifiers |
+| T8 | Artillery's firing position maximises (its Cover from the target) − (the target's Cover against its shot) | sim tactics, not a rule |
+
+**The open field changed too.** With no `-biome`/`-map` the map is the old open 16×10 field, but routing is now
+cheapest-path and enemies give Cover on it, so the open-field log is not identical to before step 2 (it was through
+step 5).
+
 ## Pass 8c — the ten §12 rulings of 2026-12-28 (after pass 8b)
 
 One commit; each ruling is a separate change. Every RULING NEEDED note they resolve is gone from the XML.
@@ -568,6 +591,7 @@ state and no three-strikes. NPCs and monsters at 0 PD are simply out of the figh
 | G10.1 | `CombatAbility.Reach` | **Monsters fixed in pass 1** (stated "Range N", else melee 1; Crushing Charge is now melee, not range 10). **PCs unchanged:** range is guessed: any power that attacks with PER or INT, or mentions "spaces", gets range 10. Vorn's melee Bite / Prey / Vicious Howl (PER) and Mosskin's Melee 3 powers hit from 10 squares. **Pass 2 (`6e7ee00`):** PC powers with a stated Melee/Close/Range use it (`CharacterBuilder.Kind`; since pass 7 `<attackKind>`/`<range>` in the AbilityDef); Thorn, Darkness of the Void and Black Hole state none and keep range 10 (assumed) | Small/Medium reach **1**; powers use their stated range | LOW (residual) |
 | G10.2 | `CombatGrid.BestBlast` / `BestLine` | **Closed in pass 8a (`1d87bf2`):** `<blast>` and `<line>` are their own shapes (Vicious Howl, Exothermic Reaction, Incessant Buzzing, Fragrance: blasts; Secreted Resin: Line 10); one attack roll per area remains | blast/burst/line shapes per their keyword | closed |
 | G10.3 | — | No size; every creature is 1×1, reach 1 | size → space and reach table | LOW (all sim creatures are Medium) |
+| G10.5 | `CombatGrid` (terrain pass 1) | **Closed:** Cover (corner rule, −2/−5) and Concealment (obscured squares, −2/−5) on maps; line of sight; difficult terrain; collisions into Walls/Obstacles. Interpretations T1–T8 above | VoL_Conditions Cover & Concealment; VOL_RULES §5 | closed |
 | G10.4 | `AbilityDefs/Racial_Lycopex.xml` (Stalk) | Stalk names a "Concealed" condition, but a self utility applies no condition (pass 7 note), so nothing happens; no cover or concealment | Total Concealment: attacker −5 (no miss chance) | LOW |
 
 ### §11 Monster conditional-damage envelope (design-time)
