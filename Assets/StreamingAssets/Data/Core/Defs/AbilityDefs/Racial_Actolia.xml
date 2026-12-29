@@ -11,7 +11,7 @@
     <!-- Comment vs code (code is the truth): no +level damage and no +2 to hit the same target. -->
     <!-- Pass 8a: the Racial GDD's Punch is 1[W]+1d6+POW+1, so it is a Weapon attack and uses Grukka's Maul (was a d6 Crushing natural attack). -->
     <description>AW1: Punch — STA vs AD, 1[W]+1d6+POW+lvl; +2 to hit same target</description>
-    <tree>Actolia</tree><slot>AtWill1</slot><kind>AtWill</kind><keywords>Weapon</keywords>
+    <tree>Actolia</tree><treeLevel>1</treeLevel><kind>AtWill</kind><keywords>Weapon</keywords>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
     <bonusDice>1d6</bonusDice>
@@ -21,7 +21,7 @@
     <defName>Actolia_Claw</defName><label>Claw (Racial)</label>
     <!-- Comment vs code (code is the truth): no free second Claw on a hit. -->
     <description>AW2: Claw — STA vs AD, 1d8+POW; free second Claw on hit</description>
-    <tree>Actolia</tree><slot>AtWill2</slot><kind>AtWill</kind>
+    <tree>Actolia</tree><treeLevel>2</treeLevel><kind>AtWill</kind>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d8</weaponDie><damageStat>POW</damageStat><damageType>Slashing</damageType>
   </AbilityDef>
@@ -29,7 +29,7 @@
   <AbilityDef>
     <defName>Actolia_ChestThump</defName><label>Chest Thump (Racial)</label>
     <description>Utility: Chest Thump (CD3Esc) — Close Burst 2 STA vs Moxie; no damage; Feared (VOL_RULES §12)</description>
-    <tree>Actolia</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
+    <tree>Actolia</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
     <attackStat>STA</attackStat><targetDefense>Moxie</targetDefense>
     <burst>2</burst><condition>Feared</condition>
     <attackKind>Close</attackKind><range>2</range>
@@ -38,7 +38,7 @@
   <AbilityDef>
     <defName>Actolia_Frenzy</defName><label>Frenzy (Racial)</label>
     <description>Tier 1: Frenzy (CD3) — Close Burst 1 STA vs AD, 2d8+POW all enemies</description>
-    <tree>Actolia</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD3</cooldown>
+    <tree>Actolia</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>2</weaponDice><weaponDie>d8</weaponDie><damageStat>POW</damageStat><damageType>Crushing</damageType>
     <burst>1</burst>
@@ -48,7 +48,7 @@
   <AbilityDef>
     <defName>Actolia_Aggression</defName><label>Aggression (Racial)</label>
     <description>Tier 2: Aggression (CD3) — Close Burst 3 STA vs Moxie; no damage; push 1; Weakened (VOL_RULES §12)</description>
-    <tree>Actolia</tree><slot>Tier2</slot><kind>Cooldown</kind><cooldown>CD3</cooldown>
+    <tree>Actolia</tree><treeLevel>6</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>STA</attackStat><targetDefense>Moxie</targetDefense>
     <burst>3</burst><forcedMovement>Push1</forcedMovement><condition>Weakened</condition>
     <attackKind>Close</attackKind><range>3</range>
@@ -58,7 +58,7 @@
     <defName>Actolia_Crush</defName><label>Crush (Racial)</label>
     <!-- Comment vs code (code is the truth): one attack, 1d8 + POW + 4d10 on a hit — not two Claws, and no +STA. -->
     <description>Tier 3: Crush (CD10) — 2 free Claw attacks; if both hit +4d10+STA</description>
-    <tree>Actolia</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
+    <tree>Actolia</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d8</weaponDie><damageStat>POW</damageStat><damageType>Slashing</damageType>
     <bonusDice>4d10</bonusDice>

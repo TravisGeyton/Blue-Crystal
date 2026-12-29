@@ -664,6 +664,7 @@ namespace BlueCrystal.Combat
                 if (!string.IsNullOrEmpty(ab.BonusDice) && Dice.TryParse(ab.BonusDice, out int n2, out int s2)) avg += n2 * (s2 + 1) / 2f;
                 if (!string.IsNullOrEmpty(ab.DamageStat))  avg += GetStat(a, ab.DamageStat);
                 if (!string.IsNullOrEmpty(ab.DamageStat2)) avg += GetStat(a, ab.DamageStat2);
+                avg += EnemiesWithinBonus(a, ab);
                 avg = Mathf.Max(1, avg);
             }
             int dmg = Mathf.FloorToInt(avg);
@@ -1999,7 +2000,17 @@ namespace BlueCrystal.Combat
             if (!string.IsNullOrEmpty(ab.DamageStat2)) t += GetStat(a, ab.DamageStat2);
             if (!string.IsNullOrEmpty(ab.BonusDice))   t += max ? Dice.Max(ab.BonusDice) : RollDie(ab.BonusDice);
             t += ab.FlatDamageBonus;   // monsters (VoL §2)
+            t += EnemiesWithinBonus(a, ab);
             return Mathf.Max(1, t);
+        }
+
+        /// <summary>Jailbreak: +1 damage per living enemy within the user's [stat] spaces (BonusPerEnemyWithin).</summary>
+        int EnemiesWithinBonus(Combatant a, CombatAbility ab)
+        {
+            if (string.IsNullOrEmpty(ab.BonusPerEnemyWithin) || !_grid.TryGetPosition(a, out var at)) return 0;
+            int r = GetStat(a, ab.BonusPerEnemyWithin);
+            return _all.Count(o => o.IsAlive && o.IsPlayerCharacter != a.IsPlayerCharacter &&
+                                   _grid.TryGetPosition(o, out var op) && op.DistanceTo(at) <= r);
         }
 
         /// <summary>Crit chance in percent: PCs 5 + floor((CUN × 2) ÷ 7) (VoL §3; 15 at the attribute

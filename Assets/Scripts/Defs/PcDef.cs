@@ -6,14 +6,14 @@ namespace BlueCrystal.Defs
 {
     /// <summary>
     /// A test PC (PcDefs/*.xml): race, level, attribute priorities, armour, weapon and the abilities
-    /// by tree and slot. CharacterBuilder.Build turns it into a Combatant through PcFormula; the
+    /// by tree. CharacterBuilder.Build turns it into a Combatant through PcFormula; the
     /// attribute allocation rule (R25) stays in code — the def only lists the priorities.
     ///
-    ///   &lt;racial&gt;   the race's tree:   &lt;AtWill1&gt;Lycopex_Bite&lt;/AtWill1&gt; …
+    ///   &lt;racial&gt;   the race's tree:   &lt;li&gt;Lycopex_Bite&lt;/li&gt; …
     ///   &lt;slot1Tree&gt; + &lt;slot1&gt;  the slot-1 tree, same shape
     ///
-    /// Each child of &lt;racial&gt; / &lt;slot1&gt; is named for the slot and holds an AbilityDef defName; the
-    /// ability's own tree and slot must agree (checked when the PC is built). Abilities are added in
+    /// Each &lt;li&gt; holds an AbilityDef defName; the ability's own tree must be the group's, and no
+    /// treeLevel may be taken twice (checked when the PC is built). Abilities are added in
     /// XML order, racial first: that order is the order of the Combatant's AtWills / CooldownAbilities,
     /// which the AI reads. &lt;selfCheck&gt; holds the numbers CharacterBuilder.SelfCheck expects.
     /// Unknown fields are a load error.
@@ -43,8 +43,8 @@ namespace BlueCrystal.Defs
         /// </summary>
         public bool healsAllies;
         public string slot1Tree;
-        /// <summary>(tree, slot, ability defName) in XML order, racial first.</summary>
-        public List<(string tree, string slot, string ability)> abilities = new List<(string, string, string)>();
+        /// <summary>(tree, ability defName) in XML order, racial first.</summary>
+        public List<(string tree, string ability)> abilities = new List<(string, string)>();
         /// <summary>Level → expected numbers in CheckFields order.</summary>
         public Dictionary<int, int[]> selfCheck = new Dictionary<int, int[]>();
 
@@ -97,11 +97,11 @@ namespace BlueCrystal.Defs
             var g = xml.Element(group) ?? throw new System.FormatException($"{where}: <{group}> is required");
             foreach (var el in g.Elements())
             {
-                if (System.Array.IndexOf(AbilityDef.Slots, el.Name.LocalName) < 0)
-                    throw new System.FormatException($"{where}: <{group}><{el.Name.LocalName}> is not a slot. Valid: {string.Join(", ", AbilityDef.Slots)}");
+                if (el.Name.LocalName != "li")
+                    throw new System.FormatException($"{where}: <{group}> holds <li> entries, not <{el.Name.LocalName}>");
                 if (string.IsNullOrWhiteSpace(el.Value))
-                    throw new System.FormatException($"{where}: <{group}><{el.Name.LocalName}> is empty");
-                abilities.Add((tree, el.Name.LocalName, el.Value.Trim()));
+                    throw new System.FormatException($"{where}: <{group}> has an empty <li>");
+                abilities.Add((tree, el.Value.Trim()));
             }
         }
 

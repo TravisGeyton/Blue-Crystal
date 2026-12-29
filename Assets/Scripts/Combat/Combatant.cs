@@ -505,6 +505,9 @@ namespace BlueCrystal.Combat
         /// <summary>Up to this many targets within Reach ("one or two creatures"); 1 = single target</summary>
         public int MaxTargets = 1;
 
+        /// <summary>+1 damage per enemy within the user's value of this attribute in spaces (Jailbreak: STA)</summary>
+        public string BonusPerEnemyWithin;
+
         /// <summary>Ongoing damage stat (e.g. ongoing CUN poison)</summary>
         public string OngoingDamageStat;
 

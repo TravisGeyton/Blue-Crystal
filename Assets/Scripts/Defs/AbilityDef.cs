@@ -8,7 +8,7 @@ namespace BlueCrystal.Defs
     /// <summary>
     /// One PC ability (AbilityDefs/*.xml, one file per tree). The fields mirror what the sim's
     /// CombatAbility takes — CharacterBuilder.FromDef copies them one to one — plus the tree and slot
-    /// the ability sits in. <c>description</c> keeps the design text; it is NOT copied to
+    /// the ability sits in and its treeLevel. <c>description</c> keeps the design text; it is NOT copied to
     /// CombatAbility.Description (CombatAbility.Reach guesses a reach from that text).
     ///
     /// kind:  AtWill   → the Combatant's AtWills list (usable every turn, whatever its cooldown says)
@@ -27,7 +27,6 @@ namespace BlueCrystal.Defs
     public class AbilityDef : BaseDef
     {
         public static readonly string[] Kinds       = { "AtWill", "Cooldown", "Passive" };
-        public static readonly string[] Slots       = { "AtWill1", "AtWill2", "Utility", "Passive", "Passive2", "Passive3", "Tier1", "Tier2", "Tier3" };
         public static readonly string[] Stats       = { "POW", "AGI", "STA", "INT", "CUN", "PER" };
         public static readonly string[] Defenses    = { "AD", "Metal", "Reflex", "Moxie" };
         public static readonly string[] AttackKinds = { "Melee", "Ranged", "Close" };
@@ -35,12 +34,12 @@ namespace BlueCrystal.Defs
         static readonly HashSet<string> Known = new HashSet<string>
         {
             "defName", "label", "description",
-            "tree", "slot", "kind", "cooldown", "keywords",
+            "tree", "treeLevel", "kind", "cooldown", "keywords",
             "attackStat", "attackStat2", "targetDefense", "targetDefense2",
             "weaponDice", "weaponDie", "damageStat", "damageStat2", "damageType", "bonusDice",
             "condition", "forcedMovement", "missDamage", "missDamageStat", "healRallyValue",
             "grantsRally", "selfHealStat", "shieldingStat", "selfUtility",
-            "burst", "blast", "line", "targets", "attackKind", "range",
+            "burst", "blast", "line", "targets", "attackKind", "range", "bonusPerEnemyWithin",
             "ongoingStat", "ongoingType", "regenStat", "regenFlat", "vulnerability", "vulnerabilityType",
             "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
         };
@@ -51,8 +50,11 @@ namespace BlueCrystal.Defs
         // ── Placement ─────────────────────────────────────────────────────────
         /// <summary>The tree: a race for racial abilities (Lycopex), else the slot tree (TwoHanded).</summary>
         public string tree;
-        /// <summary>AtWill1 | AtWill2 | Utility | Passive | Passive2 | Passive3 | Tier1 | Tier2 | Tier3.</summary>
-        public string slot;
+        /// <summary>
+        /// The ability's row in its tree sheet (D:\VoL\&lt;Tree&gt;_vNN.xlsx; the Racial GDD's tier table), 1 = first
+        /// row (VOL_RULES §12, RULED 2026-12-28). 0 = a base passive the sheet names but gives no row (Void Step).
+        /// </summary>
+        public int    treeLevel;
         public string kind;
         /// <summary>"AtWill", "CD&lt;N&gt;" or "CD&lt;N&gt;Esc" — CombatAbility.CooldownType.</summary>
         public string cooldown;
@@ -74,6 +76,8 @@ namespace BlueCrystal.Defs
         public int    line;
         /// <summary>"One or two creatures": up to this many targets within reach (default 1).</summary>
         public int    targets = 1;
+        /// <summary>+1 damage per enemy within this attribute's value in spaces of the user (Jailbreak: STA).</summary>
+        public string bonusPerEnemyWithin = "";
         public bool   selfUtility;
 
         // ── Damage ────────────────────────────────────────────────────────────
@@ -113,7 +117,8 @@ namespace BlueCrystal.Defs
                     throw new System.FormatException($"{where}: unknown field <{el.Name.LocalName}>");
 
             tree     = Required(xml, "tree", where);
-            slot     = OneOf(Required(xml, "slot", where), Slots, "slot", where);
+            treeLevel = int.TryParse(Required(xml, "treeLevel", where), out int tl) && tl >= 0 ? tl
+                      : throw new System.FormatException($"{where}: <treeLevel> must be a whole number ≥ 0");
             kind     = OneOf(Required(xml, "kind", where), Kinds, "kind", where);
             cooldown = ReadString(xml, "cooldown", "AtWill");
             var kw   = ReadString(xml, "keywords");
@@ -131,6 +136,7 @@ namespace BlueCrystal.Defs
             blast          = ReadInt(xml, "blast");
             line           = ReadInt(xml, "line");
             targets        = ReadInt(xml, "targets", 1);
+            bonusPerEnemyWithin = Stat(ReadString(xml, "bonusPerEnemyWithin"), where);
             selfUtility    = ReadStrictBool(xml, "selfUtility", where);
 
             weaponDice     = ReadInt(xml, "weaponDice");
@@ -200,7 +206,7 @@ namespace BlueCrystal.Defs
             {
                 var active = xml.Elements().Select(e => e.Name.LocalName)
                     .Where(n => !PassiveOnly.Contains(n) && n != "defName" && n != "label" && n != "description" &&
-                                n != "tree" && n != "slot" && n != "kind" && n != "keywords").ToList();
+                                n != "tree" && n != "treeLevel" && n != "kind" && n != "keywords").ToList();
                 if (active.Count > 0) throw new System.FormatException($"{where}: a Passive cannot have <{active[0]}>");
             }
             else

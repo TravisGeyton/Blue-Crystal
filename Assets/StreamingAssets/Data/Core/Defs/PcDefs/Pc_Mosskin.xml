@@ -14,22 +14,22 @@
     <!-- Sim tactic (was CombatRunner matching the name "Mosskin"): heals a wounded ally before attacking. -->
     <healsAllies>true</healsAllies>
     <racial>
-      <Passive>Verdanthos_Resistances</Passive>
-      <AtWill1>Verdanthos_GraspingRoots</AtWill1>
-      <AtWill2>Verdanthos_Thorn</AtWill2>
-      <Utility>Verdanthos_HealingSpores</Utility>
-      <Tier1>Verdanthos_SporeCloud</Tier1>
-      <Tier2>Verdanthos_Entangle</Tier2>
-      <Tier3>Verdanthos_Fragrance</Tier3>
+      <li>Verdanthos_Resistances</li>
+      <li>Verdanthos_GraspingRoots</li>
+      <li>Verdanthos_Thorn</li>
+      <li>Verdanthos_HealingSpores</li>
+      <li>Verdanthos_SporeCloud</li>
+      <li>Verdanthos_Entangle</li>
+      <li>Verdanthos_Fragrance</li>
     </racial>
     <slot1Tree>Healing</slot1Tree>
     <slot1>
-      <AtWill1>Healing_MeasuredBlow</AtWill1>
-      <AtWill2>Healing_PhysiciansStrike</AtWill2>
-      <Utility>Healing_GetUpAndFight</Utility>
-      <Tier1>Healing_BattlefieldMedicine</Tier1>
-      <Tier2>Healing_SurgicalSlice</Tier2>
-      <Tier3>Healing_Triage</Tier3>
+      <li>Healing_MeasuredBlow</li>
+      <li>Healing_PhysiciansStrike</li>
+      <li>Healing_GetUpAndFight</li>
+      <li>Healing_BattlefieldMedicine</li>
+      <li>Healing_SurgicalSlice</li>
+      <li>Healing_Triage</li>
     </slot1>
     <!-- CharacterBuilder.SelfCheck: POW AGI STA INT CUN PER AD Reflex Metal Moxie PD RallyValue Rallies Initiative Speed LifePoints.
          computed from this def, its race, armour and passives by an

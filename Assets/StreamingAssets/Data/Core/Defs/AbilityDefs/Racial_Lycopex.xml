@@ -7,17 +7,9 @@
 <AbilityDefs>
 
   <AbilityDef>
-    <defName>Lycopex_CombatReflexes</defName><label>Combat Reflexes</label>
-    <!-- Comment vs code (code is the truth): tree and slot are a reading: the C# applied it with no tree ("Combat Reflexes passive"); put in Lycopex Passive. -->
-    <description>Combat Reflexes passive: +1 AD, +1 Reflex</description>
-    <tree>Lycopex</tree><slot>Passive</slot><kind>Passive</kind>
-    <adBonus>1</adBonus><reflexBonus>1</reflexBonus>
-  </AbilityDef>
-
-  <AbilityDef>
     <defName>Lycopex_Bite</defName><label>Bite (Racial)</label>
     <description>AW1: Bite — PER vs AD, 1d10+AGI Piercing</description>
-    <tree>Lycopex</tree><slot>AtWill1</slot><kind>AtWill</kind>
+    <tree>Lycopex</tree><treeLevel>1</treeLevel><kind>AtWill</kind>
     <attackStat>PER</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d10</weaponDie><damageStat>AGI</damageStat><damageType>Piercing</damageType>
     <attackKind>Melee</attackKind><range>1</range>
@@ -27,7 +19,7 @@
     <defName>Lycopex_Snap</defName><label>Snap (Racial)</label>
     <!-- Comment vs code (code is the truth): the C# said "requires CS to trigger in code" — it doesn't: Prone lands on any hit. -->
     <description>AW2: Snap — PER vs AD, 1d6+AGI; if CS → Prone</description>
-    <tree>Lycopex</tree><slot>AtWill2</slot><kind>AtWill</kind>
+    <tree>Lycopex</tree><treeLevel>2</treeLevel><kind>AtWill</kind>
     <attackStat>PER</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>AGI</damageStat><damageType>Slashing</damageType>
     <condition>Prone</condition>
@@ -38,7 +30,7 @@
     <defName>Lycopex_Stalk</defName><label>Stalk (Racial)</label>
     <!-- Comment vs code (code is the truth): the code builds it with CD3Esc but puts it with the at-wills, which never check a cooldown: it is usable every turn. A self utility applies no condition (only attack hits do), so Concealment is never gained, and it moves no extra spaces — it spends the Standard and logs. -->
     <description>Utility: Stalk (CD3Esc) — Move 3 spaces; gain Concealment</description>
-    <tree>Lycopex</tree><slot>Utility</slot><kind>AtWill</kind><cooldown>CD3Esc</cooldown>
+    <tree>Lycopex</tree><treeLevel>3</treeLevel><kind>AtWill</kind><cooldown>CD3Esc</cooldown>
     <selfUtility>true</selfUtility><condition>Concealed</condition>
   </AbilityDef>
 
@@ -46,7 +38,7 @@
     <defName>Lycopex_Prey</defName><label>Prey (Racial)</label>
     <!-- Comment vs code (code is the truth): no engage mechanic and no Opportunity use: an ordinary melee attack, Slide 1 on hit. -->
     <description>Tier 1: Prey (CD3) — Opp/Std; engage mechanic</description>
-    <tree>Lycopex</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD3</cooldown>
+    <tree>Lycopex</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>PER</attackStat><targetDefense>Metal</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d4</weaponDie><damageStat>AGI</damageStat><damageType>Piercing</damageType>
     <forcedMovement>Slide1</forcedMovement>
@@ -56,7 +48,7 @@
   <AbilityDef>
     <defName>Lycopex_ViciousHowl</defName><label>Vicious Howl (Racial)</label>
     <description>Tier 2: Vicious Howl (CD5) — Close Blast 3 PER vs Metal; Prone</description>
-    <tree>Lycopex</tree><slot>Tier2</slot><kind>Cooldown</kind><cooldown>CD5</cooldown>
+    <tree>Lycopex</tree><treeLevel>6</treeLevel><kind>Cooldown</kind><cooldown>CD5</cooldown>
     <attackStat>PER</attackStat><targetDefense>Metal</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageType>Sonic</damageType><bonusDice>1d6</bonusDice>
     <condition>Prone</condition><blast>3</blast>
@@ -67,7 +59,7 @@
     <defName>Lycopex_BloodthirstyPack</defName><label>Bloodthirsty Pack (Racial)</label>
     <!-- Comment vs code (code is the truth): no ally shift or attack: a self utility that only logs. -->
     <description>Tier 3: Bloodthirsty Pack (CD10) — 1-2 allies shift+attack</description>
-    <tree>Lycopex</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
+    <tree>Lycopex</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown>
     <selfUtility>true</selfUtility>
   </AbilityDef>
 

@@ -11,24 +11,24 @@
     <attributePriorities>INT, CUN</attributePriorities>
     <armour>ClothRobes</armour>
     <racial>
-      <Passive>Extyn_MindResistance</Passive>
-      <AtWill1>Extyn_Bite</AtWill1>
-      <AtWill2>Extyn_Sting</AtWill2>
-      <Utility>Extyn_MemoryOfTheExtyn</Utility>
-      <Tier1>Extyn_ExothermicReaction</Tier1>
-      <Tier2>Extyn_IncessantBuzzing</Tier2>
-      <Tier3>Extyn_SecretedResin</Tier3>
+      <li>Extyn_MindResistance</li>
+      <li>Extyn_Bite</li>
+      <li>Extyn_Sting</li>
+      <li>Extyn_MemoryOfTheExtyn</li>
+      <li>Extyn_ExothermicReaction</li>
+      <li>Extyn_IncessantBuzzing</li>
+      <li>Extyn_SecretedResin</li>
     </racial>
     <slot1Tree>Void</slot1Tree>
     <slot1>
-      <Passive>Void_VoidStep</Passive>
-      <Passive2>Void_AlternateDimensional</Passive2>
-      <Passive3>Void_Wormhole</Passive3>
-      <AtWill1>Void_Voidblast</AtWill1>
-      <AtWill2>Void_DarknessOfTheVoid</AtWill2>
-      <Utility>Void_FoldSpace</Utility>
-      <Tier1>Void_EntropicLeach</Tier1>
-      <Tier3>Void_BlackHole</Tier3>
+      <li>Void_VoidStep</li>
+      <li>Void_AlternateDimensional</li>
+      <li>Void_Wormhole</li>
+      <li>Void_Voidblast</li>
+      <li>Void_DarknessOfTheVoid</li>
+      <li>Void_FoldSpace</li>
+      <li>Void_EntropicLeach</li>
+      <li>Void_BlackHole</li>
     </slot1>
     <!-- CharacterBuilder.SelfCheck: POW AGI STA INT CUN PER AD Reflex Metal Moxie PD RallyValue Rallies Initiative Speed LifePoints.
          computed from this def, its race, armour and passives by an

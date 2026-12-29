@@ -8,7 +8,7 @@
   <AbilityDef>
     <defName>TwoHanded_CleavingStrike</defName><label>Cleaving Strike</label>
     <description>AW1: Cleaving Strike — POW vs AD, 1[W]+POW+1d6; 1 or 2 adjacent</description>
-    <tree>TwoHanded</tree><slot>AtWill1</slot><kind>AtWill</kind><keywords>Weapon, 2-Handed</keywords>
+    <tree>TwoHanded</tree><treeLevel>1</treeLevel><kind>AtWill</kind><keywords>Weapon, 2-Handed</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
     <bonusDice>1d6</bonusDice><targets>2</targets>
@@ -17,7 +17,7 @@
   <AbilityDef>
     <defName>TwoHanded_Devastation</defName><label>Devastation</label>
     <description>AW2: Devastation — POW vs AD, 1[W]+POW+1d8; push 1</description>
-    <tree>TwoHanded</tree><slot>AtWill2</slot><kind>AtWill</kind><keywords>Weapon, 2-Handed</keywords>
+    <tree>TwoHanded</tree><treeLevel>2</treeLevel><kind>AtWill</kind><keywords>Weapon, 2-Handed</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
     <bonusDice>1d8</bonusDice><forcedMovement>Push1</forcedMovement>
@@ -27,24 +27,42 @@
     <defName>TwoHanded_Unstoppable</defName><label>Unstoppable</label>
     <!-- Comment vs code (code is the truth): Shielding 2d6 + STA as stated (CombatRunner adds the 2d6); standing from Prone free isn't in the ability: a Prone Vorn stands afterwards with his Move Action, as on any turn. -->
     <description>Utility: Unstoppable (CD3Esc) — gain 2d6+STA Shielding; stand from Prone free</description>
-    <tree>TwoHanded</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Weapon, 2-Handed</keywords>
+    <tree>TwoHanded</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Weapon, 2-Handed</keywords>
     <selfUtility>true</selfUtility><shieldingStat>STA</shieldingStat>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>TwoHanded_CombatReflexes</defName><label>Combat Reflexes</label>
+    <!-- Pass 8a: moved here from Racial_Lycopex (was Lycopex_CombatReflexes) — the Two-Handed sheet's passive (VOL_RULES §12, RULED 2026-12-28). -->
+    <description>Combat Reflexes passive: +1 AD, +1 Reflex</description>
+    <tree>TwoHanded</tree><treeLevel>4</treeLevel><kind>Passive</kind><keywords>Passive, 2-Handed, Melee</keywords>
+    <adBonus>1</adBonus><reflexBonus>1</reflexBonus>
   </AbilityDef>
 
   <AbilityDef>
     <defName>TwoHanded_UnstoppableAttacks</defName><label>Unstoppable Attacks</label>
     <description>CD5: Unstoppable Attacks — 2[W]+POW; Regen STA while on CD</description>
-    <tree>TwoHanded</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD5</cooldown><keywords>Weapon, 2-Handed</keywords>
+    <tree>TwoHanded</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD5</cooldown><keywords>Weapon, 2-Handed</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>2</weaponDice><damageStat>POW</damageStat>
     <regenStat>STA</regenStat>
   </AbilityDef>
 
   <AbilityDef>
+    <defName>TwoHanded_Jailbreak</defName><label>Jailbreak</label>
+    <!-- Pass 8a: new from Two_Handed_v05.xlsx (VOL_RULES §12: missing from the sim). -->
+    <description>CD3: Jailbreak — POW vs AD, Melee 1, one creature; 2[W] + POW + 1 per enemy within STA spaces of you</description>
+    <tree>TwoHanded</tree><treeLevel>6</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown><keywords>Weapon, 2-Handed</keywords>
+    <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
+    <weaponDice>2</weaponDice><damageStat>POW</damageStat><bonusPerEnemyWithin>STA</bonusPerEnemyWithin>
+    <attackKind>Melee</attackKind><range>1</range>
+  </AbilityDef>
+
+  <AbilityDef>
     <defName>TwoHanded_Expertise</defName><label>Expertise</label>
     <!-- Comment vs code (code is the truth): Push 2 on a hit; nothing happens "on CD". -->
     <description>CD10: Expertise — 3[W]+POW; target Prone; push +2 on CD</description>
-    <tree>TwoHanded</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Weapon, 2-Handed</keywords>
+    <tree>TwoHanded</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Weapon, 2-Handed</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>3</weaponDice><damageStat>POW</damageStat>
     <condition>Prone</condition><forcedMovement>Push2</forcedMovement>

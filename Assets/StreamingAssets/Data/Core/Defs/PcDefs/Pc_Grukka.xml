@@ -13,22 +13,22 @@
     <armour>ScaleArmour</armour>
     <weapon>Maul</weapon>
     <racial>
-      <AtWill1>Actolia_Punch</AtWill1>
-      <AtWill2>Actolia_Claw</AtWill2>
-      <Utility>Actolia_ChestThump</Utility>
-      <Tier1>Actolia_Frenzy</Tier1>
-      <Tier2>Actolia_Aggression</Tier2>
-      <Tier3>Actolia_Crush</Tier3>
+      <li>Actolia_Punch</li>
+      <li>Actolia_Claw</li>
+      <li>Actolia_ChestThump</li>
+      <li>Actolia_Frenzy</li>
+      <li>Actolia_Aggression</li>
+      <li>Actolia_Crush</li>
     </racial>
     <slot1Tree>Crushing</slot1Tree>
     <slot1>
-      <Passive>Crushing_BasePassive</Passive>
-      <Passive2>Crushing_Passive2</Passive2>
-      <AtWill1>Crushing_UnavoidableBlow</AtWill1>
-      <AtWill2>Crushing_CrushingStrike</AtWill2>
-      <Utility>Crushing_StaggeringSmash</Utility>
-      <Tier1>Crushing_HammerSlam</Tier1>
-      <Tier3>Crushing_Avalanche</Tier3>
+      <li>Crushing_BasePassive</li>
+      <li>Crushing_Passive2</li>
+      <li>Crushing_UnavoidableBlow</li>
+      <li>Crushing_CrushingStrike</li>
+      <li>Crushing_StaggeringSmash</li>
+      <li>Crushing_HammerSlam</li>
+      <li>Crushing_Avalanche</li>
     </slot1>
     <!-- CharacterBuilder.SelfCheck: POW AGI STA INT CUN PER AD Reflex Metal Moxie PD RallyValue Rallies Initiative Speed LifePoints.
          computed from this def, its race, armour and passives by an

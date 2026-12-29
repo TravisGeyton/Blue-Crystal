@@ -42,7 +42,7 @@ namespace BlueCrystal.Combat
 
     /// <summary>
     /// Builds the test PCs from their defs (pass 7): a PcDef (PcDefs/*.xml) names the race, level,
-    /// attribute priorities, armour and the AbilityDefs by tree and slot; the numbers come from
+    /// attribute priorities, armour, weapon and the AbilityDefs by tree; the numbers come from
     /// PcFormula and the allocation rule below. No stat or ability values live in this file.
     /// </summary>
     public static class CharacterBuilder
@@ -67,15 +67,15 @@ namespace BlueCrystal.Combat
                 c.Weapon = DefDatabase<WeaponDef>.GetNamedSilent(def.weapon)
                         ?? throw new System.InvalidOperationException($"{def.defName}: no WeaponDef '{def.weapon}'");
 
-            var used = new HashSet<(string, string)>();
-            foreach (var (tree, slot, name) in def.abilities)
+            var used = new HashSet<(string, int)>();
+            foreach (var (tree, name) in def.abilities)
             {
                 var a = DefDatabase<AbilityDef>.GetNamedSilent(name)
                      ?? throw new System.InvalidOperationException($"{def.defName}: no AbilityDef '{name}'");
-                if (a.tree != tree || a.slot != slot)
-                    throw new System.InvalidOperationException($"{def.defName}: '{name}' is {a.tree} {a.slot}, listed as {tree} {slot}");
-                if (!used.Add((tree, slot)))
-                    throw new System.InvalidOperationException($"{def.defName}: {tree} {slot} is filled twice");
+                if (a.tree != tree)
+                    throw new System.InvalidOperationException($"{def.defName}: '{name}' is in the {a.tree} tree, listed under {tree}");
+                if (!used.Add((tree, a.treeLevel)))
+                    throw new System.InvalidOperationException($"{def.defName}: {tree} treeLevel {a.treeLevel} is taken twice");
                 if (a.IsWeaponAttack && c.Weapon == null)
                     throw new System.InvalidOperationException($"{def.defName}: '{name}' is a Weapon ability and no <weapon> is equipped");
                 if (a.IsPassive)
@@ -107,7 +107,7 @@ namespace BlueCrystal.Combat
             OngoingDamageStat = d.ongoingStat, OngoingDamageType = d.ongoingType,
             ConditionApplied = d.condition, ForcedMovement = d.forcedMovement, GrantsRally = d.grantsRally,
             SelfHealStat = d.selfHealStat, ShieldingStat = d.shieldingStat, IsSelfUtility = d.selfUtility, BurstRadius = d.burst,
-            BlastSize = d.blast, LineLength = d.line, MaxTargets = d.targets,
+            BlastSize = d.blast, LineLength = d.line, MaxTargets = d.targets, BonusPerEnemyWithin = d.bonusPerEnemyWithin,
             RegenStat = d.regenStat, RegenFlat = d.regenFlat, VulnerabilityAmount = d.vulnerability, VulnerabilityType = d.vulnerabilityType,
             Kind  = d.attackKind == "" ? AttackKind.Unspecified : (AttackKind)System.Enum.Parse(typeof(AttackKind), d.attackKind),
             Range = d.range,

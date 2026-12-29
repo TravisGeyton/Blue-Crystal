@@ -11,21 +11,22 @@
     <armour>LeatherArmour</armour>
     <weapon>Greatsword</weapon>
     <racial>
-      <Passive>Lycopex_CombatReflexes</Passive>
-      <AtWill1>Lycopex_Bite</AtWill1>
-      <AtWill2>Lycopex_Snap</AtWill2>
-      <Utility>Lycopex_Stalk</Utility>
-      <Tier1>Lycopex_Prey</Tier1>
-      <Tier2>Lycopex_ViciousHowl</Tier2>
-      <Tier3>Lycopex_BloodthirstyPack</Tier3>
+      <li>Lycopex_Bite</li>
+      <li>Lycopex_Snap</li>
+      <li>Lycopex_Stalk</li>
+      <li>Lycopex_Prey</li>
+      <li>Lycopex_ViciousHowl</li>
+      <li>Lycopex_BloodthirstyPack</li>
     </racial>
     <slot1Tree>TwoHanded</slot1Tree>
     <slot1>
-      <AtWill1>TwoHanded_CleavingStrike</AtWill1>
-      <AtWill2>TwoHanded_Devastation</AtWill2>
-      <Utility>TwoHanded_Unstoppable</Utility>
-      <Tier1>TwoHanded_UnstoppableAttacks</Tier1>
-      <Tier3>TwoHanded_Expertise</Tier3>
+      <li>TwoHanded_CombatReflexes</li>
+      <li>TwoHanded_CleavingStrike</li>
+      <li>TwoHanded_Devastation</li>
+      <li>TwoHanded_Unstoppable</li>
+      <li>TwoHanded_UnstoppableAttacks</li>
+      <li>TwoHanded_Jailbreak</li>
+      <li>TwoHanded_Expertise</li>
     </slot1>
     <!-- CharacterBuilder.SelfCheck: POW AGI STA INT CUN PER AD Reflex Metal Moxie PD RallyValue Rallies Initiative Speed LifePoints.
          L1 worked by hand in CharacterBuilder.SelfCheck's comment; computed from this def, its race, armour and passives by an
