@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Lycopex racial tree (Vorn). Moved from CharacterBuilder.BuildVorn (pass 7, no behaviour change).
-  <description> is the comment that stood above each ability in the C#. attackKind/range are the
+  <description> is the ability text from the Racial GDD v0.3 (pass 8a); "Code vs sheet" notes say where the sim does something else. attackKind/range are the
   stated reach (RULES_GAP G10.1); an ability without them keeps CombatAbility.Reach's guess.
 -->
 <AbilityDefs>
 
   <AbilityDef>
     <defName>Lycopex_Bite</defName><label>Bite (Racial)</label>
-    <description>AW1: Bite — PER vs AD, 1d10+AGI Piercing</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): Piercing — the GDD gives no type. -->
+    <description>At Will. Standard, Melee 1. PER vs AD. Hit: 1d10 + AGI dmg. Miss: no effect.</description>
     <tree>Lycopex</tree><treeLevel>1</treeLevel><kind>AtWill</kind>
     <attackStat>PER</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d10</weaponDie><damageStat>AGI</damageStat><damageType>Piercing</damageType>
@@ -17,8 +18,8 @@
 
   <AbilityDef>
     <defName>Lycopex_Snap</defName><label>Snap (Racial)</label>
-    <!-- Comment vs code (code is the truth): the C# said "requires CS to trigger in code" — it doesn't: Prone lands on any hit. -->
-    <description>AW2: Snap — PER vs AD, 1d6+AGI; if CS → Prone</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): Prone lands on any hit, with or without Combat Superiority; Slashing — the GDD gives no type. -->
+    <description>At Will. Standard, Melee 1. PER vs AD. Hit: 1d6 + AGI dmg; if you have Combat Superiority against the target, it is knocked Prone. Miss: no effect.</description>
     <tree>Lycopex</tree><treeLevel>2</treeLevel><kind>AtWill</kind>
     <attackStat>PER</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>AGI</damageStat><damageType>Slashing</damageType>
@@ -28,8 +29,8 @@
 
   <AbilityDef>
     <defName>Lycopex_Stalk</defName><label>Stalk (Racial)</label>
-    <!-- Comment vs code (code is the truth): the code builds it with CD3Esc but puts it with the at-wills, which never check a cooldown: it is usable every turn. A self utility applies no condition (only attack hits do), so Concealment is never gained, and it moves no extra spaces — it spends the Standard and logs. -->
-    <description>Utility: Stalk (CD3Esc) — Move 3 spaces; gain Concealment</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): kind AtWill puts it with the at-wills, which never check a cooldown: usable every turn. A self utility applies no condition, so Concealment is never gained, and it moves no extra spaces — it spends the Standard and logs. -->
+    <description>Cooldown 3 Escalating. Standard, self. Effect: move 3 spaces and gain Concealment until the end of your next turn.</description>
     <tree>Lycopex</tree><treeLevel>3</treeLevel><kind>AtWill</kind><cooldown>CD3Esc</cooldown>
     <selfUtility>true</selfUtility><condition>Concealed</condition>
   </AbilityDef>
@@ -40,7 +41,7 @@
          Engaged target leaves a square adjacent to Vorn, Prey is his Opportunity Attack if it is off cooldown (it then goes on
          cooldown), otherwise his basic attack is. Readings, to rule: the GDD's Standard activation may only Engage (no attack);
          whether the Opportunity use needs and sets CD3; the Engagement has no stated end (here: until he Engages another). -->
-    <description>Tier 1: Prey (CD3) — Opp/Std; engage mechanic</description>
+    <description>Cooldown 3. Opportunity Action, Melee 1. PER vs Metal. Trigger: an Engaged target moves away from you. Hit: 1d4 + AGI dmg; slide the target 1 space. Miss: no effect. Special: activate as a Standard Action (CD3) to Engage a target in melee range; you may only have 1 target Engaged at a time.</description>
     <tree>Lycopex</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>PER</attackStat><targetDefense>Metal</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d4</weaponDie><damageStat>AGI</damageStat><damageType>Piercing</damageType>
@@ -50,7 +51,8 @@
 
   <AbilityDef>
     <defName>Lycopex_ViciousHowl</defName><label>Vicious Howl (Racial)</label>
-    <description>Tier 2: Vicious Howl (CD5) — Close Blast 3 PER vs Metal; Prone</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): 1d6 + 1d6 Sonic, not 1d6 + 3. -->
+    <description>Cooldown 5. Standard, Close Blast 3. PER vs Metal. Hit: 1d6 + 3 Sonic dmg; target knocked Prone. Miss: no effect.</description>
     <tree>Lycopex</tree><treeLevel>6</treeLevel><kind>Cooldown</kind><cooldown>CD5</cooldown>
     <attackStat>PER</attackStat><targetDefense>Metal</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageType>Sonic</damageType><bonusDice>1d6</bonusDice>
@@ -60,8 +62,8 @@
 
   <AbilityDef>
     <defName>Lycopex_BloodthirstyPack</defName><label>Bloodthirsty Pack (Racial)</label>
-    <!-- Comment vs code (code is the truth): no ally shift or attack: a self utility that only logs. -->
-    <description>Tier 3: Bloodthirsty Pack (CD10) — 1-2 allies shift+attack</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): no ally move or attack: a self utility that spends the Standard and only logs. -->
+    <description>Cooldown 10. Standard, Close Burst 10, no attack roll. Effect: target 1 or 2 allies in the burst; each may immediately make a 1-space Combat Maneuver and a basic attack vs AD. Special: the attacks are made by the allies, not the Lycopex.</description>
     <tree>Lycopex</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown>
     <selfUtility>true</selfUtility>
   </AbilityDef>

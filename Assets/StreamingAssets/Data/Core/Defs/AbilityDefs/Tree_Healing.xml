@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Healing tree (Mosskin, slot 1). Moved from CharacterBuilder.BuildMosskin (pass 7, no behaviour change).
-  [W] comes from the equipped weapon (Mosskin: Shortsword, d6 Slashing) — pass 8a. <description> is the comment that stood above each ability in the C#.
+  [W] comes from the equipped weapon (Mosskin: Shortsword, d6 Slashing) — pass 8a. <description> is the ability text from D:\VoL\Healing_v03_full.xlsx (pass 8a); "Code vs sheet" notes say where the sim does something else.
 -->
 <AbilityDefs>
 
   <AbilityDef>
     <defName>Healing_MeasuredBlow</defName><label>Measured Blow</label>
-    <description>AW1: Measured Blow — CUN vs AD, 1[W]+CUN; self heals CUN PD</description>
+    <description>At Will. Healing, Weapon (any weapon). Standard, Melee 1, one creature. CUN vs AD. Hit: 1[W] + CUN dmg; you immediately restore PD equal to CUN. Miss: no effect.</description>
     <tree>Healing</tree><treeLevel>1</treeLevel><kind>AtWill</kind><keywords>Healing, Weapon</keywords>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>CUN</damageStat>
@@ -16,7 +16,8 @@
 
   <AbilityDef>
     <defName>Healing_PhysiciansStrike</defName><label>Physician's Strike</label>
-    <description>AW2: Physician's Strike — CUN vs AD, 1[W]+CUN; ongoing CUN dmg</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): the ongoing damage is typed Slashing; the sheet gives it no type. -->
+    <description>At Will. Healing, Weapon (any weapon). Standard, Melee 1, one creature. CUN vs AD. Hit: 1[W] + CUN dmg; target takes ongoing CUN dmg (save ends). Miss: no effect.</description>
     <tree>Healing</tree><treeLevel>2</treeLevel><kind>AtWill</kind><keywords>Healing, Weapon</keywords>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>CUN</damageStat>
@@ -25,23 +26,23 @@
 
   <AbilityDef>
     <defName>Healing_GetUpAndFight</defName><label>Get Up and Fight</label>
-    <!-- Comment vs code (code is the truth): self only: spends a Rally and heals the Rally value; no adjacent ally. -->
-    <description>Utility: Get Up and Fight (CD3Esc) — self/adj 1 Rally</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): self only: Mosskin spends a Rally and regains the Rally value. -->
+    <description>Cooldown 3 Escalating. Healing. Standard, 1 space, self or one creature within 1 space. Effect: you or the target immediately Rallies.</description>
     <tree>Healing</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Healing</keywords>
     <selfUtility>true</selfUtility><grantsRally>true</grantsRally>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Healing_BattlefieldMedicine</defName><label>Battlefield Medicine</label>
-    <!-- Comment vs code (code is the truth): doesn't reset a Rally cooldown (Rallies have none): like Get Up and Fight, Mosskin spends a Rally and heals the Rally value. Self only. -->
-    <description>CD3 Tier1: Battlefield Medicine — reset Rally cooldown on self/adj</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): Second Wind is now Defiance (VOL_RULES §8); the code doesn't reset it — Mosskin spends a Rally and regains the Rally value, self only. The sim's CD3 is not escalating. -->
+    <description>Cooldown 3 Escalating. Healing. Standard, 1 space, self or one creature within 1 space. Effect: you or the target regains the use of their Second Wind (the cooldown resets; it does not use the Second Wind).</description>
     <tree>Healing</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown><keywords>Healing</keywords>
     <selfUtility>true</selfUtility><grantsRally>true</grantsRally>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Healing_SurgicalSlice</defName><label>Surgical Slice</label>
-    <description>CD3 Tier2: Surgical Slice — CUN vs AD, 1[W]+CUN; Weakened</description>
+    <description>Cooldown 3. Healing, Weapon (any weapon). Standard, Melee 1, one creature. CUN vs AD. Hit: 1[W] + CUN dmg; target is Weakened (save ends). Miss: no effect.</description>
     <tree>Healing</tree><treeLevel>6</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown><keywords>Healing, Weapon</keywords>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>CUN</damageStat>
@@ -50,8 +51,8 @@
 
   <AbilityDef>
     <defName>Healing_Triage</defName><label>Triage</label>
-    <!-- Comment vs code (code is the truth): self only (no adjacent ally). -->
-    <description>CD10 Tier3: Triage — self/adj restore PD = Rally Value (no Rally used)</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): self only. -->
+    <description>Cooldown 10. Healing. Standard, 1 space, self or one creature within 1 space. Effect: you or the target regains PD equal to your Rally value (does not spend a Rally).</description>
     <tree>Healing</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Healing</keywords>
     <selfUtility>true</selfUtility><healRallyValue>true</healRallyValue>
   </AbilityDef>

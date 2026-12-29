@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Actolia racial tree (Grukka). Moved from CharacterBuilder.BuildGrukka (pass 7, no behaviour change).
-  <description> is the comment that stood above each ability in the C#. attackKind/range are the
+  <description> is the ability text from the Racial GDD v0.3 (pass 8a); "Code vs sheet" notes say where the sim does something else. attackKind/range are the
   stated reach (RULES_GAP G10.1); an ability without them keeps CombatAbility.Reach's guess.
 -->
 <AbilityDefs>
 
   <AbilityDef>
     <defName>Actolia_Punch</defName><label>Punch (Racial)</label>
-    <!-- Comment vs code (code is the truth): no +level damage and no +2 to hit the same target. -->
     <!-- Pass 8a: the Racial GDD's Punch is 1[W]+1d6+POW+1, so it is a Weapon attack and uses Grukka's Maul (was a d6 Crushing natural attack). -->
-    <description>AW1: Punch — STA vs AD, 1[W]+1d6+POW+lvl; +2 to hit same target</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): no +1 damage and no +2 to hit the same target. -->
+    <description>At Will. Standard, Melee 1. STA vs AD. Hit: 1[W] + 1d6 + POW + 1 dmg; +2 to hit against the same target until the end of your next turn. Miss: no effect. Note: the +2 stacks with Combat Superiority.</description>
     <tree>Actolia</tree><treeLevel>1</treeLevel><kind>AtWill</kind><keywords>Weapon</keywords>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
@@ -19,8 +19,8 @@
 
   <AbilityDef>
     <defName>Actolia_Claw</defName><label>Claw (Racial)</label>
-    <!-- Comment vs code (code is the truth): no free second Claw on a hit. -->
-    <description>AW2: Claw — STA vs AD, 1d8+POW; free second Claw on hit</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): no +1 damage and no free second Claw; Slashing — the GDD gives no type. -->
+    <description>At Will. Standard, Melee 1. STA vs AD. Hit: 1d8 + POW + 1 dmg; if this attack hits, make a second Claw attack against the same target as a free action. Miss: no effect.</description>
     <tree>Actolia</tree><treeLevel>2</treeLevel><kind>AtWill</kind>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d8</weaponDie><damageStat>POW</damageStat><damageType>Slashing</damageType>
@@ -28,7 +28,7 @@
 
   <AbilityDef>
     <defName>Actolia_ChestThump</defName><label>Chest Thump (Racial)</label>
-    <description>Utility: Chest Thump (CD3Esc) — Close Burst 2 STA vs Moxie; no damage; Feared (VOL_RULES §12)</description>
+    <description>Cooldown 3 Escalating. Standard, Close Burst 2. STA vs Moxie. Hit: target is Feared (save ends). No damage (VOL_RULES §12). Miss: no effect.</description>
     <tree>Actolia</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
     <attackStat>STA</attackStat><targetDefense>Moxie</targetDefense>
     <burst>2</burst><condition>Feared</condition>
@@ -37,7 +37,8 @@
 
   <AbilityDef>
     <defName>Actolia_Frenzy</defName><label>Frenzy (Racial)</label>
-    <description>Tier 1: Frenzy (CD3) — Close Burst 1 STA vs AD, 2d8+POW all enemies</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): Crushing — the GDD gives no type. -->
+    <description>Cooldown 3. Standard, Close Burst 1. STA vs AD. Hit: 2d8 + POW dmg to all enemies in the burst. Miss: no effect.</description>
     <tree>Actolia</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>2</weaponDice><weaponDie>d8</weaponDie><damageStat>POW</damageStat><damageType>Crushing</damageType>
@@ -47,7 +48,7 @@
 
   <AbilityDef>
     <defName>Actolia_Aggression</defName><label>Aggression (Racial)</label>
-    <description>Tier 2: Aggression (CD3) — Close Burst 3 STA vs Moxie; no damage; push 1; Weakened (VOL_RULES §12)</description>
+    <description>Cooldown 3. Standard, Close Burst 3. STA vs Moxie. Hit: targets pushed 1 space and Weakened (save ends) — RULED 2026-12-08 (VOL_RULES §12); the GDD's "−2 to attack rolls against you" is stale. No damage. Miss: no effect.</description>
     <tree>Actolia</tree><treeLevel>6</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>STA</attackStat><targetDefense>Moxie</targetDefense>
     <burst>3</burst><forcedMovement>Push1</forcedMovement><condition>Weakened</condition>
@@ -56,8 +57,8 @@
 
   <AbilityDef>
     <defName>Actolia_Crush</defName><label>Crush (Racial)</label>
-    <!-- Comment vs code (code is the truth): one attack, 1d8 + POW + 4d10 on a hit — not two Claws, and no +STA. -->
-    <description>Tier 3: Crush (CD10) — 2 free Claw attacks; if both hit +4d10+STA</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): one attack, 1d8 + POW + 4d10 on a hit — not two Claws, and no + STA. -->
+    <description>Cooldown 10. Standard, Melee 1. STA vs AD. Effect: make 2 Claw attacks as free actions; if both hit, the target takes an additional 4d10 + STA dmg. Miss: a Claw that misses deals no bonus damage.</description>
     <tree>Actolia</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d8</weaponDie><damageStat>POW</damageStat><damageType>Slashing</damageType>

@@ -1,27 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Crushing tree (Grukka, slot 1). Moved from CharacterBuilder.BuildGrukka (pass 7, no behaviour change).
-  [W] comes from the equipped weapon (Grukka: Maul, d10 Crushing; was a d6 in the old C#) — pass 8a. <description> is the comment that stood above each ability in the C#.
+  [W] comes from the equipped weapon (Grukka: Maul, d10 Crushing; was a d6 in the old C#) — pass 8a. <description> is the ability text from D:\VoL\Crushing_v04.xlsx (pass 8a); "Code vs sheet" notes say where the sim does something else.
 -->
 <AbilityDefs>
 
   <AbilityDef>
     <defName>Crushing_BasePassive</defName><label>Crushing (base passive)</label>
-    <!-- Comment vs code (code is the truth): miss damage (POW) is only on Unavoidable Blow (its <missDamageStat>), not on every Crushing attack. This passive itself carries no effect. -->
-    <description>Base passive: on miss still deal POW dmg</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): only Unavoidable Blow deals POW on a miss (its own Miss line, <missDamageStat>); this passive itself carries no effect. -->
+    <description>Passive. When you miss with a Crushing weapon you still deal POW dmg.</description>
     <tree>Crushing</tree><treeLevel>4</treeLevel><kind>Passive</kind>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Crushing_Passive2</defName><label>Crushing (passive 2)</label>
-    <!-- Comment vs code (code is the truth): not implemented: crit chance is 5 % + floor(CUN × 2 ÷ 7) for every PC attack. -->
-    <description>Passive 2: +5% crit with Crushing</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): not implemented: PC crit chance is 5 % + floor(CUN × 2 ÷ 7) for every attack. -->
+    <description>Passive. +5 % critical hit chance with Crushing weapons.</description>
     <tree>Crushing</tree><treeLevel>6</treeLevel><kind>Passive</kind>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Crushing_UnavoidableBlow</defName><label>Unavoidable Blow</label>
-    <description>AW1: Unavoidable Blow — POW vs AD, 1[W]+POW; miss: POW dmg</description>
+    <description>At Will. Crushing, Weapon. Standard, Melee 1, one creature. POW vs AD. Hit: 1[W] + POW dmg. Miss: POW dmg.</description>
     <tree>Crushing</tree><treeLevel>1</treeLevel><kind>AtWill</kind><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
@@ -30,7 +30,7 @@
 
   <AbilityDef>
     <defName>Crushing_CrushingStrike</defName><label>Crushing Strike</label>
-    <description>AW2: Crushing Strike — POW vs AD, 1[W]+POW+STA</description>
+    <description>At Will. Crushing, Weapon. Standard, Melee 1, one creature. POW vs AD. Hit: 1[W] + POW + STA dmg. Miss: no effect.</description>
     <tree>Crushing</tree><treeLevel>2</treeLevel><kind>AtWill</kind><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat><damageStat2>STA</damageStat2>
@@ -38,7 +38,7 @@
 
   <AbilityDef>
     <defName>Crushing_StaggeringSmash</defName><label>Staggering Smash</label>
-    <description>Utility: Staggering Smash (CD3Esc) — 2[W]+POW; Prone</description>
+    <description>Cooldown 3 Escalating. Crushing, Weapon. Standard, Melee 1, one creature. POW vs AD. Hit: 2[W] + POW dmg; target is knocked Prone. Miss: no effect.</description>
     <tree>Crushing</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>2</weaponDice><damageStat>POW</damageStat>
@@ -47,7 +47,8 @@
 
   <AbilityDef>
     <defName>Crushing_HammerSlam</defName><label>Hammer Slam</label>
-    <description>CD3: Hammer Slam — Burst 3; 1[W]+POW to all</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): enemies only, one attack roll for the burst (as every PC burst). -->
+    <description>Cooldown 3. Crushing, Weapon. Standard, Close Burst 3, all creatures in the burst. POW vs AD. Hit: 1[W] + POW dmg each. Miss: no effect.</description>
     <tree>Crushing</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
@@ -57,8 +58,8 @@
 
   <AbilityDef>
     <defName>Crushing_Avalanche</defName><label>Avalanche</label>
-    <!-- Comment vs code (code is the truth): Slowed and Regeneration STA while on cooldown; no aura, no AD or save bonus, no 5-turn duration. -->
-    <description>CD10: Avalanche — 1[W]+POW; Slowed; 5-turn Regen+AD+saves aura</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): one target, not the adjacent enemies; Regeneration STA while on cooldown (10 rounds), not 5 turns; no AD or save bonus and no start-of-turn damage. -->
+    <description>Cooldown 10. Crushing, Weapon. Standard, Melee 1, one creature and all adjacent enemies. POW vs AD. Hit: 1[W] + POW dmg; target is Slowed (save ends). Miss: no effect. Special: for 5 turns you gain Regeneration STA, +1 Active Defense and +1 to all saves, and any enemy that starts its turn adjacent to you takes 1[W] + POW and is Slowed.</description>
     <tree>Crushing</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>

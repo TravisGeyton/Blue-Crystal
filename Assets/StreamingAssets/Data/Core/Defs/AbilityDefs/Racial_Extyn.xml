@@ -1,21 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Extyn racial tree (Skarrix). Moved from CharacterBuilder.BuildSkarrix (pass 7, no behaviour change).
-  <description> is the comment that stood above each ability in the C#. attackKind/range are the
+  <description> is the ability text from the Racial GDD v0.3 (pass 8a); "Code vs sheet" notes say where the sim does something else. attackKind/range are the
   stated reach (RULES_GAP G10.1); an ability without them keeps CombatAbility.Reach's guess.
 -->
 <AbilityDefs>
 
   <AbilityDef>
     <defName>Extyn_MindResistance</defName><label>Extyn Mind resistance</label>
-    <description>Extyn racial passive</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): Resist 5 Mind only; no save bonus. -->
+    <description>Passive: Individuality. Resist 5 Mind; +2 to all saves against any dominating power or ability.</description>
     <tree>Extyn</tree><treeLevel>4</treeLevel><kind>Passive</kind>
     <resistances><Mind>5</Mind></resistances>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Extyn_Bite</defName><label>Bite (Racial)</label>
-    <description>AW1: Bite — CUN vs AD, 1d8+INT Slashing</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): states no reach: CombatAbility.Reach guesses 1 (a CUN attack) — matches Melee 1. -->
+    <description>At Will. Standard, Melee 1. CUN vs AD. Hit: 1d8 + INT Slashing dmg. Miss: no effect.</description>
     <tree>Extyn</tree><treeLevel>1</treeLevel><kind>AtWill</kind>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d8</weaponDie><damageStat>INT</damageStat><damageType>Slashing</damageType>
@@ -23,7 +25,7 @@
 
   <AbilityDef>
     <defName>Extyn_Sting</defName><label>Sting (Racial)</label>
-    <description>AW2: Sting — CUN vs AD, 1d4+INT Piercing; ongoing INT Acid</description>
+    <description>At Will. Standard, Melee 1. CUN vs AD. Hit: 1d4 + INT Piercing dmg and ongoing INT Acid dmg (save ends). Miss: no effect.</description>
     <tree>Extyn</tree><treeLevel>2</treeLevel><kind>AtWill</kind>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d4</weaponDie><damageStat>INT</damageStat><damageType>Piercing</damageType>
@@ -32,15 +34,15 @@
 
   <AbilityDef>
     <defName>Extyn_MemoryOfTheExtyn</defName><label>Memory of the Extyn (Racial)</label>
-    <!-- Comment vs code (code is the truth): no re-roll: a self utility that only logs. -->
-    <description>Utility: Memory of the Extyn (CD3Esc) — free reaction: re-roll miss/failed save</description>
+    <!-- Code vs sheet (code is the truth; pass 8b): no re-roll: a self utility that spends the Standard and only logs. -->
+    <description>Cooldown 3 Escalating. Free Action (Reaction), self. Trigger: you fail a saving throw or miss an attack roll. Effect: re-roll the failed roll with a +1d6 bonus; use the new result.</description>
     <tree>Extyn</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
     <selfUtility>true</selfUtility>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Extyn_ExothermicReaction</defName><label>Exothermic Reaction (Racial)</label>
-    <description>Tier 1: Exothermic Reaction (CD5) — Blast 3 CUN vs Reflex; 1d8+INT Fire</description>
+    <description>Cooldown 5. Standard, Blast 3. CUN vs Reflex. Hit: 1d8 + INT Fire dmg to all in the blast. Miss: no effect.</description>
     <tree>Extyn</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD5</cooldown>
     <attackStat>CUN</attackStat><targetDefense>Reflex</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d8</weaponDie><damageStat>INT</damageStat><damageType>Fire</damageType>
@@ -50,7 +52,7 @@
 
   <AbilityDef>
     <defName>Extyn_IncessantBuzzing</defName><label>Incessant Buzzing (Racial)</label>
-    <description>Tier 2: Incessant Buzzing (CD3) — Close Blast 2 CUN vs Moxie; 1d10+INT Sonic; Dazed</description>
+    <description>Cooldown 3. Standard, Close Blast 2. CUN vs Moxie. Hit: 1d10 + INT Sonic dmg; target Dazed. Miss: no effect.</description>
     <tree>Extyn</tree><treeLevel>6</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>CUN</attackStat><targetDefense>Moxie</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d10</weaponDie><damageStat>INT</damageStat><damageType>Sonic</damageType>
@@ -60,7 +62,7 @@
 
   <AbilityDef>
     <defName>Extyn_SecretedResin</defName><label>Secreted Resin (Racial)</label>
-    <description>Tier 3: Secreted Resin (CD10) — Line 10 CUN vs Reflex; 2d10+INT Crushing; Immobilized</description>
+    <description>Cooldown 10. Standard, Line 10. CUN vs Reflex. Hit: 2d10 + INT Crushing dmg; target Immobilized (save ends). Miss: no effect. Special: the resin can also be used for construction (Tech Tree document; not designed yet).</description>
     <tree>Extyn</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown>
     <attackStat>CUN</attackStat><targetDefense>Reflex</targetDefense>
     <weaponDice>2</weaponDice><weaponDie>d10</weaponDie><damageStat>INT</damageStat><damageType>Crushing</damageType>
