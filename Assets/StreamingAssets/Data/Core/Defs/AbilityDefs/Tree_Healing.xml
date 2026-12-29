@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Healing tree (Mosskin, slot 1). Moved from CharacterBuilder.BuildMosskin (pass 7, no behaviour change).
-  [W] comes from the equipped weapon (Mosskin: Shortsword, d6 Slashing) — pass 8a. <description> is the ability text from D:\VoL\Healing_v03_full.xlsx (pass 8a); "Code vs sheet" notes say where the sim does something else.
+  [W] comes from the equipped weapon (Mosskin: Shortsword, d6 Slashing) — pass 8a. <description> is the ability text from D:\VoL\Healing_v03_full.xlsx (pass 8a); every ability does what it says (pass 8b). Not here:
+  the sheet's "Healing – Alone" signature, Healing Burst (out of scope, RULES_GAP).
 -->
 <AbilityDefs>
 
@@ -16,28 +17,35 @@
 
   <AbilityDef>
     <defName>Healing_PhysiciansStrike</defName><label>Physician's Strike</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): the ongoing damage is typed Slashing; the sheet gives it no type. -->
+    <!-- The sheet gives the ongoing damage no type: untyped (no <ongoingType>), which no resistance reduces (VoL §4). -->
     <description>At Will. Healing, Weapon (any weapon). Standard, Melee 1, one creature. CUN vs AD. Hit: 1[W] + CUN dmg; target takes ongoing CUN dmg (save ends). Miss: no effect.</description>
     <tree>Healing</tree><treeLevel>2</treeLevel><kind>AtWill</kind><keywords>Healing, Weapon</keywords>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>CUN</damageStat>
-    <ongoingStat>CUN</ongoingStat><ongoingType>Slashing</ongoingType>
+    <ongoingStat>CUN</ongoingStat>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Healing_GetUpAndFight</defName><label>Get Up and Fight</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): self only: Mosskin spends a Rally and regains the Rally value. -->
     <description>Cooldown 3 Escalating. Healing. Standard, 1 space, self or one creature within 1 space. Effect: you or the target immediately Rallies.</description>
     <tree>Healing</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Healing</keywords>
-    <selfUtility>true</selfUtility><grantsRally>true</grantsRally>
+    <allyTarget>true</allyTarget><range>1</range><grantsRally>true</grantsRally>
+  </AbilityDef>
+
+  <AbilityDef>
+    <defName>Healing_PassiveBonus</defName><label>Healing (passive)</label>
+    <!-- Pass 8b: new from the sheet's Passive row. The sim has no disease, so only ongoing Poison is listed. -->
+    <description>Passive. +2 to saving throws vs ongoing poison and disease damage.</description>
+    <tree>Healing</tree><treeLevel>4</treeLevel><kind>Passive</kind>
+    <saveBonus>2</saveBonus><saveBonusAgainst>Ongoing Poison</saveBonusAgainst>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Healing_BattlefieldMedicine</defName><label>Battlefield Medicine</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): Second Wind is now Defiance (VOL_RULES §8); the code doesn't reset it — Mosskin spends a Rally and regains the Rally value, self only. The sim's CD3 is not escalating. -->
+    <!-- "Second Wind" is Defiance (it replaced Second Wind, VOL_RULES §8): the target's Defiance cooldown resets. -->
     <description>Cooldown 3 Escalating. Healing. Standard, 1 space, self or one creature within 1 space. Effect: you or the target regains the use of their Second Wind (the cooldown resets; it does not use the Second Wind).</description>
-    <tree>Healing</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown><keywords>Healing</keywords>
-    <selfUtility>true</selfUtility><grantsRally>true</grantsRally>
+    <tree>Healing</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Healing</keywords>
+    <allyTarget>true</allyTarget><range>1</range><resetsDefiance>true</resetsDefiance>
   </AbilityDef>
 
   <AbilityDef>
@@ -51,10 +59,9 @@
 
   <AbilityDef>
     <defName>Healing_Triage</defName><label>Triage</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): self only. -->
     <description>Cooldown 10. Healing. Standard, 1 space, self or one creature within 1 space. Effect: you or the target regains PD equal to your Rally value (does not spend a Rally).</description>
     <tree>Healing</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Healing</keywords>
-    <selfUtility>true</selfUtility><healRallyValue>true</healRallyValue>
+    <allyTarget>true</allyTarget><range>1</range><healRallyValue>true</healRallyValue>
   </AbilityDef>
 
 </AbilityDefs>

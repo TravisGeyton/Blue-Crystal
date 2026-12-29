@@ -57,6 +57,9 @@ namespace BlueCrystal.Combat
             => ab.UsesWeapon && Weapon != null ? WeaponPassives.Where(p => p.WeaponType == Weapon.damageType)
                                                : Enumerable.Empty<(string, string, int)>();
 
+        /// <summary>Passive save bonuses: +Bonus to saves against a condition named in Against (Healing passive).</summary>
+        public List<(int Bonus, List<string> Against)> SaveBonuses = new List<(int, List<string>)>();
+
         /// <summary>Auras this creature projects (VoL §2 auras; EnemyDef &lt;auras&gt;).</summary>
         public List<Aura>               Auras       = new List<Aura>();
         public Dictionary<string, int>  Cooldowns   = new Dictionary<string, int>();
@@ -544,6 +547,11 @@ namespace BlueCrystal.Combat
 
         /// <summary>While this is on cooldown, its user may push any target it hits with an attack N spaces (Expertise).</summary>
         public int PushOnHitWhileOnCooldown;
+
+        /// <summary>No attack: its effects go to the user or one ally within Range (AbilityDef allyTarget).</summary>
+        public bool AllyTarget;
+        /// <summary>The target's Defiance cooldown resets (Battlefield Medicine).</summary>
+        public bool ResetsDefiance;
 
         /// <summary>Its area (burst, blast, line) takes allies too, never the user (Hammer Slam: "all creatures in burst").</summary>
         public bool HitsAllies;

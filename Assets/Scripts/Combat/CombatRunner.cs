@@ -354,7 +354,7 @@ namespace BlueCrystal.Combat
                 {
                     string type = ong.Name.Substring("Ongoing ".Length);
                     _log.LogStatus($"    [ONGOING] {c.Name} takes ongoing {ong.Value} {type}");
-                    ApplyDamage(c, ong.Value, type, false, ong.Source, ong.Name, true);
+                    ApplyDamage(c, ong.Value, type == Untyped ? "" : type, false, ong.Source, ong.Name, true);
                     if (c.IsDowned) break;
                 }
 
@@ -414,6 +414,8 @@ namespace BlueCrystal.Combat
                 if (cond.Ends != ConditionEnd.SaveEnds) continue;
                 var boon = new List<string>();
                 int bonus = c.SaveBonus + SaveBoon(c, boon);   // Ready for round two: +2 on the next save
+                foreach (var sb2 in c.SaveBonuses.Where(x => x.Against.Contains(cond.Name)))
+                { bonus += sb2.Bonus; boon.Add($"passive {sb2.Bonus:+0;-0}"); }
                 bool ok = Combatant.RollSave(out int roll, bonus);
                 string sb = bonus != 0 ? $" {bonus:+0;-0}" + (boon.Count > 0 ? $" ({string.Join(", ", boon)})" : "") : "";
                 _log.LogStatus($"    [SAVE] {c.Name} vs {cond}: d20({roll}){sb} -> {(ok ? "saved, ends" : "fails")}");
@@ -825,6 +827,31 @@ namespace BlueCrystal.Combat
                 yield break;
             }
 
+            // "Self or one creature within N spaces" abilities (allyTarget): the first off-cooldown one with someone who
+            // needs it (AllyUtilityTarget); moves toward that ally if it is out of range (sim tactics, pass 8b)
+            if (turn.CanUseStandard)
+                foreach (var au in actor.CooldownAbilities.Concat(actor.AtWills).Where(a => a.AllyTarget && !a.IsOnCooldown && a.Action == "Standard"))
+                {
+                    var who = AllyUtilityTarget(actor, au, party, turn);
+                    if (who == null) continue;
+                    if (who != actor && !InReach(actor, who, au.Reach) && turn.CanUseMove && actor.CanMove && turn.FearedOf == null)
+                    {
+                        if (actor.HasCondition("Prone")) StandUp(actor, turn);
+                        else
+                        {
+                            turn.SpendMove();
+                            var p = _grid.MoveToward(actor, _grid.GetPosition(who), actor.EffectiveSpeed, au.Reach, OAHook(actor));
+                            if (p.Count > 0) _log.LogStatus($"    {actor.Name} moves {p.Count} space(s) toward {who.Name}");
+                            ShowMove(actor, p);
+                            if (!actor.IsAlive || actor.IsDowned) yield break;
+                        }
+                    }
+                    if (who != actor && !InReach(actor, who, au.Reach)) continue;
+                    turn.SpendStandard();
+                    UseAllyUtility(actor, au, who);
+                    yield break;
+                }
+
             // A healer (PcDef <healsAllies>: Mosskin) heals a wounded ally before attacking: the target spends a Rally (VOL_RULES §12, intended)
             if (actor.HealsAllies && turn.CanUseStandard)
             {
@@ -1170,8 +1197,10 @@ namespace BlueCrystal.Combat
                     {
                         int ongoingAmt = !string.IsNullOrEmpty(ability.OngoingDamageStat)
                             ? GetStat(attacker, ability.OngoingDamageStat) : ability.OngoingDamageFlat;
-                        _log.LogStatus($"    {t.Name} gains ongoing {ongoingAmt} {ability.OngoingDamageType} dmg (save ends).");
-                        ApplyCondition(t, $"Ongoing {ability.OngoingDamageType}", ConditionEnd.SaveEnds, attacker, ongoingAmt);
+                        // No type stated (Physician's Strike: "ongoing [CUN] dmg"): untyped — never resisted (VoL §4)
+                        string ot = string.IsNullOrEmpty(ability.OngoingDamageType) ? Untyped : ability.OngoingDamageType;
+                        _log.LogStatus($"    {t.Name} gains ongoing {ongoingAmt} {ot} dmg (save ends).");
+                        ApplyCondition(t, $"Ongoing {ot}", ConditionEnd.SaveEnds, attacker, ongoingAmt);
                     }
 
                     if (attacker.VulnerableOnHit > 0 && t.IsAlive)
@@ -1300,6 +1329,59 @@ namespace BlueCrystal.Combat
         }
 
         /// <summary>
+        /// PC AI (sim tactics): who an allyTarget ability should go to — the user or an ally within Range (+ Speed if the
+        /// Move is free), the lowest PD fraction among those it would help: a Rally (grantsRally) or the Rally value
+        /// (healRallyValue) for one below 60 % PD or Downed; a Defiance reset for a Wounded, standing creature whose
+        /// Defiance is on cooldown and who has a Rally. Null = nobody.
+        /// </summary>
+        Combatant AllyUtilityTarget(Combatant actor, CombatAbility a, List<Combatant> party, TurnBudget turn)
+        {
+            if (!_grid.TryGetPosition(actor, out var at)) return null;
+            int reach = a.Reach + (turn.CanUseMove && actor.CanMove ? actor.EffectiveSpeed : 0);
+            bool Needs(Combatant p)
+            {
+                bool hurt = p.IsDowned || p.CurrentPD < p.MaxPD * 0.6f;
+                return (a.GrantsRally && hurt && p.Rallies > 0) || (a.HealsRallyValue && hurt) ||
+                       (a.ResetsDefiance && !p.IsDowned && p.IsBloodied && p.Defiance.IsOnCooldown && p.Rallies > 0);
+            }
+            return party.Where(p => p.IsAlive && _grid.TryGetPosition(p, out var pp) && (p == actor || pp.DistanceTo(at) <= reach) && Needs(p))
+                        .OrderBy(p => (float)p.CurrentPD / p.MaxPD).FirstOrDefault();
+        }
+
+        /// <summary>An allyTarget ability's effects on `who` (VoL §8: a Downed creature that regains PD is no longer Downed).</summary>
+        void UseAllyUtility(Combatant actor, CombatAbility a, Combatant who)
+        {
+            _log.LogStatus($"  {actor.Name} uses {a.Name} on {(who == actor ? "self" : who.Name)}.");
+            bool wasDowned = who.IsDowned;
+            if (a.GrantsRally && who.Rallies > 0)
+            {
+                SpendRally(who);
+                who.CurrentPD = Mathf.Min(who.CurrentPD + who.RallyValue, who.MaxPD);
+                _log.LogRally(who.Name, who.RallyValue);
+            }
+            if (a.HealsRallyValue)
+            {
+                int h = actor.RallyValue;   // "your Rally value"
+                who.CurrentPD = Mathf.Min(who.CurrentPD + h, who.MaxPD);
+                _log.LogStatus($"    {who.Name} regains {h} PD ({actor.Name}'s Rally value; no Rally spent)");
+            }
+            if (a.ResetsDefiance && who.Defiance.IsOnCooldown)
+            {
+                who.Defiance.CurrentCooldown = 0;
+                _log.LogStatus($"    {who.Name}'s Defiance cooldown resets (usable again)");
+            }
+            if (wasDowned && !who.IsDowned)
+            {
+                Count($"Healed while Downed: {who.Name}");
+                _log.LogStatus($"    {who.Name} is no longer Downed ({who.CurrentPD} PD)");
+                ClearUntilConscious(who);
+            }
+            _log.UpdateCombatant(who);
+            Visual?.UpdateToken(who);
+            a.Use();
+        }
+
+        /// <summary>
         /// PC AI (sim tactics, not a rule): an area that takes allies (HitsAllies) is used only when no living ally
         /// stands within it now (bursts: within the radius of the user; blasts and lines: within their size). Checked
         /// before the user moves.
@@ -1317,6 +1399,9 @@ namespace BlueCrystal.Combat
         /// </summary>
         bool SimpleWorthUsing(Combatant actor, CombatAbility a)
             => string.IsNullOrEmpty(a.ShieldingStat) || actor.Shielding < GetStat(actor, a.ShieldingStat) + 12;
+
+        /// <summary>The type of an ongoing damage that states none ("ongoing [CUN] dmg"): untyped, never resisted.</summary>
+        const string Untyped = "untyped";
 
         // ── Engaged (VoL §7, RULED 2026-12-28) ────────────────────────────────
 

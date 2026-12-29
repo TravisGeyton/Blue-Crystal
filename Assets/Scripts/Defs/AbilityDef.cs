@@ -44,14 +44,14 @@ namespace BlueCrystal.Defs
             "grantsRally", "selfHealStat", "shieldingStat", "selfUtility",
             "burst", "blast", "line", "targets", "attackKind", "range", "bonusPerEnemyWithin",
             "ongoingStat", "ongoingType", "regenStat", "regenFlat", "vulnerability", "vulnerabilityType",
-            "pushOnHitWhileOnCooldown", "hitsAllies",
+            "pushOnHitWhileOnCooldown", "hitsAllies", "allyTarget", "resetsDefiance", "saveBonus", "saveBonusAgainst",
             "weaponDamageType", "weaponMissDamageStat", "weaponCritBonus",
             "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
         };
 
         static readonly HashSet<string> PassiveOnly = new HashSet<string>
             { "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
-              "weaponDamageType", "weaponMissDamageStat", "weaponCritBonus" };
+              "weaponDamageType", "weaponMissDamageStat", "weaponCritBonus", "saveBonus", "saveBonusAgainst" };
 
         // ── Placement ─────────────────────────────────────────────────────────
         /// <summary>The tree: a race for racial abilities (Lycopex), else the slot tree (TwoHanded).</summary>
@@ -113,6 +113,13 @@ namespace BlueCrystal.Defs
         public int    pushOnHitWhileOnCooldown;
         /// <summary>The area takes allies too ("all creatures in burst", Hammer Slam); the user is never in its own area.</summary>
         public bool   hitsAllies;
+        /// <summary>
+        /// "Self or one creature within &lt;range&gt; spaces": no attack roll; its effects (grantsRally, healRallyValue,
+        /// resetsDefiance) go to the user or one ally within range (Get Up and Fight, Battlefield Medicine, Triage).
+        /// </summary>
+        public bool   allyTarget;
+        /// <summary>The target's Defiance cooldown resets to 0 (the sheet's "regains the use of their Second Wind"; Defiance replaced Second Wind, VoL §8).</summary>
+        public bool   resetsDefiance;
 
         // ── Passive ───────────────────────────────────────────────────────────
         public int adBonus, reflexBonus;
@@ -127,6 +134,9 @@ namespace BlueCrystal.Defs
         /// </summary>
         public string weaponDamageType = "", weaponMissDamageStat = "";
         public int    weaponCritBonus;
+        /// <summary>Passive: +saveBonus to saving throws against the conditions named in saveBonusAgainst ("Ongoing Poison, Disease").</summary>
+        public int    saveBonus;
+        public List<string> saveBonusAgainst = new List<string>();
 
         public bool IsPassive => kind == "Passive";
 
@@ -188,6 +198,17 @@ namespace BlueCrystal.Defs
             vulnerabilityType = ReadString(xml, "vulnerabilityType");
             pushOnHitWhileOnCooldown = ReadInt(xml, "pushOnHitWhileOnCooldown");
             hitsAllies     = ReadStrictBool(xml, "hitsAllies", where);
+            allyTarget     = ReadStrictBool(xml, "allyTarget", where);
+            resetsDefiance = ReadStrictBool(xml, "resetsDefiance", where);
+            saveBonus      = ReadInt(xml, "saveBonus");
+            var sba        = ReadString(xml, "saveBonusAgainst");
+            saveBonusAgainst = sba == "" ? new List<string>() : sba.Split(',').Select(k => k.Trim()).Where(k => k != "").ToList();
+            if ((saveBonus != 0) != (saveBonusAgainst.Count > 0))
+                throw new System.FormatException($"{where}: <saveBonus> and <saveBonusAgainst> go together");
+            if (allyTarget && (selfUtility || attackStat != "" || range < 1))
+                throw new System.FormatException($"{where}: <allyTarget> has no attack and no <selfUtility>, and needs <range> ≥ 1");
+            if (resetsDefiance && !allyTarget && !selfUtility)
+                throw new System.FormatException($"{where}: <resetsDefiance> is for an <allyTarget> or <selfUtility> ability");
             weaponDamageType     = ReadString(xml, "weaponDamageType");
             weaponMissDamageStat = Stat(ReadString(xml, "weaponMissDamageStat"), where);
             weaponCritBonus      = ReadInt(xml, "weaponCritBonus");
