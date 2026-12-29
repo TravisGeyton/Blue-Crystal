@@ -7,12 +7,11 @@
 
   <AbilityDef>
     <defName>TwoHanded_CleavingStrike</defName><label>Cleaving Strike</label>
-    <!-- Comment vs code (code is the truth): single target; the second adjacent target comes from CombatRunner matching the name "Cleaving". -->
     <description>AW1: Cleaving Strike — POW vs AD, 1[W]+POW+1d6; 1 or 2 adjacent</description>
     <tree>TwoHanded</tree><slot>AtWill1</slot><kind>AtWill</kind><keywords>Weapon, 2-Handed</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
-    <bonusDice>1d6</bonusDice>
+    <bonusDice>1d6</bonusDice><targets>2</targets>
   </AbilityDef>
 
   <AbilityDef>

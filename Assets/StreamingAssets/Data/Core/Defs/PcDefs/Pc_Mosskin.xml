@@ -11,6 +11,8 @@
     <attributePriorities>INT, STA, CUN</attributePriorities>
     <armour>Gambeson</armour>
     <weapon>Shortsword</weapon>
+    <!-- Sim tactic (was CombatRunner matching the name "Mosskin"): heals a wounded ally before attacking. -->
+    <healsAllies>true</healsAllies>
     <racial>
       <Passive>Verdanthos_Resistances</Passive>
       <AtWill1>Verdanthos_GraspingRoots</AtWill1>

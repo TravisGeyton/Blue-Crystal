@@ -7,7 +7,7 @@
 
   <AbilityDef>
     <defName>Crushing_BasePassive</defName><label>Crushing (base passive)</label>
-    <!-- Comment vs code (code is the truth): the code gives miss damage (POW) only to Unavoidable Blow, by name (CombatRunner), not to every Crushing attack. This passive itself carries no effect. -->
+    <!-- Comment vs code (code is the truth): miss damage (POW) is only on Unavoidable Blow (its <missDamageStat>), not on every Crushing attack. This passive itself carries no effect. -->
     <description>Base passive: on miss still deal POW dmg</description>
     <tree>Crushing</tree><slot>Passive</slot><kind>Passive</kind>
   </AbilityDef>
@@ -21,12 +21,11 @@
 
   <AbilityDef>
     <defName>Crushing_UnavoidableBlow</defName><label>Unavoidable Blow</label>
-    <!-- Comment vs code (code is the truth): the C# said "miss dmg handled via MissDamage = POW at resolve time": MissDamage stays 0; the POW on a miss comes from CombatRunner matching the name "Unavoidable". -->
     <description>AW1: Unavoidable Blow — POW vs AD, 1[W]+POW; miss: POW dmg</description>
     <tree>Crushing</tree><slot>AtWill1</slot><kind>AtWill</kind><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
-    <missDamage>0</missDamage>
+    <missDamageStat>POW</missDamageStat>
   </AbilityDef>
 
   <AbilityDef>

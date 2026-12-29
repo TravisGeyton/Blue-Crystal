@@ -25,6 +25,10 @@ namespace BlueCrystal.Combat
         /// <summary>Set when the creature dies: a monster at 0 PD, a PC at 0 Life Points or on a Killing Blow.</summary>
         public bool Dead;
         public int Speed;
+        /// <summary>PCs: heals a wounded ally before attacking (PcDef &lt;healsAllies&gt;, a sim tactic).</summary>
+        public bool HealsAllies;
+        /// <summary>Monsters: the EnemyDef's AI behaviour key (AIBehaviourRegistry); null = Aggressive.</summary>
+        public string AIBehaviour;
         /// <summary>PCs: the equipped weapon. A [W] ability (CombatAbility.UsesWeapon) takes its die and damage type from it.</summary>
         public WeaponDef Weapon;
 
@@ -470,8 +474,12 @@ namespace BlueCrystal.Combat
         /// <summary>Additional flat dice beyond weapon dice. e.g. "1d6", "1d8", "2d6"</summary>
         public string BonusDice;
 
-        /// <summary>On miss deal this flat damage (Crushing passive)</summary>
+        /// <summary>On a miss deal MissDamage + the attacker's MissDamageStat (Unavoidable Blow: POW)</summary>
         public int MissDamage;
+        public string MissDamageStat;
+
+        /// <summary>Self utility: regain PD = Rally value, no Rally spent (Triage)</summary>
+        public bool HealsRallyValue;
 
         /// <summary>Heal the attacker for this stat value on hit</summary>
         public string SelfHealStat;

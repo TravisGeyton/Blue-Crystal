@@ -798,8 +798,8 @@ namespace BlueCrystal.Combat
                 yield break;
             }
 
-            // Mosskin heals wounded allies before attacking: the target spends a Rally (VOL_RULES §12, intended)
-            if (actor.Name.Contains("Mosskin") && turn.CanUseStandard)
+            // A healer (PcDef <healsAllies>: Mosskin) heals a wounded ally before attacking: the target spends a Rally (VOL_RULES §12, intended)
+            if (actor.HealsAllies && turn.CanUseStandard)
             {
                 var wounded = party.Where(p=>p.IsAlive&&!p.IsDowned&&p.CurrentPD<p.MaxPD*0.6f&&p.Rallies>0)
                                    .OrderBy(p=>p.CurrentPD).FirstOrDefault();
@@ -855,16 +855,8 @@ namespace BlueCrystal.Combat
             var turn = NewTurn(actor);
             if (!TurnPrelude(actor, turn)) yield break;
 
-            // Get AI behaviour from def
-            var def = DefDatabase<EnemyDef>.GetNamedSilent(
-                actor.Name.Contains("Champion") ? "Instar_Soldier_T3_Elite" :
-                actor.Name.Contains("Spitter")  ? "Instar_Spitter_T3_Standard" :
-                actor.Name.Contains("Soldier")  ? "Instar_Soldier_T3_Standard" :
-                actor.Name.Contains("Scout")    ? "Instar_Scout_Standard" :
-                actor.Name.Contains("Minion")   ? "Instar_Scout_Minion" :
-                "Instar_Scout_Standard");
-
-            string behaviourKey = def?.aiBehaviour ?? "Aggressive";
+            // AI behaviour: the EnemyDef's, stored on the Combatant when it was built (BuildEnemy)
+            string behaviourKey = actor.AIBehaviour ?? "Aggressive";
             var ai = AIBehaviourRegistry.Get(behaviourKey);
 
             // Downed PCs are legal targets (RULES_GAP X.8), but the AI leaves them alone while a standing
@@ -1113,19 +1105,6 @@ namespace BlueCrystal.Combat
                     }
                 }
 
-                // Cleave — check for second adjacent target
-                if (ability.Name.Contains("Cleaving") || ability.Name.Contains("Cleave"))
-                {
-                    var adjacent = _grid.GetAdjacentTo(attacker)
-                        .Where(c => c != target && c.IsAlive && !c.IsPlayerCharacter)
-                        .FirstOrDefault();
-                    if (adjacent != null && !targets.Contains(adjacent))
-                    {
-                        targets.Add(adjacent);
-                        _log.LogStatus($"    [CLEAVE] Also hitting {adjacent.Name}!");
-                    }
-                }
-
                 // Apply damage + effects to all targets
                 foreach (var t in targets)
                 {
@@ -1244,14 +1223,14 @@ namespace BlueCrystal.Combat
                 _log.LogMiss(attacker.Name, target.Name, ability.Name,
                             d20, atkVal, bonus, total, def, defName);
 
-                // Miss damage (Crushing tree passive — on miss deal POW)
-                if (ability.MissDamage > 0 || (ability.Name.Contains("Unavoidable") && attacker.IsPlayerCharacter))
+                // Miss damage: MissDamage + the attacker's MissDamageStat (Unavoidable Blow: Miss: [POW] dmg)
+                if (ability.MissDamage > 0 || !string.IsNullOrEmpty(ability.MissDamageStat))
                 {
-                    int missDmg = GetStat(attacker, "POW");
+                    int missDmg = ability.MissDamage + (string.IsNullOrEmpty(ability.MissDamageStat) ? 0 : GetStat(attacker, ability.MissDamageStat));
                     if (missDmg > 0)
                     {
                         ApplyDamage(target, missDmg, ability.DamageTypeFor(attacker), false, attacker, ability.Name, false);
-                        _log.LogStatus($"    [CRUSHING PASSIVE] Miss still deals {missDmg} dmg.");
+                        _log.LogStatus($"    [MISS DAMAGE] Miss still deals {missDmg} dmg.");
                     }
                 }
             }
@@ -1286,12 +1265,12 @@ namespace BlueCrystal.Combat
                 _log.UpdateCombatant(actor);
             }
 
-            // Triage: restore rally value PD without consuming a rally
-            if (ability.Name.Contains("Triage"))
+            // Regain PD = Rally value without spending a Rally (Triage: <healRallyValue>)
+            if (ability.HealsRallyValue)
             {
                 int h = actor.RallyValue;
                 actor.CurrentPD = Mathf.Min(actor.CurrentPD + h, actor.MaxPD);
-                _log.LogStatus($"    Triage restores {h} PD (no Rally consumed).");
+                _log.LogStatus($"    {ability.Name} restores {h} PD (no Rally consumed).");
                 _log.UpdateCombatant(actor);
             }
 
@@ -2195,7 +2174,7 @@ namespace BlueCrystal.Combat
             // Initiative: no monster rule yet (VOL_RULES §2) — d20 + 0 (FLAGGED, R24).
             var c = new Combatant
             {
-                Name = name, Role = def.role, IsPlayerCharacter = false,
+                Name = name, Role = def.role, IsPlayerCharacter = false, AIBehaviour = def.aiBehaviour,
                 CreatureType = System.Text.RegularExpressions.Regex.Replace(def.label ?? def.defName, @"\s*\(.*\)\s*$", ""),
                 IsMinion = def.IsMinion, IsPrime = def.IsPrime, Level = def.level, Tier = def.enemyType,
                 POW = def.pow, AGI = def.agi, STA = def.sta, INT = def.intel, CUN = def.cun, PER = def.per,

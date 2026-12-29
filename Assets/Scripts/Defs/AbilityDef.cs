@@ -38,7 +38,7 @@ namespace BlueCrystal.Defs
             "tree", "slot", "kind", "cooldown", "keywords",
             "attackStat", "attackStat2", "targetDefense", "targetDefense2",
             "weaponDice", "weaponDie", "damageStat", "damageStat2", "damageType", "bonusDice",
-            "condition", "forcedMovement", "missDamage",
+            "condition", "forcedMovement", "missDamage", "missDamageStat", "healRallyValue",
             "grantsRally", "selfHealStat", "shieldingStat", "selfUtility",
             "burst", "blast", "line", "targets", "attackKind", "range",
             "ongoingStat", "ongoingType", "regenStat", "regenFlat", "vulnerability", "vulnerabilityType",
@@ -79,12 +79,16 @@ namespace BlueCrystal.Defs
         // ── Damage ────────────────────────────────────────────────────────────
         public int    weaponDice;
         public string weaponDie = "", damageStat = "", damageStat2 = "", damageType = "", bonusDice = "";
+        /// <summary>Damage on a miss: missDamage (flat) + the attacker's missDamageStat (Unavoidable Blow: POW).</summary>
         public int    missDamage;
+        public string missDamageStat = "";
         public string ongoingStat = "", ongoingType = "";
 
         // ── Effects ───────────────────────────────────────────────────────────
         public string condition = "", forcedMovement = "";
         public bool   grantsRally;
+        /// <summary>Self utility: regain PD equal to the Rally value without spending a Rally (Triage).</summary>
+        public bool   healRallyValue;
         public string selfHealStat = "", shieldingStat = "", regenStat = "";
         public int    regenFlat;
         public int    vulnerability;
@@ -136,12 +140,14 @@ namespace BlueCrystal.Defs
             damageType     = ReadString(xml, "damageType");
             bonusDice      = ReadString(xml, "bonusDice");
             missDamage     = ReadInt(xml, "missDamage");
+            missDamageStat = Stat(ReadString(xml, "missDamageStat"), where);
             ongoingStat    = Stat(ReadString(xml, "ongoingStat"), where);
             ongoingType    = ReadString(xml, "ongoingType");
 
             condition      = ReadString(xml, "condition");
             forcedMovement = ReadString(xml, "forcedMovement");
             grantsRally    = ReadStrictBool(xml, "grantsRally", where);
+            healRallyValue = ReadStrictBool(xml, "healRallyValue", where);
             selfHealStat   = Stat(ReadString(xml, "selfHealStat"),  where);
             shieldingStat  = Stat(ReadString(xml, "shieldingStat"), where);
             regenStat      = Stat(ReadString(xml, "regenStat"),     where);

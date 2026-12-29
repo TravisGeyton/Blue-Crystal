@@ -60,7 +60,7 @@ namespace BlueCrystal.Combat
         /// </summary>
         public static Combatant Build(PcDef def, int level)
         {
-            var c = new Combatant { Name = def.label, IsPlayerCharacter = true };
+            var c = new Combatant { Name = def.label, IsPlayerCharacter = true, HealsAllies = def.healsAllies };
             SetAttributes(c, level, def.race, def.attributePriorities.ToArray());
             Derive(c, level, def.race, def.armour);
             if (def.weapon != "")
@@ -102,7 +102,8 @@ namespace BlueCrystal.Combat
             Name = d.label, CooldownType = d.cooldown, UsesWeapon = d.IsWeaponAttack,
             AttackStat = d.attackStat, AttackStat2 = d.attackStat2, TargetDefense = d.targetDefense, TargetDefense2 = d.targetDefense2,
             WeaponDieCount = d.weaponDice, WeaponDie = d.weaponDie, DamageStat = d.damageStat, DamageStat2 = d.damageStat2,
-            DamageType = d.damageType, BonusDice = d.bonusDice, MissDamage = d.missDamage,
+            DamageType = d.damageType, BonusDice = d.bonusDice, MissDamage = d.missDamage, MissDamageStat = d.missDamageStat,
+            HealsRallyValue = d.healRallyValue,
             OngoingDamageStat = d.ongoingStat, OngoingDamageType = d.ongoingType,
             ConditionApplied = d.condition, ForcedMovement = d.forcedMovement, GrantsRally = d.grantsRally,
             SelfHealStat = d.selfHealStat, ShieldingStat = d.shieldingStat, IsSelfUtility = d.selfUtility, BurstRadius = d.burst,

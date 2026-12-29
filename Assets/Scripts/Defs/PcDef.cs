@@ -23,7 +23,7 @@ namespace BlueCrystal.Defs
         static readonly HashSet<string> Known = new HashSet<string>
         {
             "defName", "label", "description", "race", "level", "attributePriorities",
-            "armour", "weapon", "racial", "slot1Tree", "slot1", "selfCheck",
+            "armour", "weapon", "racial", "slot1Tree", "slot1", "selfCheck", "healsAllies",
         };
 
         /// <summary>The order of the numbers in a &lt;selfCheck&gt; level.</summary>
@@ -34,8 +34,14 @@ namespace BlueCrystal.Defs
         public int    level;
         public List<string> attributePriorities = new List<string>();
         public string armour;
-        /// <summary>Listed, checked to exist, not read: the abilities carry their own dice.</summary>
+        /// <summary>The equipped WeaponDef: every Weapon-keyword ability rolls its die and deals its type.</summary>
         public string weapon = "";
+        /// <summary>
+        /// Sim tactic (Mosskin): before attacking, if an ally is below 60 % PD and has a Rally, spend the
+        /// Standard Action to have that ally spend a Rally and regain the Rally value (VOL_RULES §12: the
+        /// target spends the Rally). Not tied to an ability or a cooldown yet.
+        /// </summary>
+        public bool healsAllies;
         public string slot1Tree;
         /// <summary>(tree, slot, ability defName) in XML order, racial first.</summary>
         public List<(string tree, string slot, string ability)> abilities = new List<(string, string, string)>();
@@ -62,6 +68,9 @@ namespace BlueCrystal.Defs
                 throw new System.FormatException($"{where}: <attributePriorities> needs at least two different attributes");
             armour    = Required(xml, "armour", where);
             weapon    = ReadString(xml, "weapon");
+            var heals = ReadString(xml, "healsAllies", "false");
+            healsAllies = bool.TryParse(heals, out bool hb) ? hb
+                        : throw new System.FormatException($"{where}: <healsAllies> must be true or false, not '{heals}'");
             slot1Tree = Required(xml, "slot1Tree", where);
 
             abilities.Clear();
