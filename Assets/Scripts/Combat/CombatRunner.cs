@@ -660,7 +660,7 @@ namespace BlueCrystal.Combat
             else
             {
                 avg = ab.FlatDamageBonus;
-                if (ab.WeaponDieCount > 0 && Dice.TryParse(ab.WeaponDie, out _, out int s1)) avg += ab.WeaponDieCount * (s1 + 1) / 2f;
+                if (ab.WeaponDieCount > 0 && Dice.TryParse(ab.DieFor(a), out int n1, out int s1)) avg += ab.WeaponDieCount * n1 * (s1 + 1) / 2f;
                 if (!string.IsNullOrEmpty(ab.BonusDice) && Dice.TryParse(ab.BonusDice, out int n2, out int s2)) avg += n2 * (s2 + 1) / 2f;
                 if (!string.IsNullOrEmpty(ab.DamageStat))  avg += GetStat(a, ab.DamageStat);
                 if (!string.IsNullOrEmpty(ab.DamageStat2)) avg += GetStat(a, ab.DamageStat2);
@@ -668,7 +668,7 @@ namespace BlueCrystal.Combat
             }
             int dmg = Mathf.FloorToInt(avg);
             if (a.HasCondition("Weakened")) dmg /= 2;
-            return DamageMath.Modified(t, dmg, ab.DamageType);
+            return DamageMath.Modified(t, dmg, ab.DamageTypeFor(a));
         }
 
         /// <summary>AI: a Wounded PC with no target it can reach Defends rather than pass (VoL §5).</summary>
@@ -1041,7 +1041,7 @@ namespace BlueCrystal.Combat
                     _log.LogHit(attacker.Name, target.Name, ability.Name,
                                d20, atkVal, bonus, total, def, defName, false);
                     if (target.IsMinion) { target.CurrentPD=0; target.Dead=true; _log.LogDeath(target.Name,true); _grid.Remove(target); }
-                    else ApplyDamage(target, ability.FixedDamage, ability.DamageType, false, attacker, ability.Name, true);
+                    else ApplyDamage(target, ability.FixedDamage, ability.DamageTypeFor(attacker), false, attacker, ability.Name, true);
                     FireTriggers(attacker, "OnHit", target);
                     FireTriggers(target, "OnHitBy", attacker);
                     if (ability.IsMeleeStrike) FireTriggers(target, "OnMeleeHit", attacker);
@@ -1101,7 +1101,7 @@ namespace BlueCrystal.Combat
                         _log.LogStatus($"    [Weakened] {attacker.Name} deals half: {dmg} -> {dmg / 2}");
                         dmg /= 2;
                     }
-                    ApplyDamage(t, dmg, ability.DamageType, isCrit && t == target, attacker, ability.Name, true);
+                    ApplyDamage(t, dmg, ability.DamageTypeFor(attacker), isCrit && t == target, attacker, ability.Name, true);
                     }   // no damage line: zero damage, effects only (VoL §12)
 
                     if (!string.IsNullOrEmpty(ability.ConditionApplied) && t.IsAlive)
@@ -1212,7 +1212,7 @@ namespace BlueCrystal.Combat
                     int missDmg = GetStat(attacker, "POW");
                     if (missDmg > 0)
                     {
-                        ApplyDamage(target, missDmg, ability.DamageType, false, attacker, ability.Name, false);
+                        ApplyDamage(target, missDmg, ability.DamageTypeFor(attacker), false, attacker, ability.Name, false);
                         _log.LogStatus($"    [CRUSHING PASSIVE] Miss still deals {missDmg} dmg.");
                     }
                 }
@@ -1976,7 +1976,8 @@ namespace BlueCrystal.Combat
         int RollDamage(Combatant a, CombatAbility ab, bool max = false)
         {
             int t = 0;
-            for (int i = 0; i < ab.WeaponDieCount; i++) t += max ? Dice.Max(ab.WeaponDie) : RollDie(ab.WeaponDie);
+            string die = ab.DieFor(a);   // a [W] attack: the wielder's weapon (VoL §12)
+            for (int i = 0; i < ab.WeaponDieCount; i++) t += max ? Dice.Max(die) : RollDie(die);
             if (!string.IsNullOrEmpty(ab.DamageStat))  t += GetStat(a, ab.DamageStat);
             if (!string.IsNullOrEmpty(ab.DamageStat2)) t += GetStat(a, ab.DamageStat2);
             if (!string.IsNullOrEmpty(ab.BonusDice))   t += max ? Dice.Max(ab.BonusDice) : RollDie(ab.BonusDice);
@@ -2122,7 +2123,7 @@ namespace BlueCrystal.Combat
             foreach (var c in party)
                 foreach (var ab in c.AtWills.Concat(c.CooldownAbilities))
                 {
-                    foreach (var ty in DamageMath.Types(ab.DamageType))
+                    foreach (var ty in DamageMath.Types(ab.DamageTypeFor(c)))
                         DamageTypes.Require(ty, $"{c.Name} '{ab.Name}'");
                     if (!string.IsNullOrEmpty(ab.OngoingDamageType))
                         DamageTypes.Require(ab.OngoingDamageType, $"{c.Name} '{ab.Name}' ongoing damage");

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Grukka — Actolia / Crushing, Scale Armour. Moved from CharacterBuilder.BuildGrukka (pass 7).
      Scale's +1 is to Metal *saves* (ArmourDef.metalSaveBonus), not the Metal defense the old code raised.
-     No weapon: there is no Crushing WeaponDef yet (the tree's [W] is d6). -->
+     Weapon: Maul (d10 Crushing, pass 8a) — every [W] in the Crushing tree and Punch rolls it. -->
 <PcDefs>
   <PcDef>
     <defName>Pc_Grukka</defName>
@@ -11,6 +11,7 @@
     <level>11</level>
     <attributePriorities>POW, STA</attributePriorities>
     <armour>ScaleArmour</armour>
+    <weapon>Maul</weapon>
     <racial>
       <AtWill1>Actolia_Punch</AtWill1>
       <AtWill2>Actolia_Claw</AtWill2>

@@ -63,8 +63,9 @@ namespace BlueCrystal.Combat
             var c = new Combatant { Name = def.label, IsPlayerCharacter = true };
             SetAttributes(c, level, def.race, def.attributePriorities.ToArray());
             Derive(c, level, def.race, def.armour);
-            if (def.weapon != "" && DefDatabase<WeaponDef>.GetNamedSilent(def.weapon) == null)
-                throw new System.InvalidOperationException($"{def.defName}: no WeaponDef '{def.weapon}'");
+            if (def.weapon != "")
+                c.Weapon = DefDatabase<WeaponDef>.GetNamedSilent(def.weapon)
+                        ?? throw new System.InvalidOperationException($"{def.defName}: no WeaponDef '{def.weapon}'");
 
             var used = new HashSet<(string, string)>();
             foreach (var (tree, slot, name) in def.abilities)
@@ -75,6 +76,8 @@ namespace BlueCrystal.Combat
                     throw new System.InvalidOperationException($"{def.defName}: '{name}' is {a.tree} {a.slot}, listed as {tree} {slot}");
                 if (!used.Add((tree, slot)))
                     throw new System.InvalidOperationException($"{def.defName}: {tree} {slot} is filled twice");
+                if (a.IsWeaponAttack && c.Weapon == null)
+                    throw new System.InvalidOperationException($"{def.defName}: '{name}' is a Weapon ability and no <weapon> is equipped");
                 if (a.IsPassive)
                 {
                     c.AD += a.adBonus; c.Reflex += a.reflexBonus;
@@ -96,7 +99,7 @@ namespace BlueCrystal.Combat
         /// </summary>
         public static CombatAbility FromDef(AbilityDef d) => new CombatAbility
         {
-            Name = d.label, CooldownType = d.cooldown,
+            Name = d.label, CooldownType = d.cooldown, UsesWeapon = d.IsWeaponAttack,
             AttackStat = d.attackStat, AttackStat2 = d.attackStat2, TargetDefense = d.targetDefense, TargetDefense2 = d.targetDefense2,
             WeaponDieCount = d.weaponDice, WeaponDie = d.weaponDie, DamageStat = d.damageStat, DamageStat2 = d.damageStat2,
             DamageType = d.damageType, BonusDice = d.bonusDice, MissDamage = d.missDamage,

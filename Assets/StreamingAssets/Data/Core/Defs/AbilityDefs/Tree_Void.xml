@@ -30,7 +30,7 @@
   <AbilityDef>
     <defName>Void_Voidblast</defName><label>Voidblast</label>
     <description>AW1: Voidblast — INT vs Reflex, 1d10+STA Void (range 10)</description>
-    <tree>Void</tree><slot>AtWill1</slot><kind>AtWill</kind>
+    <tree>Void</tree><slot>AtWill1</slot><kind>AtWill</kind><keywords>Void</keywords>
     <attackStat>INT</attackStat><targetDefense>Reflex</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d10</weaponDie><damageStat>STA</damageStat><damageType>Void</damageType>
     <attackKind>Ranged</attackKind><range>10</range>
@@ -40,7 +40,7 @@
     <defName>Void_DarknessOfTheVoid</defName><label>Darkness of the Void</label>
     <!-- Comment vs code (code is the truth): "MoxiePenalty" lowers the target's Moxie defense by 1 + INT (RULES_GAP X.11), not its Moxie saves. -->
     <description>AW2: Darkness of the Void — INT vs Reflex, 1d8+STA Void; target takes +1+INT penalty to Moxie saves</description>
-    <tree>Void</tree><slot>AtWill2</slot><kind>AtWill</kind>
+    <tree>Void</tree><slot>AtWill2</slot><kind>AtWill</kind><keywords>Void</keywords>
     <attackStat>INT</attackStat><targetDefense>Reflex</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d8</weaponDie><damageStat>STA</damageStat><damageType>Void</damageType>
     <condition>MoxiePenalty</condition>
@@ -51,7 +51,7 @@
     <defName>Void_FoldSpace</defName><label>Fold Space</label>
     <!-- Comment vs code (code is the truth): no teleport and no AD: a self utility that only logs. -->
     <description>Utility: Fold Space (CD3Esc) — teleport 5 spaces; +2 AD</description>
-    <tree>Void</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
+    <tree>Void</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Void, Teleport</keywords>
     <selfUtility>true</selfUtility>
   </AbilityDef>
 
@@ -59,7 +59,7 @@
     <defName>Void_EntropicLeach</defName><label>Entropic Leach</label>
     <!-- Comment vs code (code is the truth): on a hit the target takes 1d6 + INT Void; Skarrix spends a Rally (heals the Rally value) and heals INT — not 1d6 + INT. -->
     <description>CD5: Entropic Leach — INT vs Reflex, range 20; Rally + gain 1d6+INT PD; target loses equal PD</description>
-    <tree>Void</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD5</cooldown>
+    <tree>Void</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD5</cooldown><keywords>Void</keywords>
     <attackStat>INT</attackStat><targetDefense>Reflex</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>INT</damageStat><damageType>Void</damageType>
     <grantsRally>true</grantsRally><selfHealStat>INT</selfHealStat>
@@ -70,7 +70,7 @@
     <defName>Void_BlackHole</defName><label>Black Hole</label>
     <!-- Comment vs code (code is the truth): one ranged 10 attack on a target, plus every enemy within 5 of Skarrix (bursts centre on the attacker): 5d6 + INT to each, Slowed and Pull 2 once on a hit; no concentration, no centre-only damage, no pull each turn. -->
     <description>CD10: Black Hole — Burst 5 concentration; 5d6+INT Void to centre; all in burst Slowed; pulled 2 toward centre each turn</description>
-    <tree>Void</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
+    <tree>Void</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Void</keywords>
     <attackStat>INT</attackStat><targetDefense>Reflex</targetDefense>
     <weaponDice>5</weaponDice><weaponDie>d6</weaponDie><damageStat>INT</damageStat><damageType>Void</damageType>
     <burst>5</burst><condition>Slowed</condition><forcedMovement>Pull2</forcedMovement>

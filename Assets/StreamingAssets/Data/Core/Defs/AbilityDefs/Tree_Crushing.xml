@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Crushing tree (Grukka, slot 1). Moved from CharacterBuilder.BuildGrukka (pass 7, no behaviour change).
-  [W] = d6. <description> is the comment that stood above each ability in the C#.
+  [W] comes from the equipped weapon (Grukka: Maul, d10 Crushing; was a d6 in the old C#) — pass 8a. <description> is the comment that stood above each ability in the C#.
 -->
 <AbilityDefs>
 
@@ -23,35 +23,35 @@
     <defName>Crushing_UnavoidableBlow</defName><label>Unavoidable Blow</label>
     <!-- Comment vs code (code is the truth): the C# said "miss dmg handled via MissDamage = POW at resolve time": MissDamage stays 0; the POW on a miss comes from CombatRunner matching the name "Unavoidable". -->
     <description>AW1: Unavoidable Blow — POW vs AD, 1[W]+POW; miss: POW dmg</description>
-    <tree>Crushing</tree><slot>AtWill1</slot><kind>AtWill</kind>
+    <tree>Crushing</tree><slot>AtWill1</slot><kind>AtWill</kind><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>POW</damageStat><damageType>Crushing</damageType>
+    <weaponDice>1</weaponDice><damageStat>POW</damageStat>
     <missDamage>0</missDamage>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Crushing_CrushingStrike</defName><label>Crushing Strike</label>
     <description>AW2: Crushing Strike — POW vs AD, 1[W]+POW+STA</description>
-    <tree>Crushing</tree><slot>AtWill2</slot><kind>AtWill</kind>
+    <tree>Crushing</tree><slot>AtWill2</slot><kind>AtWill</kind><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>POW</damageStat><damageStat2>STA</damageStat2><damageType>Crushing</damageType>
+    <weaponDice>1</weaponDice><damageStat>POW</damageStat><damageStat2>STA</damageStat2>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Crushing_StaggeringSmash</defName><label>Staggering Smash</label>
     <description>Utility: Staggering Smash (CD3Esc) — 2[W]+POW; Prone</description>
-    <tree>Crushing</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
+    <tree>Crushing</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
-    <weaponDice>2</weaponDice><weaponDie>d6</weaponDie><damageStat>POW</damageStat><damageType>Crushing</damageType>
+    <weaponDice>2</weaponDice><damageStat>POW</damageStat>
     <condition>Prone</condition>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Crushing_HammerSlam</defName><label>Hammer Slam</label>
     <description>CD3: Hammer Slam — Burst 3; 1[W]+POW to all</description>
-    <tree>Crushing</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD3</cooldown>
+    <tree>Crushing</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD3</cooldown><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>POW</damageStat><damageType>Crushing</damageType>
+    <weaponDice>1</weaponDice><damageStat>POW</damageStat>
     <burst>3</burst>
     <attackKind>Close</attackKind><range>3</range>
   </AbilityDef>
@@ -60,9 +60,9 @@
     <defName>Crushing_Avalanche</defName><label>Avalanche</label>
     <!-- Comment vs code (code is the truth): Slowed and Regeneration STA while on cooldown; no aura, no AD or save bonus, no 5-turn duration. -->
     <description>CD10: Avalanche — 1[W]+POW; Slowed; 5-turn Regen+AD+saves aura</description>
-    <tree>Crushing</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
+    <tree>Crushing</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>POW</damageStat><damageType>Crushing</damageType>
+    <weaponDice>1</weaponDice><damageStat>POW</damageStat>
     <condition>Slowed</condition><regenStat>STA</regenStat><regenFlat>0</regenFlat>
   </AbilityDef>
 

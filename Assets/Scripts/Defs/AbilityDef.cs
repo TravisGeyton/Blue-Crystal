@@ -17,6 +17,11 @@ namespace BlueCrystal.Defs
     ///                   vulnerableOnHit) are applied when the PC is built. A passive with none is
     ///                   description only (nothing in the sim implements it).
     ///
+    /// keywords: the sheet's Keywords line. "Weapon" makes it a weapon attack ([W]): it states only
+    /// &lt;weaponDice&gt;N; the die and the damage type come from the PC's equipped WeaponDef when the
+    /// attack resolves (VoL §12, RULED 2026-12-28), so &lt;weaponDie&gt; / &lt;damageType&gt; on it are a load
+    /// error. Natural attacks (no Weapon keyword) carry their own die and type.
+    ///
     /// Every child element must be a known field: an unknown one is a load error.
     /// </summary>
     public class AbilityDef : BaseDef
@@ -30,7 +35,7 @@ namespace BlueCrystal.Defs
         static readonly HashSet<string> Known = new HashSet<string>
         {
             "defName", "label", "description",
-            "tree", "slot", "kind", "cooldown",
+            "tree", "slot", "kind", "cooldown", "keywords",
             "attackStat", "attackStat2", "targetDefense", "targetDefense2",
             "weaponDice", "weaponDie", "damageStat", "damageStat2", "damageType", "bonusDice",
             "condition", "forcedMovement", "missDamage",
@@ -51,6 +56,10 @@ namespace BlueCrystal.Defs
         public string kind;
         /// <summary>"AtWill", "CD&lt;N&gt;" or "CD&lt;N&gt;Esc" — CombatAbility.CooldownType.</summary>
         public string cooldown;
+        /// <summary>The sheet's Keywords, in order ("Weapon", "2-Handed", "Crushing" ...).</summary>
+        public List<string> keywords = new List<string>();
+        /// <summary>A [W] attack: dice count here, die and damage type from the equipped weapon.</summary>
+        public bool IsWeaponAttack => keywords.Contains("Weapon");
 
         // ── Attack ────────────────────────────────────────────────────────────
         public string attackStat = "", attackStat2 = "", targetDefense = "", targetDefense2 = "";
@@ -97,6 +106,9 @@ namespace BlueCrystal.Defs
             slot     = OneOf(Required(xml, "slot", where), Slots, "slot", where);
             kind     = OneOf(Required(xml, "kind", where), Kinds, "kind", where);
             cooldown = ReadString(xml, "cooldown", "AtWill");
+            var kw   = ReadString(xml, "keywords");
+            keywords = kw == "" ? new List<string>()
+                     : kw.Split(',').Select(k => k.Trim()).Where(k => k != "").ToList();
 
             attackStat     = Stat(ReadString(xml, "attackStat"),  where);
             attackStat2    = Stat(ReadString(xml, "attackStat2"), where);
@@ -152,6 +164,12 @@ namespace BlueCrystal.Defs
             foreach (var (field, type) in new[] { ("damageType", damageType), ("ongoingType", ongoingType),
                                                   ("vulnerabilityType", vulnerabilityType), ("vulnerableOnHitType", vulnerableOnHitType) })
                 if (type != "") DamageTypes.Require(type, $"{where} <{field}>");
+            if (IsWeaponAttack && weaponDie != "")
+                throw new System.FormatException($"{where}: a Weapon attack takes its die from the equipped weapon — remove <weaponDie>");
+            if (IsWeaponAttack && damageType != "")
+                throw new System.FormatException($"{where}: a Weapon attack takes its damage type from the equipped weapon — remove <damageType>");
+            if (!IsWeaponAttack && weaponDice > 0 && weaponDie == "")
+                throw new System.FormatException($"{where}: <weaponDice> without <weaponDie> on a natural attack (add the Weapon keyword for [W])");
             if (cooldown != "AtWill")
                 try { CooldownLengthCheck(cooldown); }
                 catch (System.ArgumentException) { throw new System.FormatException($"{where}: unknown cooldown '{cooldown}' (AtWill, CD<N>, CD<N>Esc)"); }
@@ -161,7 +179,7 @@ namespace BlueCrystal.Defs
             {
                 var active = xml.Elements().Select(e => e.Name.LocalName)
                     .Where(n => !PassiveOnly.Contains(n) && n != "defName" && n != "label" && n != "description" &&
-                                n != "tree" && n != "slot" && n != "kind").ToList();
+                                n != "tree" && n != "slot" && n != "kind" && n != "keywords").ToList();
                 if (active.Count > 0) throw new System.FormatException($"{where}: a Passive cannot have <{active[0]}>");
             }
             else

@@ -1,25 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Healing tree (Mosskin, slot 1). Moved from CharacterBuilder.BuildMosskin (pass 7, no behaviour change).
-  [W] = d6. <description> is the comment that stood above each ability in the C#.
+  [W] comes from the equipped weapon (Mosskin: Shortsword, d6 Slashing) — pass 8a. <description> is the comment that stood above each ability in the C#.
 -->
 <AbilityDefs>
 
   <AbilityDef>
     <defName>Healing_MeasuredBlow</defName><label>Measured Blow</label>
     <description>AW1: Measured Blow — CUN vs AD, 1[W]+CUN; self heals CUN PD</description>
-    <tree>Healing</tree><slot>AtWill1</slot><kind>AtWill</kind>
+    <tree>Healing</tree><slot>AtWill1</slot><kind>AtWill</kind><keywords>Healing, Weapon</keywords>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>CUN</damageStat><damageType>Slashing</damageType>
+    <weaponDice>1</weaponDice><damageStat>CUN</damageStat>
     <selfHealStat>CUN</selfHealStat>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Healing_PhysiciansStrike</defName><label>Physician's Strike</label>
     <description>AW2: Physician's Strike — CUN vs AD, 1[W]+CUN; ongoing CUN dmg</description>
-    <tree>Healing</tree><slot>AtWill2</slot><kind>AtWill</kind>
+    <tree>Healing</tree><slot>AtWill2</slot><kind>AtWill</kind><keywords>Healing, Weapon</keywords>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>CUN</damageStat><damageType>Slashing</damageType>
+    <weaponDice>1</weaponDice><damageStat>CUN</damageStat>
     <ongoingStat>CUN</ongoingStat><ongoingType>Slashing</ongoingType>
   </AbilityDef>
 
@@ -27,7 +27,7 @@
     <defName>Healing_GetUpAndFight</defName><label>Get Up and Fight</label>
     <!-- Comment vs code (code is the truth): self only: spends a Rally and heals the Rally value; no adjacent ally. -->
     <description>Utility: Get Up and Fight (CD3Esc) — self/adj 1 Rally</description>
-    <tree>Healing</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
+    <tree>Healing</tree><slot>Utility</slot><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Healing</keywords>
     <selfUtility>true</selfUtility><grantsRally>true</grantsRally>
   </AbilityDef>
 
@@ -35,16 +35,16 @@
     <defName>Healing_BattlefieldMedicine</defName><label>Battlefield Medicine</label>
     <!-- Comment vs code (code is the truth): doesn't reset a Rally cooldown (Rallies have none): like Get Up and Fight, Mosskin spends a Rally and heals the Rally value. Self only. -->
     <description>CD3 Tier1: Battlefield Medicine — reset Rally cooldown on self/adj</description>
-    <tree>Healing</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD3</cooldown>
+    <tree>Healing</tree><slot>Tier1</slot><kind>Cooldown</kind><cooldown>CD3</cooldown><keywords>Healing</keywords>
     <selfUtility>true</selfUtility><grantsRally>true</grantsRally>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Healing_SurgicalSlice</defName><label>Surgical Slice</label>
     <description>CD3 Tier2: Surgical Slice — CUN vs AD, 1[W]+CUN; Weakened</description>
-    <tree>Healing</tree><slot>Tier2</slot><kind>Cooldown</kind><cooldown>CD3</cooldown>
+    <tree>Healing</tree><slot>Tier2</slot><kind>Cooldown</kind><cooldown>CD3</cooldown><keywords>Healing, Weapon</keywords>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>CUN</damageStat><damageType>Slashing</damageType>
+    <weaponDice>1</weaponDice><damageStat>CUN</damageStat>
     <condition>Weakened</condition>
   </AbilityDef>
 
@@ -52,7 +52,7 @@
     <defName>Healing_Triage</defName><label>Triage</label>
     <!-- Comment vs code (code is the truth): self only (no adjacent ally); the Rally-value heal comes from CombatRunner matching the name "Triage". -->
     <description>CD10 Tier3: Triage — self/adj restore PD = Rally Value (no Rally used)</description>
-    <tree>Healing</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown>
+    <tree>Healing</tree><slot>Tier3</slot><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Healing</keywords>
     <selfUtility>true</selfUtility><grantsRally>false</grantsRally>
   </AbilityDef>
 

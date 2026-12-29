@@ -9,10 +9,11 @@
   <AbilityDef>
     <defName>Actolia_Punch</defName><label>Punch (Racial)</label>
     <!-- Comment vs code (code is the truth): no +level damage and no +2 to hit the same target. -->
+    <!-- Pass 8a: the Racial GDD's Punch is 1[W]+1d6+POW+1, so it is a Weapon attack and uses Grukka's Maul (was a d6 Crushing natural attack). -->
     <description>AW1: Punch — STA vs AD, 1[W]+1d6+POW+lvl; +2 to hit same target</description>
-    <tree>Actolia</tree><slot>AtWill1</slot><kind>AtWill</kind>
+    <tree>Actolia</tree><slot>AtWill1</slot><kind>AtWill</kind><keywords>Weapon</keywords>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>POW</damageStat><damageType>Crushing</damageType>
+    <weaponDice>1</weaponDice><damageStat>POW</damageStat>
     <bonusDice>1d6</bonusDice>
   </AbilityDef>
 

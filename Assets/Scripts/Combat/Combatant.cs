@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using BlueCrystal.Defs;
 using UnityEngine;
 
 namespace BlueCrystal.Combat
@@ -24,6 +25,8 @@ namespace BlueCrystal.Combat
         /// <summary>Set when the creature dies: a monster at 0 PD, a PC at 0 Life Points or on a Killing Blow.</summary>
         public bool Dead;
         public int Speed;
+        /// <summary>PCs: the equipped weapon. A [W] ability (CombatAbility.UsesWeapon) takes its die and damage type from it.</summary>
+        public WeaponDef Weapon;
 
         public List<CombatAbility>      AtWills     = new List<CombatAbility>();
         /// <summary>Triggered abilities (VoL §5): Interrupts, Reactions and free-action triggers.</summary>
@@ -361,6 +364,11 @@ namespace BlueCrystal.Combat
     public class CombatAbility
     {
         public string Name;
+        /// <summary>
+        /// A [W] attack (Weapon keyword): WeaponDieCount × the wielder's weapon die, and the weapon's
+        /// damage type — read when the attack resolves (VoL §12). WeaponDie / DamageType stay empty.
+        /// </summary>
+        public bool   UsesWeapon;
         public string AttackStat;
         public string TargetDefense;
         public int    WeaponDieCount;
@@ -439,8 +447,14 @@ namespace BlueCrystal.Combat
         /// damage on a hit — the resolver never substitutes a default (VoL §12).
         /// </summary>
         public bool HasDamageLine =>
-            (WeaponDieCount > 0 && !string.IsNullOrEmpty(WeaponDie)) || !string.IsNullOrEmpty(DamageStat) ||
+            (WeaponDieCount > 0 && (UsesWeapon || !string.IsNullOrEmpty(WeaponDie))) || !string.IsNullOrEmpty(DamageStat) ||
             !string.IsNullOrEmpty(DamageStat2) || !string.IsNullOrEmpty(BonusDice) || FixedDamage > 0 || FlatDamageBonus > 0;
+
+        /// <summary>The die rolled WeaponDieCount times: the wielder's weapon for a [W] attack, else the ability's own.</summary>
+        public string DieFor(Combatant user) => UsesWeapon ? user.Weapon.weaponDie : WeaponDie;
+
+        /// <summary>The damage type dealt: the wielder's weapon for a [W] attack, else the ability's own.</summary>
+        public string DamageTypeFor(Combatant user) => UsesWeapon ? user.Weapon.damageType : DamageType;
 
         // ── Extended fields ───────────────────────────────────────────────────
 
