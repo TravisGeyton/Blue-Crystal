@@ -53,13 +53,14 @@ namespace BlueCrystal.Defs
             "areaBurst", "damageCentreOnly", "zone", "zonePull", "zoneCondition",
             "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds",
             "damageFlat", "hitBonusVsTarget", "onHitRepeat", "attacksWith", "attackCount", "bonusIfAllHitDice", "bonusIfAllHitStat", "pdBonus",
+            "conditionNeedsCS", "selfMove", "chargeBonusDice", "chargeCondition", "alliesAttack", "allyShift", "allyAttackVs",
             "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
         };
 
         static readonly HashSet<string> PassiveOnly = new HashSet<string>
             { "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
               "weaponDamageType", "weaponMissDamageStat", "weaponCritBonus", "saveBonus", "saveBonusAgainst",
-              "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds", "pdBonus" };
+              "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds", "pdBonus", "chargeBonusDice", "chargeCondition" };
 
         // ── Placement ─────────────────────────────────────────────────────────
         /// <summary>The tree: a race for racial abilities (Lycopex), else the slot tree (TwoHanded).</summary>
@@ -164,6 +165,18 @@ namespace BlueCrystal.Defs
         /// </summary>
         public string attacksWith = "", bonusIfAllHitDice = "", bonusIfAllHitStat = "";
         public int    attackCount;
+        /// <summary>&lt;condition&gt; lands only if the user has Combat Superiority against the target (Snap).</summary>
+        public bool   conditionNeedsCS;
+        /// <summary>Self utility: the user moves up to N spaces toward the nearest enemy (Stalk: 3); ordinary movement, so it provokes.</summary>
+        public int    selfMove;
+        /// <summary>Passive: when the user Charges (GDD §8.7) and hits, + chargeBonusDice damage and chargeCondition (Predator's Charge).</summary>
+        public string chargeBonusDice = "", chargeCondition = "";
+        /// <summary>
+        /// Self utility: up to N allies within &lt;range&gt; may each make an allyShift-space Combat Maneuver and a basic attack
+        /// (its first melee at-will) against allyAttackVs (Bloodthirsty Pack: 2, 1, AD). The allies make the attacks.
+        /// </summary>
+        public int    alliesAttack, allyShift;
+        public string allyAttackVs = "";
         /// <summary>Passive: +N max PD (Unyielding: 10); the Rally value follows (max PD ÷ 4).</summary>
         public int    pdBonus;
         public bool   vulnerableOnMissToo;
@@ -268,6 +281,18 @@ namespace BlueCrystal.Defs
             bonusIfAllHitDice = ReadString(xml, "bonusIfAllHitDice");
             bonusIfAllHitStat = Stat(ReadString(xml, "bonusIfAllHitStat"), where);
             pdBonus        = ReadInt(xml, "pdBonus");
+            conditionNeedsCS = ReadStrictBool(xml, "conditionNeedsCS", where);
+            selfMove       = ReadInt(xml, "selfMove");
+            chargeBonusDice = ReadString(xml, "chargeBonusDice");
+            chargeCondition = ReadString(xml, "chargeCondition");
+            alliesAttack   = ReadInt(xml, "alliesAttack");
+            allyShift      = ReadInt(xml, "allyShift");
+            allyAttackVs   = Def(ReadString(xml, "allyAttackVs"), where);
+            if (conditionNeedsCS && condition == "") throw new System.FormatException($"{where}: <conditionNeedsCS> needs a <condition>");
+            if ((selfMove > 0 || alliesAttack > 0) && !selfUtility) throw new System.FormatException($"{where}: <selfMove> / <alliesAttack> are <selfUtility> effects");
+            if (alliesAttack > 0 && range < 1) throw new System.FormatException($"{where}: <alliesAttack> needs a <range> (the allies within it)");
+            if (chargeBonusDice != "" && !Regex.IsMatch(chargeBonusDice, @"^\d+d\d+$"))
+                throw new System.FormatException($"{where}: chargeBonusDice '{chargeBonusDice}' is not NdM");
             if ((attacksWith != "") != (attackCount > 0))
                 throw new System.FormatException($"{where}: <attacksWith> and <attackCount> go together");
             if (attacksWith != "" && (attackStat != "" || weaponDice > 0 || damageStat != "" || bonusDice != ""))

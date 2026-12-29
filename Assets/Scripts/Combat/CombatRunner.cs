@@ -51,6 +51,8 @@ namespace BlueCrystal.Combat
         private bool            _initDirty;
         /// <summary>Creatures that have made their one Opportunity Attack during the current turn.</summary>
         private readonly HashSet<Combatant> _oaUsedThisTurn = new HashSet<Combatant>();
+        /// <summary>Set by Engage for the attack that ends a Charge (GDD §8.7): +2 to hit, Predator's Charge on a hit.</summary>
+        private bool _charging;
         /// <summary>Whether the last ResolveAttack hit (read by an attacksWith ability: Crush).</summary>
         private bool _lastHit;
         /// <summary>Set while an onHitRepeat repeat (or an attacksWith sub-attack) resolves: it does not repeat again.</summary>
@@ -566,6 +568,42 @@ namespace BlueCrystal.Combat
                 StandUp(actor, turn);
 
             bool mayMove = turn.FearedOf == null && actor.CanMove && !actor.HasCondition("Prone");
+
+            // Charge (GDD §8.7): Move + Standard, a straight unobstructed line to the target, then a melee attack at +2.
+            // The PC AI charges only with a charge passive (Predator's Charge) — sim tactics; nobody else charges yet.
+            if (mayMove && actor.IsPlayerCharacter && (!string.IsNullOrEmpty(actor.ChargeBonusDice) || !string.IsNullOrEmpty(actor.ChargeCondition)) &&
+                ability.IsMeleeStrike && reach == 1 && turn.CanUseMove && turn.CanUseStandard && turn.Actions >= 2 &&
+                !actor.HasCondition("Fatigued") && !actor.HasCondition("Exhausted") && !InReach(actor, target, reach))
+            {
+                var from0 = _grid.GetPosition(actor);
+                var to    = _grid.GetPosition(target);
+                var line  = _grid.LineCells(from0, to, from0.DistanceTo(to));
+                int stop  = line.FindIndex(p => p.DistanceTo(to) <= 1);
+                var path  = stop < 0 ? null : line.Take(stop + 1).ToList();
+                if (path != null && path.Count > 0 && path.Count <= actor.EffectiveSpeed && path.All(p => !_grid.IsOccupied(p)))
+                {
+                    turn.SpendMove(); turn.SpendStandard();
+                    Count($"Charge: {actor.Name}");
+                    _log.LogStatus($"    [CHARGE] {actor.Name} charges {target.Name}: {path.Count} space(s) in a straight line");
+                    var at = from0; int moved = 0;
+                    foreach (var p in path)
+                    {
+                        if (!ProvokeOpportunityAttacks(actor, at, "leaves an adjacent space", moving: true)) break;
+                        if (!_grid.Place(actor, p)) break;
+                        at = p; moved++;
+                    }
+                    ShowMove(actor, path.Take(moved).ToList());
+                    if (actor.IsAlive && !actor.IsDowned && target.IsAlive && InReach(actor, target, reach))
+                    {
+                        Visual?.HighlightAttack(target);
+                        _charging = true;
+                        yield return Run(ResolveAttack(actor, target, ability, allies, _grid.HasFlankingBonus(actor, target, allies)));
+                        _charging = false;
+                    }
+                    yield break;
+                }
+            }
+
             if (mayMove && turn.CanUseMove)
             {
                 List<GridPosition> path = null;
@@ -1056,6 +1094,7 @@ namespace BlueCrystal.Combat
                                    bool hasFlanking = false)
         {
             _lastHit = false;
+            bool charging = _charging; _charging = false;   // only this attack, not an OA or trigger it sets off
             // Self-utility abilities (Unstoppable, Fold Space, etc.) — no attack roll
             if (ability.IsSelfUtility)
             {
@@ -1163,7 +1202,11 @@ namespace BlueCrystal.Combat
             // "+N to hit against the same target until the end of your next turn" (Punch); stacks with CS
             var focus   = attacker.GetCondition("To-Hit Bonus");
             int focusB  = focus != null && focus.Source == target ? focus.Value : 0;
-            int bonus   = (cs != null ? 2 : 0) + penalty + injMod + engPen + focusB;   // no PC +1: no rule covers it (RULES_GAP X.1)
+            // Concealment (VoL_Conditions, RULED 2026-09-03): −N to melee and ranged attacks against the creature; areas ignore it
+            bool areaAtk = ability.BurstRadius > 0 || ability.BlastSize > 0 || ability.LineLength > 0 || ability.AreaBurst > 0 || ability.Kind == AttackKind.Close;
+            int conceal = areaAtk ? 0 : -(target.GetCondition("Concealment")?.Value ?? 0);
+            int chargeB = charging ? 2 : 0;   // Charging: +2 to the attack roll (GDD §8.7)
+            int bonus   = (cs != null ? 2 : 0) + penalty + injMod + engPen + focusB + conceal + chargeB;   // no PC +1: no rule covers it (RULES_GAP X.1)
             int total   = d20 + atkVal + bonus;
             bool hit    = total >= def;
 
@@ -1172,6 +1215,8 @@ namespace BlueCrystal.Combat
             if (injMod != 0) _log.LogStatus($"    [INJURY] {injMod:+0;-0} to hit ({string.Join(", ", injWhy)})");
             if (engPen != 0) _log.LogStatus($"    [Engaged by {engagedBy.Name}] {engPen} to hit (the attack doesn't include {engagedBy.Name})");
             if (focusB != 0) _log.LogStatus($"    [To-Hit Bonus vs {target.Name}] +{focusB} to hit");
+            if (conceal != 0) _log.LogStatus($"    [Concealment] {conceal} to hit");
+            if (chargeB != 0) _log.LogStatus($"    [CHARGE] +2 to hit");
             _lastHit = hit;
 
             // Minion fixed damage path
@@ -1245,6 +1290,12 @@ namespace BlueCrystal.Combat
                     {
                     // A crit deals the maximum possible damage: every die at max, plus modifiers
                     int dmg = RollDamage(attacker, ability, max: isCrit && t == target);
+                    if (charging && t == target && !string.IsNullOrEmpty(attacker.ChargeBonusDice))
+                    {
+                        int cb = isCrit ? Dice.Max(attacker.ChargeBonusDice) : RollDie(attacker.ChargeBonusDice);
+                        _log.LogStatus($"    [CHARGE] +{attacker.ChargeBonusDice} = {cb} dmg (passive)");
+                        dmg += cb;
+                    }
                     if (attacker.HasCondition("Weakened"))      // Weakened deals half damage (VoL §7)
                     {
                         _log.LogStatus($"    [Weakened] {attacker.Name} deals half: {dmg} -> {dmg / 2}");
@@ -1253,7 +1304,15 @@ namespace BlueCrystal.Combat
                     ApplyDamage(t, dmg, ability.DamageTypeFor(attacker), isCrit && t == target, attacker, ability.Name, true);
                     }   // no damage line: zero damage, effects only (VoL §12)
 
-                    if (!string.IsNullOrEmpty(ability.ConditionApplied) && t.IsAlive)
+                    if (charging && t == target && !string.IsNullOrEmpty(attacker.ChargeCondition) && t.IsAlive)
+                    {
+                        var cc = ApplyCondition(t, attacker.ChargeCondition, ConditionEnd.SaveEnds, attacker);
+                        _log.LogCondition(t.Name, cc + EndText(cc) + " — charge passive");
+                    }
+
+                    if (!string.IsNullOrEmpty(ability.ConditionApplied) && t.IsAlive && ability.ConditionNeedsCS && cs == null)
+                        _log.LogStatus($"    no Combat Superiority against {t.Name}: no {ability.ConditionApplied}");
+                    else if (!string.IsNullOrEmpty(ability.ConditionApplied) && t.IsAlive)
                     {
                         // Magnitude: ceil(stat ÷ divisor) (Darkness of the Void: ceil(INT ÷ 3), VOL_RULES §12)
                         int condValue = string.IsNullOrEmpty(ability.ConditionValueStat) ? 0
@@ -1488,9 +1547,34 @@ namespace BlueCrystal.Combat
         /// </summary>
         bool AIWouldUse(Combatant actor, CombatAbility a, List<Combatant> allies)
         {
+            // Self-move (Stalk): only when the nearest standing enemy is out of reach of an ordinary Move + a melee attack
+            if (a.SelfMove > 0)
+            {
+                var near = _grid.GetNearest(actor, _all.Where(o => o.IsAlive && !o.IsDowned && o.IsPlayerCharacter != actor.IsPlayerCharacter && _grid.IsOnGrid(o)).ToList());
+                if (near == null || _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(near)) <= actor.EffectiveSpeed + 1) return false;
+            }
+            // Ally attacks (Bloodthirsty Pack): only when an ally could attack
+            if (a.AlliesAttack > 0 && !PackAllies(actor, a).Any()) return false;
             if (!a.HitsAllies || !_grid.TryGetPosition(actor, out var at)) return true;
             int r = Mathf.Max(a.BurstRadius, Mathf.Max(a.BlastSize, a.LineLength));
             return !allies.Any(o => o != actor && o.IsAlive && _grid.TryGetPosition(o, out var op) && op.DistanceTo(at) <= r);
+        }
+
+        /// <summary>Allies an alliesAttack ability can send (sim tactics): standing, not Stunned, within its range, with a melee
+        /// at-will, and a foe in that attack's reach now or after the shift. List order.</summary>
+        IEnumerable<Combatant> PackAllies(Combatant actor, CombatAbility a)
+        {
+            if (!_grid.TryGetPosition(actor, out var at)) yield break;
+            foreach (var ally in _all)
+            {
+                if (ally == actor || ally.IsPlayerCharacter != actor.IsPlayerCharacter || !ally.IsAlive || ally.IsDowned ||
+                    ally.HasCondition("Stunned") || !_grid.TryGetPosition(ally, out var ap) || ap.DistanceTo(at) > a.Range) continue;
+                var basic = ally.AtWills.FirstOrDefault(x => x.IsMeleeAttack);
+                if (basic == null) continue;
+                int r = ReachOf(ally, basic) + a.AllyShift;
+                if (_all.Any(f => f.IsAlive && !f.IsDowned && f.IsPlayerCharacter != ally.IsPlayerCharacter && _grid.TryGetPosition(f, out var fp) && fp.DistanceTo(ap) <= r))
+                    yield return ally;
+            }
         }
 
         /// <summary>
@@ -1682,6 +1766,44 @@ namespace BlueCrystal.Combat
                 else _log.LogStatus($"    {actor.Name} has nowhere better to teleport");
             }
             if (!string.IsNullOrEmpty(ability.SelfCondition)) GainSelfCondition(actor, ability);
+
+            // Move up to N toward the nearest standing enemy (Stalk); ordinary movement — it provokes
+            if (ability.SelfMove > 0 && actor.CanMove)
+            {
+                var near = _grid.GetNearest(actor, _all.Where(o => o.IsAlive && !o.IsDowned && o.IsPlayerCharacter != actor.IsPlayerCharacter && _grid.IsOnGrid(o)).ToList());
+                if (near != null)
+                {
+                    var p = _grid.MoveToward(actor, _grid.GetPosition(near), Mathf.Min(ability.SelfMove, actor.EffectiveSpeed), 1, OAHook(actor));
+                    _log.LogStatus($"    {actor.Name} moves {p.Count} space(s) toward {near.Name} ({ability.Name})");
+                    ShowMove(actor, p);
+                }
+            }
+
+            // Up to N allies within range each shift and make a basic attack (Bloodthirsty Pack) — the allies attack
+            if (ability.AlliesAttack > 0)
+                foreach (var ally in PackAllies(actor, ability).Take(ability.AlliesAttack).ToList())
+                {
+                    var basic = ally.AtWills.First(a => a.IsMeleeAttack).Clone();
+                    if (!string.IsNullOrEmpty(ability.AllyAttackVs)) { basic.TargetDefense = ability.AllyAttackVs; basic.TargetDefense2 = null; }
+                    var foes = _all.Where(o => o.IsAlive && o.IsPlayerCharacter != ally.IsPlayerCharacter && _grid.IsOnGrid(o)).ToList();
+                    if (!foes.Any(f => InReach(ally, f, ReachOf(ally, basic))) && ability.AllyShift > 0)
+                    {
+                        // Combat Maneuver: shift into reach of the nearest foe (no Opportunity Attacks)
+                        var at = _grid.GetPosition(ally);
+                        var near = _grid.GetNearest(ally, foes.Where(f => !f.IsDowned).ToList());
+                        if (near != null)
+                        {
+                            var p = _grid.MoveToward(ally, _grid.GetPosition(near), ability.AllyShift, ReachOf(ally, basic));
+                            if (p.Count > 0) { _log.LogStatus($"    [{ability.Name}] {ally.Name} shifts {p.Count} (Combat Maneuver)"); ShowMove(ally, p); }
+                        }
+                    }
+                    var tgt = foes.Where(f => InReach(ally, f, ReachOf(ally, basic))).OrderBy(f => f.IsDowned).ThenBy(f => f.CurrentPD).FirstOrDefault();
+                    if (tgt == null) continue;
+                    Count($"Ally attack: {ability.Name}");
+                    _log.LogStatus($"    [{ability.Name}] {ally.Name} makes a basic attack ({basic.Name} vs {basic.TargetDefense}) on {tgt.Name}");
+                    var mates = _all.Where(o => o.IsPlayerCharacter == ally.IsPlayerCharacter && o != ally && o.IsAlive).ToList();
+                    yield return Run(ResolveAttack(ally, tgt, basic, mates, _grid.HasFlankingBonus(ally, tgt, mates)));
+                }
 
             // Regain PD = Rally value without spending a Rally (Triage: <healRallyValue>)
             if (ability.HealsRallyValue)

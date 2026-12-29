@@ -227,7 +227,7 @@ namespace BlueCrystal.Combat
         }
 
         /// <summary>Bresenham from `from` toward `to` (then onward in the same direction), up to n in-bounds squares, `from` excluded.</summary>
-        List<GridPosition> LineCells(GridPosition from, GridPosition to, int n)
+        public List<GridPosition> LineCells(GridPosition from, GridPosition to, int n)
         {
             var cells = new List<GridPosition>();
             int dx = Mathf.Abs(to.X - from.X), dy = -Mathf.Abs(to.Y - from.Y);

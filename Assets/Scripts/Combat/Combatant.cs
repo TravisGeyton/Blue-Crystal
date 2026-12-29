@@ -57,6 +57,9 @@ namespace BlueCrystal.Combat
             => ab.UsesWeapon && Weapon != null ? WeaponPassives.Where(p => p.WeaponType == Weapon.damageType)
                                                : Enumerable.Empty<(string, string, int)>();
 
+        /// <summary>Passive: a Charge that hits adds ChargeBonusDice damage and ChargeCondition (Predator's Charge). The PC AI charges only with one.</summary>
+        public string ChargeBonusDice, ChargeCondition;
+
         /// <summary>Passive: +N range to every melee and ranged attack (Wormhole).</summary>
         public int RangeBonus;
         /// <summary>Passive Vulnerable on attack: on a miss too ("whenever you attack"), and how it ends (AbilityDef Ends).</summary>
@@ -576,6 +579,14 @@ namespace BlueCrystal.Combat
         public int    AttackCount;
         public string BonusIfAllHitDice, BonusIfAllHitStat;
 
+        /// <summary>The condition needs Combat Superiority against the target (Snap).</summary>
+        public bool   ConditionNeedsCS;
+        /// <summary>Self utility: move up to N toward the nearest enemy (Stalk).</summary>
+        public int    SelfMove;
+        /// <summary>Self utility: up to AlliesAttack allies within Range shift AllyShift and make a basic attack vs AllyAttackVs (Bloodthirsty Pack).</summary>
+        public int    AlliesAttack, AllyShift;
+        public string AllyAttackVs;
+
         /// <summary>A zone ability being sustained: unusable, and its cooldown has not started (Combat GDD §8.8).</summary>
         public bool   Sustaining;
 
@@ -606,6 +617,9 @@ namespace BlueCrystal.Combat
         public int UseCount;
 
         public bool IsOnCooldown => CurrentCooldown > 0 || Sustaining;
+
+        /// <summary>A field-for-field copy (Bloodthirsty Pack's "basic attack vs AD" changes the copy's defense).</summary>
+        public CombatAbility Clone() => (CombatAbility)MemberwiseClone();
 
         public void Use()
         {
