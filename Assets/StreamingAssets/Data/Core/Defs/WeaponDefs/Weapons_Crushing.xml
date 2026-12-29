@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <WeaponDefs>
 
-  <!-- Pass 8a (Travis: "a Crushing weapon def (maul, d10)"). BlueCrystal_Weapons_v40.xlsx lists the Maul as
-       d12, 2H, Heavy / Armour Piercing 2 / Brutal 1, Weaponcraft, 30 gp; the die here follows the brief (d10)
-       until Travis rules (RULES_GAP, pass 8a). The sim reads only weaponDie and damageType. -->
+  <!-- Pass 8a. From BlueCrystal_Weapons_v40.xlsx: d12, 2H, Heavy / Armour Piercing 2 / Brutal 1, Weaponcraft,
+       30 gp (Travis ruled the workbook's d12 over the brief's d10, 2026-12-28). The sim reads only weaponDie
+       and damageType. -->
   <WeaponDef>
     <defName>Maul</defName>
     <label>Maul</label>
     <description>Two-handed war hammer of enormous weight. Hits like a collapsing wall.</description>
     <damageType>Crushing</damageType>
-    <weaponDie>d10</weaponDie>
+    <weaponDie>d12</weaponDie>
     <damageStat>POW</damageStat>
     <hitBonus>0</hitBonus>
     <critChance>0.05</critChance>

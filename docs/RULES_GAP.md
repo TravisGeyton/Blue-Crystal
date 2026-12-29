@@ -62,7 +62,7 @@ Blood in eyes' Simple action; Broken spine's retirement.
 
 | commit | closed | what changed |
 |---|---|---|
-| `4964661` | [W] ruling | `<keywords>` on AbilityDef; a `Weapon` ability states only `<weaponDice>N` — die and type from the equipped WeaponDef at resolve time (`CombatAbility.UsesWeapon`). `<weaponDie>`/`<damageType>` on one, or one on a PC with no `<weapon>`, is a load error. New `Weapons_Crushing.xml` Maul (d10); Grukka equips it. Punch is 1[W] in the GDD, so it uses the Maul |
+| `4964661` | [W] ruling | `<keywords>` on AbilityDef; a `Weapon` ability states only `<weaponDice>N` — die and type from the equipped WeaponDef at resolve time (`CombatAbility.UsesWeapon`). `<weaponDie>`/`<damageType>` on one, or one on a PC with no `<weapon>`, is a load error. New `Weapons_Crushing.xml` Maul (d10 here, d12 since the ruling below); Grukka equips it. Punch is 1[W] in the GDD, so it uses the Maul |
 | `1d87bf2` | G10.2 | `<blast>N` (N×N square adjacent to the user; the AI picks the placement with the most enemies, ties to its target), `<line>N` (Bresenham through an enemy, stops at the edge), `<targets>N`. Blasts: Exothermic Reaction, Incessant Buzzing, Vicious Howl, Fragrance. Line 10: Secreted Resin. 2 targets: Grasping Roots, Spore Cloud |
 | `7bb0a77` | name hacks | Cleave → `<targets>2`; Unavoidable → `<missDamageStat>POW`; Triage → `<healRallyValue>`; Mosskin's ally heal → PcDef `<healsAllies>`; the monster AI key → `Combatant.AIBehaviour` from the EnemyDef. Log labels `[CLEAVE]` → `[2 TARGETS]`, `[CRUSHING PASSIVE]` → `[MISS DAMAGE]` |
 | `de5c1c7` | slots ruling | `<slot>` → `<treeLevel>` (sheet row); PcDef groups are `<li>` lists. Combat Reflexes → `TwoHanded_CombatReflexes` (level 4). Jailbreak added (CD3, 2[W] + POW + 1 per enemy within STA: `<bonusPerEnemyWithin>`) |
@@ -80,14 +80,25 @@ attacks take −2; step 6 — identical.
 wiped in encounter 2 (13 rounds), mean 11.0; 12 injuries, deaths 0 + 4. Attacks on Downed PCs 30 % /
 25 % of monster attacks.
 
-**For Travis to rule (pass 8a):**
-- **Maul die:** the brief said d10; `BlueCrystal_Weapons_v40.xlsx` has the Maul at **d12** (2H, Heavy,
-  Armour Piercing 2, Brutal 1). The def follows the brief.
-- **Punch** is `1[W] + 1d6 + POW + 1` in the GDD, so it rolls Grukka's Maul. If Punch is meant to be
-  unarmed, it needs its own die.
+**RULED 2026-12-28 (Travis, after pass 8a):**
+- **Void is a STA tree.** Voidblast, Darkness of the Void and Black Hole roll STA vs Reflex, Entropic
+  Leach STA vs Moxie, as `Void_v04.xlsx` says (damage lines unchanged). **Skarrix (INT 15, STA 2) on a
+  STA tree is not a gap:** an INT character on a STA tree is a legitimate bad roll and the sim should
+  show it. Don't "fix" his build or the tree.
+- **Maul is d12** (the weapons workbook), not the brief's d10.
+- **After the ruling (Void STA, Maul d12; not retuned):** seed 42 — wins 3 of 4, wiped in encounter 4,
+  mean 9.0 rounds; 12 injuries, deaths 0 Killing Blow + 4 Life Points exhausted; attacks on Downed PCs
+  14 %. Seed 7 — wins 1 of 2, wiped in encounter 2, mean 10.0; 12 injuries, deaths 0 + 4; 30 %.
+  Skarrix's Void attacks (+2 to hit now): 0 hits in 3 (seed 42) and 0 in 1 (seed 7) — the AI mostly
+  uses his racial Bite and cooldowns, so the change reaches him rarely.
+- These readings stand as RULED: Punch rolls the equipped weapon; one attack roll per area; Prey's
+  two uses as below; Opportunity Attacks use the first melee at-will; Void Step is `treeLevel` 0.
+
+Readings recorded in pass 8a (all RULED above except where noted):
+- **Punch** is `1[W] + 1d6 + POW + 1` in the GDD, so it rolls Grukka's Maul.
 - **Area attacks keep one attack roll** against the target (or the first enemy in the area), shared by
   every creature in it — the bursts already worked this way. 4E rolls per target.
-- **Blast side:** the AI places a blast where it catches the most enemies, preferring one that holds its
+- **Blast side** (not ruled; sim tactics): the AI places a blast where it catches the most enemies, preferring one that holds its
   chosen target; a placement may run off the grid edge.
 - **Prey:** the Standard use attacks *and* Engages (the GDD's Special may mean Engage only); the
   Opportunity use needs Prey off cooldown and puts it on cooldown; the Engagement has no stated end
@@ -98,8 +109,7 @@ wiped in encounter 2 (13 rounds), mean 11.0; 12 injuries, deaths 0 + 4. Attacks 
 - **Defs the sheets list that the PCs don't have:** Unyielding (Actolia passive, +10 PD), Predator's
   Charge (Lycopex passive), the Healing passive (+2 saves vs poison/disease), and each tree's row-2
   base ability (Executioner's Focus, Menace / Menacing Fury, Healing Burst, Collapsing Star).
-- **The Void sheet's attacks use STA** (Voidblast, Darkness, Black Hole: STA vs Reflex; Entropic Leach:
-  STA vs Moxie); the sim uses INT (Skarrix: INT 15, STA 2). Pass 8b's call.
+- **The Void sheet's attacks use STA** — done after the ruling (see above).
 - The pass 7 rulings asked for are answered: Combat Reflexes is Two-Handed, slots are `treeLevel`,
   weapons are read.
 - `GridVisual` still picks token labels by name (cosmetic, on screen only).

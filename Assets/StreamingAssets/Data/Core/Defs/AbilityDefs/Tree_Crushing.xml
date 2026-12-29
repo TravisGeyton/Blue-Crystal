@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Crushing tree (Grukka, slot 1). Moved from CharacterBuilder.BuildGrukka (pass 7, no behaviour change).
-  [W] comes from the equipped weapon (Grukka: Maul, d10 Crushing; was a d6 in the old C#) — pass 8a. <description> is the ability text from D:\VoL\Crushing_v04.xlsx (pass 8a); "Code vs sheet" notes say where the sim does something else.
+  [W] comes from the equipped weapon (Grukka: Maul, d12 Crushing; was a d6 in the old C#) — pass 8a. <description> is the ability text from D:\VoL\Crushing_v04.xlsx (pass 8a); "Code vs sheet" notes say where the sim does something else.
 -->
 <AbilityDefs>
 
