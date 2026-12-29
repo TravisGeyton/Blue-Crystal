@@ -21,7 +21,9 @@ for this and stops with exit code 2 if it does.
 **Battlemaps** (terrain pass 1; `-biome` and `-map` are named, give at most one):
 - neither: the old open 16×10 field with the fixed placement (same log as before terrain).
 - `-biome Dominant[+Secondary[:percent]]`: a new generated map per encounter (`MapGenerator`, biomes in
-  `Core/Defs/BiomeDefs/Biomes.xml`: Forest, Marsh, Highland, Grassland, Barrens). Map seed = run seed × 1000 +
+  `Core/Defs/BiomeDefs/Biomes.xml`: Forest, Marsh, Highland, Grassland, Barrens). Underground (terrain pass 2):
+  `-biome Cave[:Flooded|Collapsed|Open]` or `-biome Dungeon[:Ruin|Intact|Crypt]` (`BiomeDefs/Underground.xml`;
+  no blending). Map seed = run seed × 1000 +
   encounter, so the same run seed gives the same maps. Without `:percent` the blend is 0–30 % by the map seed.
   Each map is saved next to the log as `map_encNN.xml`; replay it with `-map <that path>`.
 - `-map <name or path>`: `Core/Maps/<name>.xml` (or a file path), every encounter. Format: see a file in
@@ -117,7 +119,9 @@ Minion-on-minion kills don't pass through damage, so they don't appear.
 `"Heroic Opportunity: <name>"`, `"Defend: <name>"`, `"Defiance: <monster>"`, `"Action Recovery: <prime>"`,
 `"Aura: <aura>"`, `"Vulnerable on hit: <name>"` (Skarrix's passive), `"Collision"`, and the Injury Table's
 `"Injury: …"` keys — `failed save (<row>)`, `forced attack (Easy Prey / Finish It)`, `back up (<row>)`,
-`internal bleeding tick`, `attacks the nearest creature`, `Downed PC ignored`.
+`internal bleeding tick`, `attacks the nearest creature`, `Downed PC ignored`. Terrain: `Attack rolls (by PCs|by monsters)`,
+`Cover -2|-5 (…)`, `Concealment -2|-5 <LightObscured|HeavyObscured|condition> (…)`, `Artillery: moves to a firing position`,
+`Collision (Obstacle|Wall|Door)`, `Door opened (…)`, `Pit fall`, `Chokepoint: holds (…)`, `Chokepoint: fights from it (…)`.
 
 ## How it fits together
 

@@ -58,6 +58,37 @@ Rows the sim runs only in part (`notInSim` in the XML): every Severe / Major row
 checks; the skill-check halves of rows 2, 16, 17, 28, 29; Running / Charging in 21, 27, 43; Internal bleeding's stabilisation (R42); Catatonic's and the dislocations' Anatomy checks;
 Blood in eyes' Simple action; Broken spine's retirement.
 
+## Terrain pass 2 — underground layouts (Cave / Dungeon), 2026-12-29
+
+Door and Pit cells, the Cave and Dungeon generators (`BiomeDefs/Underground.xml`), doors in routing, hold-the-chokepoint
+AI. Report: `docs/reports/2026-12-29_terrain-2.md`.
+
+**OPEN — underground light (not implemented).** Do caves and dungeons count as Lightly Obscured by default? What do
+torches, light sources and dark-vision do? Today every underground square is lit: no Concealment unless a cell says so.
+If the answer is "dark by default", the cells that change are every floor cell of a Cave/Dungeon map — Open, Difficult,
+LowCover (rubble), ShallowWater (pool), and doorways once opened — which would become LightObscured (Partial, −2), or
+Totally Obscured (darkness, −5; VoL_Conditions' table) away from a light; Walls, Doors, Obstacles, Pits and DeepWater are
+unaffected (they are not stood in, or block sight already). Dungeon:Ruin's breaches would invert: today they *add*
+LightObscured around a breach (per the brief: "exterior light leaking as LightObscured"); in a dark dungeon the squares
+near a breach would instead be the lit ones. The map format would need a light layer (or light-source cells) and the
+PcDefs a dark-vision trait.
+
+**OPEN — moving through allies.** The sim never lets a creature move through any occupied square (since pass 1, not a
+terrain rule). 4E lets you pass through allies (not end there); VoL states no general rule, though monster abilities that
+"may move through enemies' spaces" suggest allies are passable. Underground it decides fights: in 1-wide passages the PCs
+queue and the ones behind do nothing ("couldn't reach … (blocked)": 35–357 times per 10 fights; a Crypt draw is
+three PCs lined up behind a door for 20+ rounds). Ruling wanted before tuning anything underground.
+
+**Interpretations the code makes:**
+
+| id | the code does | why |
+|---|---|---|
+| T9 | Opening a door costs the opener's Simple Action (one per turn), only on its own turn; with no Simple left it stops in front of the door. Monsters use their Simple Action for it too (monster Simple Actions are otherwise unconverted debt). Doors never close again; no diagonal step through a doorway | the brief: "opened by entering it — a Simple action" |
+| T10 | Pit fall = 1d6 Crushing, save for half (VOL_RULES §5 Falling, 1 space); the creature is Prone in the pit, can stand, can attack and be attacked from adjacent squares, cannot walk out; a pit already holding someone is a collision with them | the brief + §5 |
+| T11 | A line that runs along an edge, or through a corner point, with a blocking square on **both** sides is blocked (one side still leaves it open, as the corner rule says). Pass 1 let sight through the seam between two wall squares | geometry: VoL_Conditions only says "a line along the edge of an obstacle is not blocked" |
+| T12 | Hold the chokepoint: a melee creature whose side is outnumbered (standing foes > standing allies incl. itself) and that can't reach its target goes to a doorway / 1-wide passage square / passage mouth reachable this move (no farther from the foes, by walking, than one square more) and waits there; it fights normally once a foe is in reach | sim tactics |
+| T13 | PCs target the nearest enemy they can walk up to (cheapest route), not the nearest as the crow flies | sim tactics; the old choice stalled them behind walls |
+
 ## Terrain pass 1 — generated battlemaps (VOL_RULES §5; VoL_Conditions Cover & Concealment), 2026-12-29
 
 Maps (`Core/Maps/<name>.xml`, `BattleMap`), the generator (`MapGenerator`, `BiomeDefs/Biomes.xml`), and the rules in
