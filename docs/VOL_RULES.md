@@ -291,6 +291,21 @@ attack = 0.66 × D; ongoing N = 0.60 × D; aura = 0.66 × D; gated bonus = 0.50 
     missing from the sim and must be added.
   - **Unstoppable** is a Simple action with no stand-from-Prone clause (the old C# comment was wrong).
   - **Fold Space** is a Move-action teleport 5, no provoke, +2 AD, stacks with Void Step.
+  - **Unavoidable Blow + Crushing passive:** both miss damages apply — **they stack** (2 × POW on a
+    miss). RULED 2026-12-28.
+  - **Avalanche:** "all adjacent enemies" = adjacent to the user; "5 turns" = five of the user's turns;
+    the Special starts on use; the Special's Slowed lasts **until the end of your next turn**.
+  - **Natural-attack damage types:** Claw Slashing · Frenzy Crushing · Bite Piercing · Snap Piercing ·
+    Prey Piercing · Thorn Piercing · Grasping Roots Crushing · Entangle Crushing. Physician's Strike's
+    ongoing damage takes the weapon's type.
+  - **Alternate Dimensional Knowledge** applies its Vulnerable **before** the attack's damage.
+  - **Entropic Leach:** "the amount you gained" = Rally value + the 1d6+INT.
+  - **Void Step** (Void base passive): +2 AD until the start of your next turn if you moved 3+ spaces
+    this turn.
+  - **Stalk:** Partial Concealment (−2).
+  - **Memory of the Extyn** is a free-action trigger, usable on your own turn — it may re-roll your own
+    miss or failed save.
+  - **Battlefield Medicine** resets **Defiance's** cooldown on self or one adjacent ally.
   - **Ability slots:** no `AtWill1/Tier1…` labels in final code — an ability's position is its
     **row order in the tree sheet** (`treeLevel`).
   - **Weapon attacks (`[W]`) take their dice and damage type from the equipped weapon**, never from
