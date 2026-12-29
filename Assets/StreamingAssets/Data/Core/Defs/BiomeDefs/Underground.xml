@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Underground generator palettes (terrain pass 2; MapGenerator.Cave / .Dungeon). Asked for as -Biome Cave, Cave:Flooded,
+     Dungeon, Dungeon:Ruin ... (the palette is the defName after "Family_"). Densities are shares of the floor cells.
+     Cave: wallFill = share of cells that start as rock; smoothing = automaton passes; obstacle = pillars, lowCover = rubble,
+     difficult = loose ground, shallowWater = pools, chasms = DeepWater cracks.
+     Dungeon: rooms roomMin..roomMax a side, up to `rooms`; doorChance per 1-wide room entrance; wideCorridors = share of
+     corridors 2 wide; collapse = share of corridor squares turned Difficult / rubble; pits = expected Pits; floodedRooms;
+     breaches = broken walls (rubble) with LightObscured around them. obstacle / lowCover / difficult scatter in rooms.
+     First-pass numbers (Claude, 2026-12-29), not ruled. -->
+<Defs>
+  <BiomeDef>
+    <defName>Cave</defName>
+    <description>Organic caverns joined by narrow passages; some pillars, rubble, pools, a chasm.</description>
+    <family>Cave</family>
+    <wallFill>0.45</wallFill>
+    <smoothing>4</smoothing>
+    <obstacle>0.03</obstacle>
+    <lowCover>0.04</lowCover>
+    <difficult>0.05</difficult>
+    <shallowWater>0.04</shallowWater>
+    <chasms>1</chasms>
+    <clusterSize>3</clusterSize>
+  </BiomeDef>
+  <BiomeDef>
+    <defName>Cave_Flooded</defName>
+    <description>Caverns with standing water and two chasms.</description>
+    <family>Cave</family>
+    <wallFill>0.45</wallFill>
+    <smoothing>4</smoothing>
+    <obstacle>0.02</obstacle>
+    <lowCover>0.02</lowCover>
+    <difficult>0.03</difficult>
+    <shallowWater>0.18</shallowWater>
+    <chasms>2</chasms>
+    <clusterSize>5</clusterSize>
+  </BiomeDef>
+  <BiomeDef>
+    <defName>Cave_Collapsed</defName>
+    <description>A cave-in: rubble and loose ground everywhere.</description>
+    <family>Cave</family>
+    <wallFill>0.47</wallFill>
+    <smoothing>4</smoothing>
+    <obstacle>0.04</obstacle>
+    <lowCover>0.10</lowCover>
+    <difficult>0.12</difficult>
+    <shallowWater>0.02</shallowWater>
+    <chasms>0</chasms>
+    <clusterSize>3</clusterSize>
+  </BiomeDef>
+  <BiomeDef>
+    <defName>Cave_Open</defName>
+    <description>Large chambers, few walls.</description>
+    <family>Cave</family>
+    <wallFill>0.38</wallFill>
+    <smoothing>5</smoothing>
+    <obstacle>0.04</obstacle>
+    <lowCover>0.03</lowCover>
+    <difficult>0.04</difficult>
+    <shallowWater>0.03</shallowWater>
+    <chasms>1</chasms>
+    <clusterSize>3</clusterSize>
+  </BiomeDef>
+  <BiomeDef>
+    <defName>Dungeon</defName>
+    <description>Rooms and corridors; doors, a collapsed stretch or two, maybe a pit, a flooded room.</description>
+    <family>Dungeon</family>
+    <roomMin>4</roomMin>
+    <roomMax>9</roomMax>
+    <rooms>6</rooms>
+    <doorChance>0.6</doorChance>
+    <wideCorridors>0.3</wideCorridors>
+    <collapse>0.12</collapse>
+    <pits>0.6</pits>
+    <floodedRooms>1</floodedRooms>
+    <obstacle>0.02</obstacle>
+    <lowCover>0.03</lowCover>
+    <difficult>0.02</difficult>
+  </BiomeDef>
+  <BiomeDef>
+    <defName>Dungeon_Intact</defName>
+    <description>Well-kept: doors everywhere they belong, nothing fallen in.</description>
+    <family>Dungeon</family>
+    <roomMin>4</roomMin>
+    <roomMax>10</roomMax>
+    <rooms>6</rooms>
+    <doorChance>0.9</doorChance>
+    <wideCorridors>0.3</wideCorridors>
+    <collapse>0</collapse>
+    <pits>0.3</pits>
+    <floodedRooms>0</floodedRooms>
+    <obstacle>0.03</obstacle>
+    <lowCover>0.01</lowCover>
+    <difficult>0</difficult>
+  </BiomeDef>
+  <BiomeDef>
+    <defName>Dungeon_Ruin</defName>
+    <description>Broken walls, rubble, daylight leaking through the breaches; most doors gone.</description>
+    <family>Dungeon</family>
+    <roomMin>4</roomMin>
+    <roomMax>9</roomMax>
+    <rooms>6</rooms>
+    <doorChance>0.25</doorChance>
+    <wideCorridors>0.4</wideCorridors>
+    <collapse>0.3</collapse>
+    <pits>0.6</pits>
+    <floodedRooms>1</floodedRooms>
+    <breaches>4</breaches>
+    <obstacle>0.02</obstacle>
+    <lowCover>0.08</lowCover>
+    <difficult>0.06</difficult>
+  </BiomeDef>
+  <BiomeDef>
+    <defName>Dungeon_Crypt</defName>
+    <description>Small chambers behind many doors.</description>
+    <family>Dungeon</family>
+    <roomMin>4</roomMin>
+    <roomMax>5</roomMax>
+    <rooms>12</rooms>
+    <doorChance>1.0</doorChance>
+    <wideCorridors>0</wideCorridors>
+    <collapse>0.05</collapse>
+    <pits>0.5</pits>
+    <floodedRooms>0</floodedRooms>
+    <obstacle>0</obstacle>
+    <lowCover>0.02</lowCover>
+    <difficult>0.01</difficult>
+  </BiomeDef>
+</Defs>
