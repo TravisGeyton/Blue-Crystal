@@ -363,7 +363,7 @@ namespace BlueCrystal.Combat
             if (!c.IsDowned && c.IsAlive)
             {
                 int regen = c.GetCondition("Regeneration")?.Value ?? 0;
-                foreach (var ab in c.CooldownAbilities.Where(a => a.IsOnCooldown && !string.IsNullOrEmpty(a.RegenStat)))
+                foreach (var ab in c.CooldownAbilities.Where(a => a.IsOnCooldown && (!string.IsNullOrEmpty(a.RegenStat) || a.RegenFlat > 0)))
                     regen = Mathf.Max(regen, ab.RegenFlat > 0 ? ab.RegenFlat : GetStat(c, ab.RegenStat));
                 int healed = Mathf.Min(regen, c.MaxPD - c.CurrentPD);
                 if (healed > 0)
@@ -454,12 +454,12 @@ namespace BlueCrystal.Combat
         // ── Turn structure ────────────────────────────────────────────────────
 
         /// <summary>
-        /// What a creature has left to spend this turn (VoL §5): one Standard and one Move.
+        /// What a creature has left to spend this turn (VoL §5): one Standard, one Move and one Simple.
         /// Dazed: only one action in total. Stunned: none.
         /// </summary>
         class TurnBudget
         {
-            public bool Standard = true, Move = true;
+            public bool Standard = true, Move = true, Simple = true;
             public int  Actions  = 2;
             /// <summary>Standard Actions taken this turn (Busted kidney); a Heroic Opportunity adds one.</summary>
             public int  StandardsUsed;
@@ -470,6 +470,10 @@ namespace BlueCrystal.Combat
 
             public bool CanUseMove     => Move && Actions > 0;
             public bool CanUseStandard => Standard && Actions > 0;
+            public bool CanUseSimple   => Simple && Actions > 0;
+            /// <summary>Actions counts the Standard and the Move; a creature held to one action (Dazed) spends its
+            /// one action on a Simple, so the AI only takes one with Actions ≥ 2 (PlayerTurn).</summary>
+            public void SpendSimple()   { Simple = false; }
             public void SpendMove()     { Move = false; Actions--; }
             public void SpendStandard() { Standard = false; Actions--; StandardsUsed++; }
         }
@@ -628,7 +632,7 @@ namespace BlueCrystal.Combat
                 actor.HasCondition("Stunned") || actor.HasCondition("Dazed") || !_grid.IsOnGrid(actor)) yield break;
 
             var usable = actor.AtWills.Concat(actor.CooldownAbilities.Where(a => !a.IsOnCooldown))
-                              .Where(a => !a.IsSelfUtility && a.HasDamageLine).ToList();
+                              .Where(a => !a.IsSelfUtility && a.HasDamageLine && a.Action == "Standard").ToList();
             CombatAbility bestAb = null; Combatant bestT = null; int bestDmg = 0;
             foreach (var ab in usable)
                 foreach (var f in foes.Where(f => f.IsAlive && !f.IsDowned && _grid.IsOnGrid(f) && InReach(actor, f, ab.Reach)))
@@ -785,8 +789,8 @@ namespace BlueCrystal.Combat
                 var others = _all.Where(o => o != actor && o.IsAlive && _grid.IsOnGrid(o)).ToList();
                 var nearestAny = others.OrderBy(o => o.IsDowned)
                                        .ThenBy(o => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(o))).FirstOrDefault();
-                var atk = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && !a.IsSelfUtility)
-                       ?? actor.AtWills.FirstOrDefault(a => !a.IsSelfUtility);
+                var atk = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && !a.IsSelfUtility && a.Action == "Standard")
+                       ?? actor.AtWills.FirstOrDefault(a => !a.IsSelfUtility && a.Action == "Standard");
                 if (nearestAny != null && atk != null)
                 {
                     Count("Injury: attacks the nearest creature");
@@ -795,6 +799,21 @@ namespace BlueCrystal.Combat
                     yield return Run(Engage(actor, atk, nearestAny, mates, others, turn,
                         inReach => inReach.OrderBy(o => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(o))).FirstOrDefault()));
                     yield break;
+                }
+            }
+
+            // Simple Action (VoL §5, once per round): the first off-cooldown Simple ability, if it isn't the
+            // only action left (Dazed). The AI uses it whenever it can (pass 8b).
+            if (turn.CanUseSimple && turn.Actions >= 2)
+            {
+                var near0 = _grid.GetNearest(actor, enemies.Where(e => e.IsAlive && !e.IsDowned).ToList());
+                var simple = actor.CooldownAbilities.Concat(actor.AtWills).FirstOrDefault(a => a.IsSimple && !a.IsOnCooldown && SimpleWorthUsing(actor, a) &&
+                                                                                           (a.IsSelfUtility || (near0 != null && InReach(actor, near0, a.Reach))));
+                if (simple != null)
+                {
+                    turn.SpendSimple();
+                    _log.LogStatus($"    [SIMPLE] {actor.Name}: {simple.Name} (Simple Action)");
+                    yield return Run(ResolveAttack(actor, near0, simple, party, false));
                 }
             }
 
@@ -824,8 +843,8 @@ namespace BlueCrystal.Combat
             }
 
             // Pick best ability: a CD ability that's off cooldown, else an at-will
-            var ability = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown)
-                       ?? actor.AtWills.FirstOrDefault();
+            var ability = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && a.Action == "Standard")
+                       ?? actor.AtWills.FirstOrDefault(a => a.Action == "Standard");
             if (ability == null) yield break;
 
             // Always refresh live enemies at the moment of acting
@@ -1173,20 +1192,16 @@ namespace BlueCrystal.Combat
                     }
 
                     if (!string.IsNullOrEmpty(ability.ForcedMovement) && t.IsAlive)
+                        ForcedMovement(attacker, t, ability.ForcedMovement, ability.Name);
+                    else if (t.IsAlive && !t.IsDowned)
                     {
-                        // "Push1", "Pull2", "Slide1", "Push 2": type, then spaces (default 1).
-                        // (The old split on whitespace read "Push1" as the type, so nothing was ever pushed.)
-                        var fm = System.Text.RegularExpressions.Regex.Match(ability.ForcedMovement.Trim(), @"^(Push|Pull|Slide)\s*(\d*)$");
-                        if (!fm.Success) throw new System.FormatException($"Bad forced movement '{ability.ForcedMovement}' on {ability.Name}");
-                        string mt  = fm.Groups[1].Value;
-                        int spaces = fm.Groups[2].Value.Length > 0 ? int.Parse(fm.Groups[2].Value) : 1;
-                        var src = _grid.GetPosition(attacker);
-                        if (!t.HasCondition("Restrained")) spaces = Mathf.Max(0, spaces - ForcedMoveReduction(t, attacker));
-                        int moved = 0, prevented = 0; Combatant blocker = null;
-                        if (spaces > 0) moved = _grid.ForcedMove(t, src, mt, spaces, out prevented, out blocker);
-                        if (moved > 0) _log.LogStatus($"    {t.Name} {(mt == "Slide" ? "slid" : mt.ToLower() + "ed")} {moved} space(s).");
-                        else if (t.HasCondition("Restrained")) _log.LogStatus($"    {t.Name} is Restrained: can't be force-moved.");
-                        if (prevented > 0) Collision(t, blocker, prevented, attacker);
+                        // "While on cooldown, you may push any target hit by an attack N" (Expertise): the AI always pushes
+                        var pusher = attacker.CooldownAbilities.FirstOrDefault(a => a.PushOnHitWhileOnCooldown > 0 && a.IsOnCooldown && a != ability);
+                        if (pusher != null)
+                        {
+                            _log.LogStatus($"    [{pusher.Name}] {attacker.Name} pushes {t.Name} (on cooldown)");
+                            ForcedMovement(attacker, t, $"Push{pusher.PushOnHitWhileOnCooldown}", pusher.Name);
+                        }
                     }
                 }
 
@@ -1226,9 +1241,6 @@ namespace BlueCrystal.Combat
                     _log.UpdateCombatant(attacker);
                 }
 
-                // Regen while on cooldown — applied at the start of each of the attacker's turns (StartOfTurn)
-                if (!string.IsNullOrEmpty(ability.RegenStat))
-                    _log.LogStatus($"    {attacker.Name} gains Regeneration {GetStat(attacker, ability.RegenStat)} while {ability.Name} is on cooldown.");
             }
             else
             {
@@ -1252,10 +1264,41 @@ namespace BlueCrystal.Combat
 
             // Tick cooldown after use
             ability.Use();
+            // Regen while on cooldown (hit or miss) — applied at the start of each of the attacker's turns (StartOfTurn)
+            if (!string.IsNullOrEmpty(ability.RegenStat) || ability.RegenFlat > 0)
+                _log.LogStatus($"    {attacker.Name} has Regeneration {(ability.RegenFlat > 0 ? ability.RegenFlat : GetStat(attacker, ability.RegenStat))} while {ability.Name} is on cooldown.");
+            if (ability.PushOnHitWhileOnCooldown > 0)
+                _log.LogStatus($"    While {ability.Name} is on cooldown, {attacker.Name} may push any target it hits {ability.PushOnHitWhileOnCooldown}.");
             InjuryAfterAttack(attacker);   // Bleeding gut, Bruised kidney
 
             yield return null;
         }
+
+        /// <summary>
+        /// Forced movement from `attacker` on `t`: "Push1", "Pull2", "Slide1", "Push 2" — type, then spaces (default 1).
+        /// Restrained creatures can't be moved; Carapace Brace shortens it; a blocked move is a collision (VoL §5).
+        /// </summary>
+        void ForcedMovement(Combatant attacker, Combatant t, string what, string source)
+        {
+            var fm = System.Text.RegularExpressions.Regex.Match(what.Trim(), @"^(Push|Pull|Slide)\s*(\d*)$");
+            if (!fm.Success) throw new System.FormatException($"Bad forced movement '{what}' on {source}");
+            string mt  = fm.Groups[1].Value;
+            int spaces = fm.Groups[2].Value.Length > 0 ? int.Parse(fm.Groups[2].Value) : 1;
+            var src = _grid.GetPosition(attacker);
+            if (!t.HasCondition("Restrained")) spaces = Mathf.Max(0, spaces - ForcedMoveReduction(t, attacker));
+            int moved = 0, prevented = 0; Combatant blocker = null;
+            if (spaces > 0) moved = _grid.ForcedMove(t, src, mt, spaces, out prevented, out blocker);
+            if (moved > 0) _log.LogStatus($"    {t.Name} {(mt == "Slide" ? "slid" : mt.ToLower() + "ed")} {moved} space(s).");
+            else if (t.HasCondition("Restrained")) _log.LogStatus($"    {t.Name} is Restrained: can't be force-moved.");
+            if (prevented > 0) Collision(t, blocker, prevented, attacker);
+        }
+
+        /// <summary>
+        /// AI: whether a Simple ability is worth its Simple Action now. Shielding: only if it could raise the
+        /// current Shielding (highest wins, VoL §4). Anything else: always.
+        /// </summary>
+        bool SimpleWorthUsing(Combatant actor, CombatAbility a)
+            => string.IsNullOrEmpty(a.ShieldingStat) || actor.Shielding < GetStat(actor, a.ShieldingStat) + 12;
 
         // ── Engaged (VoL §7, RULED 2026-12-28) ────────────────────────────────
 

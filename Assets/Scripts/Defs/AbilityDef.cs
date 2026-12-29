@@ -30,11 +30,13 @@ namespace BlueCrystal.Defs
         public static readonly string[] Stats       = { "POW", "AGI", "STA", "INT", "CUN", "PER" };
         public static readonly string[] Defenses    = { "AD", "Metal", "Reflex", "Moxie" };
         public static readonly string[] AttackKinds = { "Melee", "Ranged", "Close" };
+        /// <summary>The action an ability takes (VoL §5): Standard (default), Move or Simple (once per round).</summary>
+        public static readonly string[] Actions     = { "Standard", "Move", "Simple" };
 
         static readonly HashSet<string> Known = new HashSet<string>
         {
             "defName", "label", "description",
-            "tree", "treeLevel", "kind", "cooldown", "keywords",
+            "tree", "treeLevel", "kind", "cooldown", "keywords", "action",
             "attackStat", "attackStat2", "targetDefense", "targetDefense2",
             "weaponDice", "weaponDie", "damageStat", "damageStat2", "damageType", "bonusDice",
             "condition", "forcedMovement", "missDamage", "missDamageStat", "healRallyValue",
@@ -42,6 +44,7 @@ namespace BlueCrystal.Defs
             "grantsRally", "selfHealStat", "shieldingStat", "selfUtility",
             "burst", "blast", "line", "targets", "attackKind", "range", "bonusPerEnemyWithin",
             "ongoingStat", "ongoingType", "regenStat", "regenFlat", "vulnerability", "vulnerabilityType",
+            "pushOnHitWhileOnCooldown",
             "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
         };
 
@@ -63,6 +66,8 @@ namespace BlueCrystal.Defs
         public List<string> keywords = new List<string>();
         /// <summary>A [W] attack: dice count here, die and damage type from the equipped weapon.</summary>
         public bool IsWeaponAttack => keywords.Contains("Weapon");
+        /// <summary>The sheet's Action line: Standard (default), Move or Simple (pass 8b).</summary>
+        public string action = "Standard";
 
         // ── Attack ────────────────────────────────────────────────────────────
         public string attackStat = "", attackStat2 = "", targetDefense = "", targetDefense2 = "";
@@ -102,6 +107,8 @@ namespace BlueCrystal.Defs
         public int    regenFlat;
         public int    vulnerability;
         public string vulnerabilityType = "";
+        /// <summary>While this ability is on cooldown, the user may push any target it hits with an attack N spaces (Expertise: 2).</summary>
+        public int    pushOnHitWhileOnCooldown;
 
         // ── Passive ───────────────────────────────────────────────────────────
         public int adBonus, reflexBonus;
@@ -126,6 +133,7 @@ namespace BlueCrystal.Defs
                       : throw new System.FormatException($"{where}: <treeLevel> must be a whole number ≥ 0");
             kind     = OneOf(Required(xml, "kind", where), Kinds, "kind", where);
             cooldown = ReadString(xml, "cooldown", "AtWill");
+            action   = OneOf(ReadString(xml, "action", "Standard"), Actions, "action", where);
             var kw   = ReadString(xml, "keywords");
             keywords = kw == "" ? new List<string>()
                      : kw.Split(',').Select(k => k.Trim()).Where(k => k != "").ToList();
@@ -167,6 +175,7 @@ namespace BlueCrystal.Defs
             regenFlat      = ReadInt(xml, "regenFlat");
             vulnerability  = ReadInt(xml, "vulnerability");
             vulnerabilityType = ReadString(xml, "vulnerabilityType");
+            pushOnHitWhileOnCooldown = ReadInt(xml, "pushOnHitWhileOnCooldown");
 
             adBonus        = ReadInt(xml, "adBonus");
             reflexBonus    = ReadInt(xml, "reflexBonus");
@@ -207,6 +216,8 @@ namespace BlueCrystal.Defs
             if (cooldown != "AtWill")
                 try { CooldownLengthCheck(cooldown); }
                 catch (System.ArgumentException) { throw new System.FormatException($"{where}: unknown cooldown '{cooldown}' (AtWill, CD<N>, CD<N>Esc)"); }
+            if (pushOnHitWhileOnCooldown > 0 && kind != "Cooldown")
+                throw new System.FormatException($"{where}: <pushOnHitWhileOnCooldown> needs kind Cooldown");
             if (kind == "Cooldown" && cooldown == "AtWill")
                 throw new System.FormatException($"{where}: kind Cooldown needs a <cooldown>");
             if (IsPassive)

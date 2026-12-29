@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Two-Handed tree (Vorn, slot 1). Moved from CharacterBuilder.BuildVorn (pass 7, no behaviour change).
-  [W] comes from the equipped weapon (Vorn: Greatsword, d12 Slashing) — pass 8a. <description> is the ability text from D:\VoL\Two_Handed_v05.xlsx (pass 8a); "Code vs sheet" notes say where the sim does something else.
+  [W] comes from the equipped weapon (Vorn: Greatsword, d12 Slashing) — pass 8a. <description> is the ability text from D:\VoL\Two_Handed_v05.xlsx (pass 8a); every ability does what it says (pass 8b).
+  Not here: the sheet's "Two-Handed – Alone" signature, Executioner's Focus (out of scope, RULES_GAP).
 -->
 <AbilityDefs>
 
@@ -16,20 +17,18 @@
 
   <AbilityDef>
     <defName>TwoHanded_Devastation</defName><label>Devastation</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): the code also pushes the target 1 on a hit; the sheet has no push. -->
     <description>At Will. Weapon, 2-Handed. Standard, Melee 1, one creature. POW vs AD. Hit: 1[W] + POW + 1d8 dmg. Miss: no effect.</description>
     <tree>TwoHanded</tree><treeLevel>2</treeLevel><kind>AtWill</kind><keywords>Weapon, 2-Handed</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
-    <bonusDice>1d8</bonusDice><forcedMovement>Push1</forcedMovement>
+    <bonusDice>1d8</bonusDice>
   </AbilityDef>
 
   <AbilityDef>
     <defName>TwoHanded_Unstoppable</defName><label>Unstoppable</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): the sim spends the Standard Action on it (no Simple Actions yet, RULES_GAP). -->
     <description>Cooldown 3 Escalating. Weapon, 2-Handed. Simple Action, self. Effect: gain 2d6 + STA Shielding.</description>
     <tree>TwoHanded</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Weapon, 2-Handed</keywords>
-    <selfUtility>true</selfUtility><shieldingStat>STA</shieldingStat>
+    <action>Simple</action><selfUtility>true</selfUtility><shieldingStat>STA</shieldingStat>
   </AbilityDef>
 
   <AbilityDef>
@@ -42,12 +41,11 @@
 
   <AbilityDef>
     <defName>TwoHanded_UnstoppableAttacks</defName><label>Unstoppable Attacks</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): Regeneration is STA (Vorn: 1), not 3. -->
     <description>Cooldown 5. Weapon, 2-Handed. Standard, Melee 1, one creature. POW vs AD. Hit: 2[W] + POW dmg. Special: you have Regeneration 3 while this ability is on cooldown.</description>
     <tree>TwoHanded</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD5</cooldown><keywords>Weapon, 2-Handed</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>2</weaponDice><damageStat>POW</damageStat>
-    <regenStat>STA</regenStat>
+    <regenFlat>3</regenFlat>
   </AbilityDef>
 
   <AbilityDef>
@@ -62,12 +60,11 @@
 
   <AbilityDef>
     <defName>TwoHanded_Expertise</defName><label>Expertise</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): the code pushes this attack's target 2 on a hit; nothing happens while it is on cooldown. -->
     <description>Cooldown 10. Weapon, 2-Handed (2-Handed melee weapon). Standard, Melee 1, one creature. POW vs AD. Hit: 3[W] + POW dmg; target is knocked Prone. Special: while on cooldown, you may Push any target hit by an attack 2 spaces (VOL_RULES §12).</description>
     <tree>TwoHanded</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Weapon, 2-Handed</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>3</weaponDice><damageStat>POW</damageStat>
-    <condition>Prone</condition><forcedMovement>Push2</forcedMovement>
+    <condition>Prone</condition><pushOnHitWhileOnCooldown>2</pushOnHitWhileOnCooldown>
   </AbilityDef>
 
 </AbilityDefs>

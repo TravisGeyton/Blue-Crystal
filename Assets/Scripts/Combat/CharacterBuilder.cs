@@ -110,7 +110,7 @@ namespace BlueCrystal.Combat
             BlastSize = d.blast, LineLength = d.line, MaxTargets = d.targets, BonusPerEnemyWithin = d.bonusPerEnemyWithin,
             RegenStat = d.regenStat, RegenFlat = d.regenFlat, VulnerabilityAmount = d.vulnerability, VulnerabilityType = d.vulnerabilityType,
             Kind  = d.attackKind == "" ? AttackKind.Unspecified : (AttackKind)System.Enum.Parse(typeof(AttackKind), d.attackKind),
-            Range = d.range,
+            Range = d.range, Action = d.action, PushOnHitWhileOnCooldown = d.pushOnHitWhileOnCooldown,
         };
 
         /// <summary>The numbers a PcDef's &lt;selfCheck&gt; lists, in PcDef.CheckFields order.</summary>

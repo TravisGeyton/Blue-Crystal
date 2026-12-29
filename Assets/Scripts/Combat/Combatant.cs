@@ -529,6 +529,14 @@ namespace BlueCrystal.Combat
         /// <summary>Flat regen value while on cooldown</summary>
         public int RegenFlat;
 
+        /// <summary>The action it takes (VoL §5): "Standard", "Move" or "Simple" (once per round). AbilityDef &lt;action&gt;.</summary>
+        public string Action = "Standard";
+        public bool   IsSimple => Action == "Simple";
+        public bool   IsMoveAction => Action == "Move";
+
+        /// <summary>While this is on cooldown, its user may push any target it hits with an attack N spaces (Expertise).</summary>
+        public int PushOnHitWhileOnCooldown;
+
         /// <summary>Vulnerability value applied to target</summary>
         public int VulnerabilityAmount;
 
