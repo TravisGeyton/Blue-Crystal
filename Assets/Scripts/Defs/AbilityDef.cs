@@ -32,6 +32,8 @@ namespace BlueCrystal.Defs
         public static readonly string[] AttackKinds = { "Melee", "Ranged", "Close" };
         /// <summary>The action an ability takes (VoL §5): Standard (default), Move or Simple (once per round).</summary>
         public static readonly string[] Actions     = { "Standard", "Move", "Simple" };
+        /// <summary>How a condition an ability applies ends (pass 8b). "Your" = the user's turns; "Targets" = the affected creature's.</summary>
+        public static readonly string[] Ends        = { "SaveEnds", "EndOfYourNextTurn", "StartOfYourNextTurn", "EndOfTargetsNextTurn", "EndOfEncounter" };
 
         static readonly HashSet<string> Known = new HashSet<string>
         {
@@ -46,12 +48,17 @@ namespace BlueCrystal.Defs
             "ongoingStat", "ongoingType", "regenStat", "regenFlat", "vulnerability", "vulnerabilityType",
             "pushOnHitWhileOnCooldown", "hitsAllies", "allyTarget", "resetsDefiance", "saveBonus", "saveBonusAgainst",
             "weaponDamageType", "weaponMissDamageStat", "weaponCritBonus",
+            "conditionEnds", "conditionValueStat", "conditionValueDivisor",
+            "selfCondition", "selfConditionValue", "selfConditionEnds", "teleport",
+            "areaBurst", "damageCentreOnly", "zone", "zonePull", "zoneCondition",
+            "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds",
             "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
         };
 
         static readonly HashSet<string> PassiveOnly = new HashSet<string>
             { "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
-              "weaponDamageType", "weaponMissDamageStat", "weaponCritBonus", "saveBonus", "saveBonusAgainst" };
+              "weaponDamageType", "weaponMissDamageStat", "weaponCritBonus", "saveBonus", "saveBonusAgainst",
+              "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds" };
 
         // ── Placement ─────────────────────────────────────────────────────────
         /// <summary>The tree: a race for racial abilities (Lycopex), else the slot tree (TwoHanded).</summary>
@@ -120,6 +127,32 @@ namespace BlueCrystal.Defs
         public bool   allyTarget;
         /// <summary>The target's Defiance cooldown resets to 0 (the sheet's "regains the use of their Second Wind"; Defiance replaced Second Wind, VoL §8).</summary>
         public bool   resetsDefiance;
+
+        /// <summary>How &lt;condition&gt; ends (Ends; default SaveEnds) and its magnitude: ceil(the user's conditionValueStat ÷ conditionValueDivisor).</summary>
+        public string conditionEnds = "SaveEnds", conditionValueStat = "";
+        public int    conditionValueDivisor = 1;
+        /// <summary>A condition the user gains when it uses the ability (Fold Space: "AD Bonus" 2 until the end of your next turn).</summary>
+        public string selfCondition = "", selfConditionEnds = "EndOfYourNextTurn";
+        public int    selfConditionValue;
+        /// <summary>The user teleports up to N spaces (no Opportunity Attacks, VoL §5).</summary>
+        public int    teleport;
+        /// <summary>Area Burst N: a burst of radius N centred on a square within &lt;range&gt; (Black Hole). The AI centres it on an enemy.</summary>
+        public int    areaBurst;
+        /// <summary>Only the creature in the centre square takes the damage; the conditions and forced movement (toward the centre) take every creature in the burst.</summary>
+        public bool   damageCentreOnly;
+        /// <summary>
+        /// The area stays as a zone while the user sustains it (Concentration, Combat GDD §8.8: a Move Action each turn, one at a
+        /// time; the cooldown starts when it ends). At the start of each enemy's turn in it: pulled zonePull toward the centre
+        /// and gains zoneCondition until the end of that turn.
+        /// </summary>
+        public bool   zone;
+        public int    zonePull;
+        public string zoneCondition = "";
+        /// <summary>Passive: the range of all the user's attacks (melee and ranged; not close areas) increases by N (Wormhole).</summary>
+        public int    rangeBonus;
+        /// <summary>Passive vulnerableOnHit applies on a miss too ("whenever you attack"); vulnerableEnds is its duration (Ends).</summary>
+        public bool   vulnerableOnMissToo;
+        public string vulnerableEnds = "SaveEnds";
 
         // ── Passive ───────────────────────────────────────────────────────────
         public int adBonus, reflexBonus;
@@ -199,6 +232,32 @@ namespace BlueCrystal.Defs
             pushOnHitWhileOnCooldown = ReadInt(xml, "pushOnHitWhileOnCooldown");
             hitsAllies     = ReadStrictBool(xml, "hitsAllies", where);
             allyTarget     = ReadStrictBool(xml, "allyTarget", where);
+            conditionEnds  = OneOf(ReadString(xml, "conditionEnds", "SaveEnds"), Ends, "conditionEnds", where);
+            conditionValueStat    = Stat(ReadString(xml, "conditionValueStat"), where);
+            conditionValueDivisor = ReadInt(xml, "conditionValueDivisor", 1);
+            selfCondition      = ReadString(xml, "selfCondition");
+            selfConditionValue = ReadInt(xml, "selfConditionValue");
+            selfConditionEnds  = OneOf(ReadString(xml, "selfConditionEnds", "EndOfYourNextTurn"), Ends, "selfConditionEnds", where);
+            teleport       = ReadInt(xml, "teleport");
+            areaBurst      = ReadInt(xml, "areaBurst");
+            damageCentreOnly = ReadStrictBool(xml, "damageCentreOnly", where);
+            zone           = ReadStrictBool(xml, "zone", where);
+            zonePull       = ReadInt(xml, "zonePull");
+            zoneCondition  = ReadString(xml, "zoneCondition");
+            rangeBonus     = ReadInt(xml, "rangeBonus");
+            vulnerableOnMissToo = ReadStrictBool(xml, "vulnerableOnMissToo", where);
+            vulnerableEnds = OneOf(ReadString(xml, "vulnerableEnds", "SaveEnds"), Ends, "vulnerableEnds", where);
+            if (conditionValueDivisor < 1) throw new System.FormatException($"{where}: <conditionValueDivisor> is 1 or more");
+            if ((conditionValueStat != "" || conditionEnds != "SaveEnds") && condition == "")
+                throw new System.FormatException($"{where}: <conditionEnds> / <conditionValueStat> need a <condition>");
+            if (areaBurst > 0 && (burst > 0 || blast > 0 || line > 0 || range < 1))
+                throw new System.FormatException($"{where}: <areaBurst> is the only area, and needs a <range>");
+            if ((damageCentreOnly || zone) && areaBurst == 0)
+                throw new System.FormatException($"{where}: <damageCentreOnly> / <zone> are for an <areaBurst>");
+            if ((zonePull > 0 || zoneCondition != "") && !zone)
+                throw new System.FormatException($"{where}: <zonePull> / <zoneCondition> need <zone>");
+            if (teleport > 0 && !selfUtility)
+                throw new System.FormatException($"{where}: <teleport> is a <selfUtility> effect");
             resetsDefiance = ReadStrictBool(xml, "resetsDefiance", where);
             saveBonus      = ReadInt(xml, "saveBonus");
             var sba        = ReadString(xml, "saveBonusAgainst");

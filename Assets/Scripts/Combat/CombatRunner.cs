@@ -51,6 +51,8 @@ namespace BlueCrystal.Combat
         private bool            _initDirty;
         /// <summary>Creatures that have made their one Opportunity Attack during the current turn.</summary>
         private readonly HashSet<Combatant> _oaUsedThisTurn = new HashSet<Combatant>();
+        /// <summary>Sustained zones in play (AbilityDef zone; Black Hole).</summary>
+        private readonly List<Zone> _zones = new List<Zone>();
         /// <summary>The acting creature's budget this turn (null on a Downed turn).</summary>
         private TurnBudget      _turn;
         /// <summary>Spaces the acting PC has moved this turn, and whether its Lose-a-leg/Broken-leg save was rolled.</summary>
@@ -168,6 +170,7 @@ namespace BlueCrystal.Combat
                                            enemies, all));
 
                 _cur.Combatants = all.Select(CombatantResult.From).ToList();
+                foreach (var z in _zones.ToList()) EndZone(z, "the encounter ends");
 
                 // Between encounters the party keeps current PD, Rallies and cooldowns
                 // (attrition is the point; a CD 10 outlasts an encounter — VoL §6).
@@ -346,6 +349,9 @@ namespace BlueCrystal.Combat
                         _log.LogStatus($"    {x.Name}: {cond} ends (start of {c.Name}'s turn)");
                     }
                 }
+
+            ZoneStartOfTurn(c);
+            if (!c.IsAlive) return;
 
             // Ongoing N [type]: N damage of that type at the start of the turn; resistance applies to
             // each tick; save ends. One per type (highest wins), different types stack (VoL §7).
@@ -549,7 +555,7 @@ namespace BlueCrystal.Combat
                            List<Combatant> allies, List<Combatant> foes, TurnBudget turn,
                            System.Func<List<Combatant>, Combatant> pickInReach)
         {
-            int reach = ability.Reach;
+            int reach = ReachOf(actor, ability);
 
             // Prone: stand first — unless Dazed with its one action better spent attacking from the ground
             if (actor.HasCondition("Prone") && (turn.Actions >= 2 || !InReach(actor, target, reach)))
@@ -637,7 +643,7 @@ namespace BlueCrystal.Combat
                               .Where(a => !a.IsSelfUtility && a.HasDamageLine && a.Action == "Standard").ToList();
             CombatAbility bestAb = null; Combatant bestT = null; int bestDmg = 0;
             foreach (var ab in usable)
-                foreach (var f in foes.Where(f => f.IsAlive && !f.IsDowned && _grid.IsOnGrid(f) && InReach(actor, f, ab.Reach)))
+                foreach (var f in foes.Where(f => f.IsAlive && !f.IsDowned && _grid.IsOnGrid(f) && InReach(actor, f, ReachOf(actor, ab))))
                 {
                     int dmg = AverageDamage(actor, ab, f);
                     if (dmg >= f.CurrentPD + f.Shielding && dmg > bestDmg) { bestAb = ab; bestT = f; bestDmg = dmg; }
@@ -783,7 +789,21 @@ namespace BlueCrystal.Combat
         {
             var turn = NewTurn(actor);
             if (!InjuryTurnStart(actor, turn)) yield break;   // Injury Table start-of-turn saves, Catatonic
-            if (!TurnPrelude(actor, turn)) yield break;
+            if (!TurnPrelude(actor, turn)) { foreach (var z in _zones.Where(z => z.Owner == actor).ToList()) EndZone(z, $"{actor.Name} can't take a Move Action"); yield break; }
+            SustainZones(actor, turn);
+
+            // Move-action teleport (AbilityDef action Move + teleport: Fold Space) when adjacent to a standing enemy (sim tactics)
+            if (turn.CanUseMove && turn.FearedOf == null && !actor.HasCondition("Prone") &&
+                _grid.GetAdjacentTo(actor).Any(o => o.IsPlayerCharacter != actor.IsPlayerCharacter && o.IsAlive && !o.IsDowned))
+            {
+                var tp = actor.CooldownAbilities.Concat(actor.AtWills).FirstOrDefault(a => a.IsMoveAction && a.Teleport > 0 && !a.IsOnCooldown);
+                if (tp != null)
+                {
+                    turn.SpendMove();
+                    _log.LogStatus($"    [MOVE ACTION] {actor.Name}: {tp.Name}");
+                    yield return Run(ApplySelfUtility(actor, tp));
+                }
+            }
 
             // Paranoia / Berserk failed: attack the nearest creature, ally or not (Injury Table rows 56, 58)
             if (turn.AttackNearest)
@@ -810,7 +830,7 @@ namespace BlueCrystal.Combat
             {
                 var near0 = _grid.GetNearest(actor, enemies.Where(e => e.IsAlive && !e.IsDowned).ToList());
                 var simple = actor.CooldownAbilities.Concat(actor.AtWills).FirstOrDefault(a => a.IsSimple && !a.IsOnCooldown && SimpleWorthUsing(actor, a) &&
-                                                                                           (a.IsSelfUtility || (near0 != null && InReach(actor, near0, a.Reach))));
+                                                                                           (a.IsSelfUtility || (near0 != null && InReach(actor, near0, ReachOf(actor, a)))));
                 if (simple != null)
                 {
                     turn.SpendSimple();
@@ -1056,6 +1076,23 @@ namespace BlueCrystal.Combat
                     : $"    [{shape}] no room for it");
             }
 
+            // Area Burst N within range (Black Hole): the AI centres it on an enemy within reach, the one whose burst holds the
+            // most enemies (ties: the chosen target). The attack roll is against the creature in the centre.
+            GridPosition? centre = null;
+            if (ability.AreaBurst > 0)
+            {
+                bool Foe(Combatant c) => c.IsAlive && c.IsPlayerCharacter != attacker.IsPlayerCharacter && !Ignores(attacker, c);
+                int reach = ReachOf(attacker, ability);
+                var best = _all.Where(c => Foe(c) && _grid.IsOnGrid(c) && InReach(attacker, c, reach))
+                               .OrderByDescending(c => _grid.GetBurst(_grid.GetPosition(c), ability.AreaBurst).Count(Foe))
+                               .ThenBy(c => c == target ? 0 : 1).FirstOrDefault() ?? target;
+                target = best;
+                centre = _grid.GetPosition(target);
+                area = _grid.GetBurst(centre.Value, ability.AreaBurst).Where(Foe).ToList();
+                area.Remove(target); area.Insert(0, target);
+                _log.LogStatus($"    [AREA BURST {ability.AreaBurst}] centred on {target.Name} {centre.Value}: {string.Join(", ", area.Select(c => c.Name))}");
+            }
+
             // Attacking ends DEFEND at once (VoL §5)
             if (attacker.HasCondition("Defending"))
             {
@@ -1144,17 +1181,17 @@ namespace BlueCrystal.Combat
                                        (burstTargets.Any(c => c.IsPlayerCharacter == attacker.IsPlayerCharacter) ? " (allies too: all creatures in the burst)" : ""));
                 }
 
-                // Close Blast / Line: everyone the area holds (chosen before the roll)
+                // Close Blast / Line / Area Burst: everyone the area holds (chosen before the roll)
                 if (area != null && area.Count > 1)
                 {
                     targets = area.ToList();
-                    _log.LogStatus($"    [{(ability.BlastSize > 0 ? "BLAST" : "LINE")}] Also hitting {area.Count - 1} additional target(s)!");
+                    _log.LogStatus($"    [{(ability.BlastSize > 0 ? "BLAST" : ability.LineLength > 0 ? "LINE" : "AREA BURST")}] Also hitting {area.Count - 1} additional target(s)!");
                 }
 
                 // "One or two creatures" (MaxTargets): more enemies within the ability's reach
                 if (ability.MaxTargets > 1)
                 {
-                    var more = _grid.GetWithin(attacker, ability.Reach)
+                    var more = _grid.GetWithin(attacker, ReachOf(attacker, ability))
                         .Where(c => c != target && c.IsAlive && c.IsPlayerCharacter != attacker.IsPlayerCharacter && !Ignores(attacker, c))
                         .Take(ability.MaxTargets - 1).ToList();
                     foreach (var m in more)
@@ -1168,7 +1205,7 @@ namespace BlueCrystal.Combat
                 foreach (var t in targets)
                 {
                     if (!t.IsAlive) continue;
-                    if (ability.HasDamageLine)
+                    if (ability.HasDamageLine && (!ability.DamageCentreOnly || t == target))
                     {
                     // A crit deals the maximum possible damage: every die at max, plus modifiers
                     int dmg = RollDamage(attacker, ability, max: isCrit && t == target);
@@ -1182,15 +1219,13 @@ namespace BlueCrystal.Combat
 
                     if (!string.IsNullOrEmpty(ability.ConditionApplied) && t.IsAlive)
                     {
-                        // MoxiePenalty stores 1+INT as its value so GetDefense can subtract it
-                        int condValue = ability.ConditionApplied == "MoxiePenalty"
-                            ? 1 + GetStat(attacker, "INT")
-                            : 0;
-                        var applied = ApplyCondition(t, ability.ConditionApplied, ability.ConditionEnds, attacker, condValue);
-                        string displayName = (ability.ConditionApplied == "MoxiePenalty"
-                            ? $"Moxie Penalty -{condValue}"
-                            : ability.ConditionApplied) + EndText(applied);
-                        _log.LogCondition(t.Name, displayName);
+                        // Magnitude: ceil(stat ÷ divisor) (Darkness of the Void: ceil(INT ÷ 3), VOL_RULES §12)
+                        int condValue = string.IsNullOrEmpty(ability.ConditionValueStat) ? 0
+                            : (GetStat(attacker, ability.ConditionValueStat) + ability.ConditionValueDivisor - 1) / ability.ConditionValueDivisor;
+                        var applied = string.IsNullOrEmpty(ability.ConditionEndsDef)
+                            ? ApplyCondition(t, ability.ConditionApplied, ability.ConditionEnds, attacker, condValue)
+                            : ApplyConditionDef(t, ability.ConditionApplied, ability.ConditionEndsDef, attacker, condValue);
+                        _log.LogCondition(t.Name, applied + EndText(applied));
                     }
 
                     if ((!string.IsNullOrEmpty(ability.OngoingDamageStat) || ability.OngoingDamageFlat > 0) && t.IsAlive)
@@ -1203,15 +1238,7 @@ namespace BlueCrystal.Combat
                         ApplyCondition(t, $"Ongoing {ot}", ConditionEnd.SaveEnds, attacker, ongoingAmt);
                     }
 
-                    if (attacker.VulnerableOnHit > 0 && t.IsAlive)
-                    {
-                        // Passive Vulnerable on any target hit (Skarrix, VOL_RULES §12): after this hit's
-                        // damage, so it boosts the next one; highest-wins (§4); save ends
-                        string vt = string.IsNullOrEmpty(attacker.VulnerableOnHitType) ? DamageMath.All : attacker.VulnerableOnHitType;
-                        var applied = ApplyCondition(t, $"Vulnerable {vt}", ConditionEnd.SaveEnds, attacker, attacker.VulnerableOnHit);
-                        Count($"Vulnerable on hit: {attacker.Name}");
-                        _log.LogCondition(t.Name, $"Vulnerable {applied.Value} {vt}{EndText(applied)} — passive");
-                    }
+                    if (attacker.VulnerableOnHit > 0 && t.IsAlive) PassiveVulnerable(attacker, t);
 
                     if (ability.VulnerabilityAmount > 0 && t.IsAlive)
                     {
@@ -1222,7 +1249,7 @@ namespace BlueCrystal.Combat
                     }
 
                     if (!string.IsNullOrEmpty(ability.ForcedMovement) && t.IsAlive)
-                        ForcedMovement(attacker, t, ability.ForcedMovement, ability.Name);
+                        ForcedMovement(attacker, t, ability.ForcedMovement, ability.Name, centre);
                     else if (t.IsAlive && !t.IsDowned)
                     {
                         // "While on cooldown, you may push any target hit by an attack N" (Expertise): the AI always pushes
@@ -1277,6 +1304,13 @@ namespace BlueCrystal.Combat
                 _log.LogMiss(attacker.Name, target.Name, ability.Name,
                             d20, atkVal, bonus, total, def, defName);
 
+                // "Whenever you attack an enemy" (VulnerableOnMissToo): the passive Vulnerable lands on a miss too, on everyone attacked
+                if (attacker.VulnerableOnHit > 0 && attacker.VulnerableOnMissToo)
+                    foreach (var t in (area ?? new List<Combatant> { target }).Concat(ability.BurstRadius > 0
+                                 ? _grid.GetCloseBurst(attacker, ability.BurstRadius).Where(c => c != target && c.IsPlayerCharacter != attacker.IsPlayerCharacter)
+                                 : Enumerable.Empty<Combatant>()).Distinct().ToList())
+                        if (t.IsAlive) PassiveVulnerable(attacker, t);
+
                 // Miss damage: MissDamage + the attacker's MissDamageStat (Unavoidable Blow: Miss: [POW] dmg),
                 // or a "when you miss with a [type] weapon you still deal [stat] dmg" passive (Crushing) — the
                 // higher of the two, not both (RULES_GAP: RULING NEEDED on whether they stack).
@@ -1297,8 +1331,20 @@ namespace BlueCrystal.Combat
             // Engage (VoL §7): using the ability Engages the target, hit or miss (Prey)
             if (ability.Engages && target.IsAlive && !target.IsDowned) EngageTarget(attacker, target);
 
-            // Tick cooldown after use
-            ability.Use();
+            // The user's own condition on use (hit or miss)
+            if (!string.IsNullOrEmpty(ability.SelfCondition)) GainSelfCondition(attacker, ability);
+
+            // Tick cooldown after use — a zone's cooldown starts only when the user stops sustaining it (Combat GDD §8.8).
+            // The zone is the Special, so it starts on a hit or a miss.
+            if (ability.Zone && centre != null && attacker.IsAlive && !attacker.IsDowned)
+            {
+                var z = new Zone { Owner = attacker, Ability = ability, Centre = centre.Value, Radius = ability.AreaBurst };
+                _zones.Add(z);
+                ability.Sustaining = true;
+                Count($"Zone: {ability.Name}");
+                _log.LogStatus($"    [ZONE] {ability.Name}: burst {z.Radius} at {z.Centre} while {attacker.Name} sustains it (Move Action each turn; cooldown starts when it ends)");
+            }
+            else ability.Use();
             // Regen while on cooldown (hit or miss) — applied at the start of each of the attacker's turns (StartOfTurn)
             if (!string.IsNullOrEmpty(ability.RegenStat) || ability.RegenFlat > 0)
                 _log.LogStatus($"    {attacker.Name} has Regeneration {(ability.RegenFlat > 0 ? ability.RegenFlat : GetStat(attacker, ability.RegenStat))} while {ability.Name} is on cooldown.");
@@ -1313,17 +1359,17 @@ namespace BlueCrystal.Combat
         /// Forced movement from `attacker` on `t`: "Push1", "Pull2", "Slide1", "Push 2" — type, then spaces (default 1).
         /// Restrained creatures can't be moved; Carapace Brace shortens it; a blocked move is a collision (VoL §5).
         /// </summary>
-        void ForcedMovement(Combatant attacker, Combatant t, string what, string source)
+        void ForcedMovement(Combatant attacker, Combatant t, string what, string source, GridPosition? from = null)
         {
             var fm = System.Text.RegularExpressions.Regex.Match(what.Trim(), @"^(Push|Pull|Slide)\s*(\d*)$");
             if (!fm.Success) throw new System.FormatException($"Bad forced movement '{what}' on {source}");
             string mt  = fm.Groups[1].Value;
             int spaces = fm.Groups[2].Value.Length > 0 ? int.Parse(fm.Groups[2].Value) : 1;
-            var src = _grid.GetPosition(attacker);
+            var src = from ?? _grid.GetPosition(attacker);
             if (!t.HasCondition("Restrained")) spaces = Mathf.Max(0, spaces - ForcedMoveReduction(t, attacker));
             int moved = 0, prevented = 0; Combatant blocker = null;
             if (spaces > 0) moved = _grid.ForcedMove(t, src, mt, spaces, out prevented, out blocker);
-            if (moved > 0) _log.LogStatus($"    {t.Name} {(mt == "Slide" ? "slid" : mt.ToLower() + "ed")} {moved} space(s).");
+            if (moved > 0) _log.LogStatus($"    {t.Name} {(mt == "Slide" ? "slid" : mt.ToLower() + "ed")} {moved} space(s)" + (from != null ? $" toward {src}." : "."));
             else if (t.HasCondition("Restrained")) _log.LogStatus($"    {t.Name} is Restrained: can't be force-moved.");
             if (prevented > 0) Collision(t, blocker, prevented, attacker);
         }
@@ -1400,6 +1446,108 @@ namespace BlueCrystal.Combat
         bool SimpleWorthUsing(Combatant actor, CombatAbility a)
             => string.IsNullOrEmpty(a.ShieldingStat) || actor.Shielding < GetStat(actor, a.ShieldingStat) + 12;
 
+        /// <summary>A typed save's penalty from a "&lt;type&gt; Save Penalty" condition (Darkness of the Void: Moxie saves).</summary>
+        static int SavePenalty(Combatant c, string saveType)
+            => string.IsNullOrEmpty(saveType) ? 0 : c.GetCondition($"{saveType} Save Penalty")?.Value ?? 0;
+
+        /// <summary>Melee and ranged reach plus the user's passive range bonus (Wormhole); close areas and utilities keep theirs.</summary>
+        int ReachOf(Combatant user, CombatAbility ab)
+            => ab.Reach + (user.RangeBonus > 0 && !ab.IsSelfUtility && !ab.AllyTarget && ab.BurstRadius == 0 && ab.BlastSize == 0 &&
+                           ab.LineLength == 0 && ab.Kind != AttackKind.Close ? user.RangeBonus : 0);
+
+        /// <summary>Apply a condition whose duration is an AbilityDef Ends value ("Your" = the source's turns, "Targets" = the target's).</summary>
+        ActiveCondition ApplyConditionDef(Combatant target, string name, string ends, Combatant source, int value = 0)
+        {
+            if (ends == "EndOfTargetsNextTurn")
+            {
+                if (name == "Prone") return ApplyCondition(target, name, ConditionEnd.UntilStand, source, value);
+                var c = target.AddCondition(new ActiveCondition { Name = name, Value = value, Ends = ConditionEnd.EndOfTurn, Source = source,
+                                                                  TimedBy = target, SkipNextBoundary = target == _actor });
+                return c;
+            }
+            var e = ends switch
+            {
+                "EndOfYourNextTurn"   => ConditionEnd.EndOfTurn,
+                "StartOfYourNextTurn" => ConditionEnd.StartOfTurn,
+                "EndOfEncounter"      => ConditionEnd.EndOfEncounter,
+                _                     => ConditionEnd.SaveEnds,
+            };
+            return ApplyCondition(target, name, e, source, value);
+        }
+
+        /// <summary>The user's own condition from an ability (Fold Space: AD Bonus 2 until the end of your next turn).</summary>
+        void GainSelfCondition(Combatant user, CombatAbility ab)
+        {
+            var c = ApplyConditionDef(user, ab.SelfCondition, ab.SelfConditionEnds ?? "EndOfYourNextTurn", user, ab.SelfConditionValue);
+            _log.LogCondition(user.Name, c + EndText(c));
+            _log.UpdateCombatant(user);
+        }
+
+        /// <summary>The attacker's passive Vulnerable on `t` (Alternate Dimensional Knowledge: 5 Void until the end of your next turn,
+        /// VOL_RULES §12), after this attack's damage; highest wins (§4).</summary>
+        void PassiveVulnerable(Combatant attacker, Combatant t)
+        {
+            string vt = string.IsNullOrEmpty(attacker.VulnerableOnHitType) ? DamageMath.All : attacker.VulnerableOnHitType;
+            var applied = ApplyConditionDef(t, $"Vulnerable {vt}", attacker.VulnerableEnds, attacker, attacker.VulnerableOnHit);
+            Count($"Vulnerable on attack: {attacker.Name}");
+            _log.LogCondition(t.Name, $"Vulnerable {applied.Value} {vt}{EndText(applied)} — passive");
+        }
+
+        // ── Zones and Concentration (Combat GDD §8.8; Black Hole, VOL_RULES §12) ──────────
+
+        class Zone
+        {
+            public Combatant     Owner;
+            public CombatAbility Ability;
+            public GridPosition  Centre;
+            public int           Radius;
+        }
+
+        /// <summary>At the start of `c`'s turn: each enemy zone it is inside pulls it toward the centre and applies its condition
+        /// until the end of this turn. A zone whose owner is Downed, Stunned or dead ends (it can't concentrate).</summary>
+        void ZoneStartOfTurn(Combatant c)
+        {
+            foreach (var z in _zones.ToList())
+            {
+                if (!z.Owner.IsAlive || z.Owner.IsDowned || z.Owner.HasCondition("Stunned"))
+                { EndZone(z, $"{z.Owner.Name} can't concentrate"); continue; }
+                if (c.IsPlayerCharacter == z.Owner.IsPlayerCharacter || c.IsDowned || !_grid.TryGetPosition(c, out var at) ||
+                    at.DistanceTo(z.Centre) > z.Radius) continue;
+                Count($"Zone tick: {z.Ability.Name}");
+                _log.LogStatus($"    [ZONE] {c.Name} starts its turn in {z.Owner.Name}'s {z.Ability.Name}");
+                if (z.Ability.ZonePull > 0) ForcedMovement(z.Owner, c, $"Pull{z.Ability.ZonePull}", z.Ability.Name, z.Centre);
+                if (!c.IsAlive) return;
+                if (!string.IsNullOrEmpty(z.Ability.ZoneCondition))
+                {
+                    var cond = c.AddCondition(new ActiveCondition { Name = z.Ability.ZoneCondition, Ends = ConditionEnd.EndOfTurn, TimedBy = c, Source = z.Owner });
+                    _log.LogCondition(c.Name, cond + " (until the end of its turn, no save)");
+                }
+            }
+        }
+
+        /// <summary>The owner sustains each of its zones with its Move Action (or its Standard as a Move) while an enemy is inside;
+        /// otherwise it stops concentrating and the cooldown starts. Moving the centre with a Standard is not used by the AI.</summary>
+        void SustainZones(Combatant actor, TurnBudget turn)
+        {
+            foreach (var z in _zones.Where(z => z.Owner == actor).ToList())
+            {
+                bool worth = _all.Any(o => o.IsAlive && !o.IsDowned && o.IsPlayerCharacter != actor.IsPlayerCharacter &&
+                                           _grid.TryGetPosition(o, out var p) && p.DistanceTo(z.Centre) <= z.Radius);
+                if (!worth) { EndZone(z, "no enemy is inside"); continue; }
+                if (turn.CanUseMove)          { turn.SpendMove();     _log.LogStatus($"    [SUSTAIN] {actor.Name} sustains {z.Ability.Name} (Move Action)"); }
+                else if (turn.CanUseStandard) { turn.SpendStandard(); _log.LogStatus($"    [SUSTAIN] {actor.Name} sustains {z.Ability.Name} (Standard Action as a Move)"); }
+                else EndZone(z, $"{actor.Name} has no Move Action");
+            }
+        }
+
+        void EndZone(Zone z, string why)
+        {
+            if (!_zones.Remove(z)) return;
+            z.Ability.Sustaining = false;
+            z.Ability.Use();
+            _log.LogStatus($"    [ZONE] {z.Ability.Name} ends ({why}); its cooldown starts ({z.Ability.CurrentCooldown})");
+        }
+
         /// <summary>The type of an ongoing damage that states none ("ongoing [CUN] dmg"): untyped, never resisted.</summary>
         const string Untyped = "untyped";
 
@@ -1456,6 +1604,30 @@ namespace BlueCrystal.Combat
                 _log.LogRally(actor.Name, h);
                 _log.UpdateCombatant(actor);
             }
+
+            // Teleport up to N (no Opportunity Attacks, VoL §5): the AI goes to the free square that is farthest from the
+            // nearest standing enemy (ties: nearer where it stands) — sim tactics
+            if (ability.Teleport > 0 && _grid.TryGetPosition(actor, out var from))
+            {
+                var foes = _all.Where(o => o.IsAlive && !o.IsDowned && o.IsPlayerCharacter != actor.IsPlayerCharacter && _grid.IsOnGrid(o))
+                               .Select(o => _grid.GetPosition(o)).ToList();
+                GridPosition best = from; int bestScore = foes.Count == 0 ? 0 : foes.Min(f => f.DistanceTo(from));
+                for (int dx = -ability.Teleport; dx <= ability.Teleport; dx++)
+                for (int dy = -ability.Teleport; dy <= ability.Teleport; dy++)
+                {
+                    var p = new GridPosition(from.X + dx, from.Y + dy);
+                    if (!_grid.IsInBounds(p) || _grid.IsOccupied(p)) continue;
+                    int score = foes.Count == 0 ? 0 : foes.Min(f => f.DistanceTo(p));
+                    if (score > bestScore || (score == bestScore && p.DistanceTo(from) < best.DistanceTo(from) && best != from)) { best = p; bestScore = score; }
+                }
+                if (best != from && _grid.Place(actor, best))
+                {
+                    _log.LogStatus($"    {actor.Name} teleports {from} -> {best} (no opportunity attacks)");
+                    Visual?.UpdateToken(actor);
+                }
+                else _log.LogStatus($"    {actor.Name} has nowhere better to teleport");
+            }
+            if (!string.IsNullOrEmpty(ability.SelfCondition)) GainSelfCondition(actor, ability);
 
             // Regain PD = Rally value without spending a Rally (Triage: <healRallyValue>)
             if (ability.HealsRallyValue)
@@ -1891,8 +2063,9 @@ namespace BlueCrystal.Combat
         /// <summary>Easy Prey / Finish It: the monster saves (Moxie, d20 11+ with its tier bonus) or spends its next action attacking `pc`.</summary>
         void ForceAttack(Combatant monster, Combatant pc, string why)
         {
-            bool ok = Combatant.RollSave(out int roll, monster.SaveBonus);
-            string sb = monster.SaveBonus != 0 ? $" + {monster.SaveBonus}" : "";
+            int pen = SavePenalty(monster, "Moxie");   // Darkness of the Void (VOL_RULES §12)
+            bool ok = Combatant.RollSave(out int roll, monster.SaveBonus - pen);
+            string sb = (monster.SaveBonus != 0 ? $" + {monster.SaveBonus}" : "") + (pen != 0 ? $" - {pen} (Moxie Save Penalty)" : "");
             _log.LogStatus($"      [{why.ToUpper()}] {monster.Name} Moxie save d20({roll}){sb} -> " +
                            (ok ? "saved" : $"fails: its next action is an attack on {pc.Name}"));
             if (!ok) monster.ForcedTarget = pc;
@@ -1954,6 +2127,8 @@ namespace BlueCrystal.Combat
             int mod = 0;
             if (type == "Moxie")
                 foreach (var i in c.Injuries.Where(i => i.Def.moxieSaveMod != 0)) { mod += i.Def.moxieSaveMod; why.Add($"{i.Def.label} {i.Def.moxieSaveMod}"); }
+            int typedPen = SavePenalty(c, type);
+            if (typedPen != 0) { mod -= typedPen; why.Add($"{type} Save Penalty -{typedPen}"); }
             if (vsProne)
                 foreach (var i in c.Injuries.Where(i => i.Def.proneSaveMod != 0)) { mod += i.Def.proneSaveMod; why.Add($"{i.Def.label} {i.Def.proneSaveMod}"); }
             mod += SaveBoon(c, why);
@@ -2236,12 +2411,8 @@ namespace BlueCrystal.Combat
                 _        => c.AD
             };
 
-            // Apply MoxiePenalty condition — Darkness of the Void debuff
-            if (d == "Moxie")
-            {
-                var penalty = c.Conditions.FirstOrDefault(x => x.Name == "MoxiePenalty");
-                if (penalty != null) baseVal -= penalty.Value;
-            }
+            // "<Defense> Bonus" conditions (Fold Space: AD Bonus 2 until the end of your next turn)
+            baseVal += c.GetCondition($"{d} Bonus")?.Value ?? 0;
 
             if (attacker != null && c.HasCondition("Prone") && !_grid.IsInMeleeRange(attacker, c, 1))
                 baseVal += 2;

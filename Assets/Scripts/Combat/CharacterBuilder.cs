@@ -82,7 +82,12 @@ namespace BlueCrystal.Combat
                 {
                     c.AD += a.adBonus; c.Reflex += a.reflexBonus;
                     foreach (var r in a.resistances) c.Resistances[r.Key] = r.Value;
-                    if (a.vulnerableOnHit > 0) { c.VulnerableOnHit = a.vulnerableOnHit; c.VulnerableOnHitType = a.vulnerableOnHitType; }
+                    if (a.vulnerableOnHit > 0)
+                    {
+                        c.VulnerableOnHit = a.vulnerableOnHit; c.VulnerableOnHitType = a.vulnerableOnHitType;
+                        c.VulnerableOnMissToo = a.vulnerableOnMissToo; c.VulnerableEnds = a.vulnerableEnds;
+                    }
+                    c.RangeBonus += a.rangeBonus;
                     if (a.saveBonus != 0) c.SaveBonuses.Add((a.saveBonus, a.saveBonusAgainst));
                     if (a.weaponDamageType != "") c.WeaponPassives.Add((a.weaponDamageType, a.weaponMissDamageStat, a.weaponCritBonus));
                 }
@@ -113,6 +118,10 @@ namespace BlueCrystal.Combat
             RegenStat = d.regenStat, RegenFlat = d.regenFlat, VulnerabilityAmount = d.vulnerability, VulnerabilityType = d.vulnerabilityType,
             Kind  = d.attackKind == "" ? AttackKind.Unspecified : (AttackKind)System.Enum.Parse(typeof(AttackKind), d.attackKind),
             Range = d.range, Action = d.action, PushOnHitWhileOnCooldown = d.pushOnHitWhileOnCooldown, HitsAllies = d.hitsAllies, AllyTarget = d.allyTarget, ResetsDefiance = d.resetsDefiance,
+            ConditionEndsDef = d.conditionEnds, ConditionValueStat = d.conditionValueStat, ConditionValueDivisor = d.conditionValueDivisor,
+            SelfCondition = d.selfCondition, SelfConditionValue = d.selfConditionValue, SelfConditionEnds = d.selfConditionEnds,
+            Teleport = d.teleport, AreaBurst = d.areaBurst, DamageCentreOnly = d.damageCentreOnly, Zone = d.zone,
+            ZonePull = d.zonePull, ZoneCondition = d.zoneCondition,
         };
 
         /// <summary>The numbers a PcDef's &lt;selfCheck&gt; lists, in PcDef.CheckFields order.</summary>

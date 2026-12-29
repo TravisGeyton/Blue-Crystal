@@ -57,6 +57,12 @@ namespace BlueCrystal.Combat
             => ab.UsesWeapon && Weapon != null ? WeaponPassives.Where(p => p.WeaponType == Weapon.damageType)
                                                : Enumerable.Empty<(string, string, int)>();
 
+        /// <summary>Passive: +N range to every melee and ranged attack (Wormhole).</summary>
+        public int RangeBonus;
+        /// <summary>Passive Vulnerable on attack: on a miss too ("whenever you attack"), and how it ends (AbilityDef Ends).</summary>
+        public bool   VulnerableOnMissToo;
+        public string VulnerableEnds = "SaveEnds";
+
         /// <summary>Passive save bonuses: +Bonus to saves against a condition named in Against (Healing passive).</summary>
         public List<(int Bonus, List<string> Against)> SaveBonuses = new List<(int, List<string>)>();
 
@@ -548,6 +554,22 @@ namespace BlueCrystal.Combat
         /// <summary>While this is on cooldown, its user may push any target it hits with an attack N spaces (Expertise).</summary>
         public int PushOnHitWhileOnCooldown;
 
+        /// <summary>How ConditionApplied ends, as AbilityDef conditionEnds (null = ConditionEnds, the older field), and its magnitude stat ÷ divisor (ceil).</summary>
+        public string ConditionEndsDef, ConditionValueStat;
+        public int    ConditionValueDivisor = 1;
+        /// <summary>The user gains this condition (value, AbilityDef Ends) when it uses the ability (Fold Space: AD Bonus 2).</summary>
+        public string SelfCondition, SelfConditionEnds;
+        public int    SelfConditionValue;
+        /// <summary>Self utility: teleport up to N spaces (no Opportunity Attacks).</summary>
+        public int    Teleport;
+        /// <summary>Area Burst N centred on a square within Range; DamageCentreOnly; Zone (sustained, ZonePull, ZoneCondition).</summary>
+        public int    AreaBurst;
+        public bool   DamageCentreOnly, Zone;
+        public int    ZonePull;
+        public string ZoneCondition;
+        /// <summary>A zone ability being sustained: unusable, and its cooldown has not started (Combat GDD §8.8).</summary>
+        public bool   Sustaining;
+
         /// <summary>No attack: its effects go to the user or one ally within Range (AbilityDef allyTarget).</summary>
         public bool AllyTarget;
         /// <summary>The target's Defiance cooldown resets (Battlefield Medicine).</summary>
@@ -574,7 +596,7 @@ namespace BlueCrystal.Combat
         /// <summary>For escalating cooldowns — how many times used this dungeon</summary>
         public int UseCount;
 
-        public bool IsOnCooldown => CurrentCooldown > 0;
+        public bool IsOnCooldown => CurrentCooldown > 0 || Sustaining;
 
         public void Use()
         {

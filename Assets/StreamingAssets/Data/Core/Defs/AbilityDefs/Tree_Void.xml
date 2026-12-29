@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Void tree (Skarrix, slot 1). Moved from CharacterBuilder.BuildSkarrix (pass 7, no behaviour change).
-  <description> is the ability text from D:\VoL\Void_v04.xlsx (pass 8a); "Code vs sheet" notes say where the sim does something else. Stated reach (RULES_GAP G10.1):
-  Darkness of the Void and Black Hole state no range — assumed ranged 10 like Voidblast.
+  <description> is the ability text from D:\VoL\Void_v04.xlsx (pass 8a); every ability does what it says (pass 8b) except
+  where a RULING NEEDED note says why not. Not here: the sheet's "Void – Alone" signature, Collapsing Star (out of scope,
+  RULES_GAP).
   Void is a STA tree (Travis, 2026-12-28): every Void attack rolls STA as the sheet says, whatever the
   PC's build. Skarrix (INT 15, STA 2) on it is a legitimate bad roll, not a gap (RULES_GAP pass 8a).
 -->
@@ -10,24 +11,29 @@
 
   <AbilityDef>
     <defName>Void_VoidStep</defName><label>Void Step</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): not implemented anywhere; treeLevel 0 because the sheet gives it no row. -->
+    <!-- RULING NEEDED (not implemented): Void Step has no text anywhere — the Void sheet only names it in Fold Space's Special
+         ("the Void Step base bonus if you also moved 3+ spaces this turn"). The description below is the old C# comment's
+         reading: how long does the +2 AD last, and is it +2? treeLevel 0 because the sheet gives it no row. -->
     <description>Base passive (no row on the Void sheet; Fold Space refers to it): +2 Active Defense when you move 3 or more spaces in a turn.</description>
     <tree>Void</tree><treeLevel>0</treeLevel><kind>Passive</kind>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Void_AlternateDimensional</defName><label>Alternate Dimensional</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): applied on a hit only, and save ends — not on every attack until the end of Skarrix's next turn. -->
+    <!-- Hit or miss, on every enemy attacked, until the end of your next turn (VOL_RULES §12).
+         RULING NEEDED (left as it was): does it land before the attack's damage (so every Void attack deals +5) or after it
+         (so it boosts the next one)? The sim applies it after the damage, as before. -->
     <description>Passive. Alternate Dimensional Knowledge: whenever you attack an enemy, that enemy gains Vulnerability 5 Void until the end of your next turn (VOL_RULES §12).</description>
     <tree>Void</tree><treeLevel>4</treeLevel><kind>Passive</kind>
     <vulnerableOnHit>5</vulnerableOnHit><vulnerableOnHitType>Void</vulnerableOnHitType>
+    <vulnerableOnMissToo>true</vulnerableOnMissToo><vulnerableEnds>EndOfYourNextTurn</vulnerableEnds>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Void_Wormhole</defName><label>Wormhole</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): no effect: ranges are not raised. -->
     <description>Passive. Wormhole: the range of all your attacks increases by 10 spaces, including melee attacks.</description>
     <tree>Void</tree><treeLevel>6</treeLevel><kind>Passive</kind>
+    <rangeBonus>10</rangeBonus>
   </AbilityDef>
 
   <AbilityDef>
@@ -41,26 +47,32 @@
 
   <AbilityDef>
     <defName>Void_DarknessOfTheVoid</defName><label>Darkness of the Void</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): "MoxiePenalty" lowers the target's Moxie defense by 1 + INT, save ends (RULES_GAP X.11) — not its Moxie saves by ceil(INT ÷ 3) until the end of Skarrix's next turn. -->
+    <!-- The sim's saves against conditions are untyped, so the penalty reaches only its typed Moxie saves (Injury Table rows,
+         Easy Prey / Finish It). -->
     <description>At Will. Void. Standard, Ranged 10, one creature. STA vs Reflex. Hit: 1d8 + STA Void dmg; the target takes a ceil(INT ÷ 3) penalty to all Moxie saves until the end of your next turn (VOL_RULES §12, RULED 2026-12-28; the sheet's 1 + INT is superseded).</description>
     <tree>Void</tree><treeLevel>2</treeLevel><kind>AtWill</kind><keywords>Void</keywords>
     <attackStat>STA</attackStat><targetDefense>Reflex</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d8</weaponDie><damageStat>STA</damageStat><damageType>Void</damageType>
-    <condition>MoxiePenalty</condition>
+    <condition>Moxie Save Penalty</condition><conditionValueStat>INT</conditionValueStat><conditionValueDivisor>3</conditionValueDivisor>
+    <conditionEnds>EndOfYourNextTurn</conditionEnds>
     <attackKind>Ranged</attackKind><range>10</range>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Void_FoldSpace</defName><label>Fold Space</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): no teleport and no AD: a self utility that spends the Standard Action and only logs. -->
+    <!-- The stacking clause waits on Void Step (RULING NEEDED there). AI: used when adjacent to a standing enemy, to the free
+         square farthest from the enemies (sim tactics). -->
     <description>Cooldown 3 Escalating. Void, Teleport. Move Action, self. Effect: teleport up to 5 spaces; gain +2 Active Defense until the end of your next turn. Special: this teleport does not provoke; the +2 AD stacks with Void Step if you also moved 3+ spaces this turn (VOL_RULES §12).</description>
     <tree>Void</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Void, Teleport</keywords>
-    <selfUtility>true</selfUtility>
+    <action>Move</action><selfUtility>true</selfUtility><teleport>5</teleport>
+    <selfCondition>AD Bonus</selfCondition><selfConditionValue>2</selfConditionValue><selfConditionEnds>EndOfYourNextTurn</selfConditionEnds>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Void_EntropicLeach</defName><label>Entropic Leach</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): on a hit the target takes 1d6 + INT Void, and Skarrix spends a Rally (the Rally value) and heals INT — the two amounts are not linked. -->
+    <!-- RULING NEEDED (left as it was): "the target loses PD equal to the amount you gained" — the Rally value + (1d6 + INT), or
+         only the 1d6 + INT "additional"? And if Skarrix is near full PD, is it what he could gain or what he actually gained?
+         The sim still does: the target takes 1d6 + INT Void; Skarrix spends a Rally (the Rally value) and heals INT. -->
     <description>Cooldown 5. Void. Standard, Ranged 20, one creature. STA vs Moxie. Hit: you Rally and gain 1d6 + INT additional PD; the target loses PD equal to the amount you gained, as Void dmg. Miss: no effect.</description>
     <tree>Void</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD5</cooldown><keywords>Void</keywords>
     <attackStat>STA</attackStat><targetDefense>Moxie</targetDefense>
@@ -71,12 +83,20 @@
 
   <AbilityDef>
     <defName>Void_BlackHole</defName><label>Black Hole</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): one ranged attack on a target plus every enemy within 5 of Skarrix (bursts centre on the attacker): 5d6 + INT to each, Slowed (save ends) and Pull 2 once, on a hit; no sustain, no centre-only damage, no pull each turn; the cooldown starts at once. -->
+    <!-- Area Burst 5 within 10 (+10 Wormhole), centred by the AI on the enemy whose burst holds the most enemies; one roll vs the
+         centre. Hit: the centre takes 5d6 + INT; everyone in the burst is Slowed and pulled 2 toward the centre. The zone (the
+         Special) starts hit or miss; sustained with a Move Action (VOL_RULES §12; Combat GDD §8.8); each enemy starting its
+         turn inside is pulled 2 and Slowed; the cooldown starts when it ends. AI: sustains while an enemy is inside; never
+         moves the centre (RULES_GAP).
+         RULING NEEDED (implemented as read): the Slowed has "no save" and no duration — the sim gives the Hit's Slowed until
+         the end of the target's next turn, and the zone's until the end of the turn it starts in. -->
     <description>Cooldown 10. Void. Standard, Area Burst 5 within 10 spaces, all enemies in the burst. STA vs Reflex. Hit: any enemy in the centre square takes 5d6 + INT Void dmg; every enemy in the burst is Slowed and pulled 2 spaces toward the centre (no save). Special: lasts while you sustain it with a Move Action each turn; at the start of each enemy's turn it is pulled 2 toward the centre and Slowed; a Standard Action moves the centre up to 1 space; the cooldown starts when you stop (VOL_RULES §12).</description>
     <tree>Void</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Void</keywords>
     <attackStat>STA</attackStat><targetDefense>Reflex</targetDefense>
     <weaponDice>5</weaponDice><weaponDie>d6</weaponDie><damageStat>INT</damageStat><damageType>Void</damageType>
-    <burst>5</burst><condition>Slowed</condition><forcedMovement>Pull2</forcedMovement>
+    <areaBurst>5</areaBurst><damageCentreOnly>true</damageCentreOnly>
+    <condition>Slowed</condition><conditionEnds>EndOfTargetsNextTurn</conditionEnds><forcedMovement>Pull2</forcedMovement>
+    <zone>true</zone><zonePull>2</zonePull><zoneCondition>Slowed</zoneCondition>
     <attackKind>Ranged</attackKind><range>10</range>
   </AbilityDef>
 
