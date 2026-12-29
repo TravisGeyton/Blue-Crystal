@@ -103,7 +103,7 @@ namespace BlueCrystal.Combat
             AttackStat = d.attackStat, AttackStat2 = d.attackStat2, TargetDefense = d.targetDefense, TargetDefense2 = d.targetDefense2,
             WeaponDieCount = d.weaponDice, WeaponDie = d.weaponDie, DamageStat = d.damageStat, DamageStat2 = d.damageStat2,
             DamageType = d.damageType, BonusDice = d.bonusDice, MissDamage = d.missDamage, MissDamageStat = d.missDamageStat,
-            HealsRallyValue = d.healRallyValue,
+            HealsRallyValue = d.healRallyValue, Engages = d.engages, OpportunityWhenEngagedMoves = d.opportunityWhenEngagedMoves,
             OngoingDamageStat = d.ongoingStat, OngoingDamageType = d.ongoingType,
             ConditionApplied = d.condition, ForcedMovement = d.forcedMovement, GrantsRally = d.grantsRally,
             SelfHealStat = d.selfHealStat, ShieldingStat = d.shieldingStat, IsSelfUtility = d.selfUtility, BurstRadius = d.burst,

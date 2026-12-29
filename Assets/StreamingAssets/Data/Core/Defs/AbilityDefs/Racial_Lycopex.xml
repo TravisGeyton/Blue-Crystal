@@ -36,12 +36,15 @@
 
   <AbilityDef>
     <defName>Lycopex_Prey</defName><label>Prey (Racial)</label>
-    <!-- Comment vs code (code is the truth): no engage mechanic and no Opportunity use: an ordinary melee attack, Slide 1 on hit. -->
+    <!-- Pass 8a: Engaged (VOL_RULES §7). As a Standard (CD3) it makes its attack and Engages the target, hit or miss; when the
+         Engaged target leaves a square adjacent to Vorn, Prey is his Opportunity Attack if it is off cooldown (it then goes on
+         cooldown), otherwise his basic attack is. Readings, to rule: the GDD's Standard activation may only Engage (no attack);
+         whether the Opportunity use needs and sets CD3; the Engagement has no stated end (here: until he Engages another). -->
     <description>Tier 1: Prey (CD3) — Opp/Std; engage mechanic</description>
     <tree>Lycopex</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>PER</attackStat><targetDefense>Metal</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d4</weaponDie><damageStat>AGI</damageStat><damageType>Piercing</damageType>
-    <forcedMovement>Slide1</forcedMovement>
+    <forcedMovement>Slide1</forcedMovement><engages>true</engages><opportunityWhenEngagedMoves>true</opportunityWhenEngagedMoves>
     <attackKind>Melee</attackKind><range>1</range>
   </AbilityDef>
 

@@ -735,7 +735,7 @@ namespace BlueCrystal.Combat
 
         /// <summary>A movement hook: leaving a square adjacent to an enemy provokes it.</summary>
         System.Func<GridPosition, bool> OAHook(Combatant mover)
-            => from => ProvokeOpportunityAttacks(mover, from, "leaves an adjacent space");
+            => from => ProvokeOpportunityAttacks(mover, from, "leaves an adjacent space", moving: true);
 
         /// <summary>
         /// Every enemy adjacent to `from` that can (not Dazed, Stunned or Downed; has a melee attack;
@@ -743,7 +743,9 @@ namespace BlueCrystal.Combat
         /// Only voluntary movement and ranged attacks call this: forced movement, teleports and
         /// Combat Maneuvers never provoke. Returns false if the mover went down (stop moving/acting).
         /// </summary>
-        bool ProvokeOpportunityAttacks(Combatant mover, GridPosition from, string why)
+        /// <remarks>Moving away from the creature that Engages it: that creature may make its Engaged-trigger
+        /// ability (Prey, if off cooldown) as the Opportunity Attack instead of its basic attack (VoL §7).</remarks>
+        bool ProvokeOpportunityAttacks(Combatant mover, GridPosition from, string why, bool moving = false)
         {
             var opponents = _all
                 .Where(o => o.IsPlayerCharacter != mover.IsPlayerCharacter && o.CanTakeOpportunityActions &&
@@ -752,9 +754,14 @@ namespace BlueCrystal.Combat
             foreach (var opp in opponents)
             {
                 var basic = opp.AtWills.FirstOrDefault(a => a.IsMeleeAttack);
+                CombatAbility engagedTrigger = moving && mover.GetCondition("Engaged")?.Source == opp
+                    ? opp.CooldownAbilities.Concat(opp.AtWills).FirstOrDefault(a => a.OpportunityWhenEngagedMoves && !a.IsOnCooldown)
+                    : null;
+                if (engagedTrigger != null) basic = engagedTrigger;
                 if (basic == null) continue;   // e.g. Spitters: no melee attack, no OA
                 _oaUsedThisTurn.Add(opp);
-                _log.LogStatus($"    [OA] {mover.Name} {why} — {opp.Name} makes an opportunity attack ({basic.Name})");
+                _log.LogStatus($"    [OA] {mover.Name} {why} — {opp.Name} makes an opportunity attack ({basic.Name})" +
+                               (engagedTrigger != null ? " — its Engaged target moves away" : ""));
                 var oppAllies = _all.Where(a => a.IsPlayerCharacter == opp.IsPlayerCharacter && a != opp && a.IsAlive).ToList();
                 bool flank = _grid.HasFlankingBonus(opp, mover, oppAllies);
                 Drain(ResolveAttack(opp, mover, basic, oppAllies, flank));
@@ -1036,13 +1043,17 @@ namespace BlueCrystal.Combat
             int penalty = attacker.AttackPenalty;
             var injWhy  = new List<string>();
             int injMod  = InjuryAttackMod(attacker, target, ability, atkStat, injWhy);   // Injury Table rows and boons
-            int bonus   = (cs != null ? 2 : 0) + penalty + injMod;   // no PC +1: no rule covers it (RULES_GAP X.1)
+            // Engaged (VoL §7): −2 to hit on an attack that does not include the creature that Engages you
+            var engagedBy = EngagedBy(attacker);
+            int engPen  = engagedBy != null && !AttackIncludes(attacker, target, ability, area, engagedBy) ? -2 : 0;
+            int bonus   = (cs != null ? 2 : 0) + penalty + injMod + engPen;   // no PC +1: no rule covers it (RULES_GAP X.1)
             int total   = d20 + atkVal + bonus;
             bool hit    = total >= def;
 
             if (cs != null) _log.LogStatus($"    [CS: {cs}] +2 to hit");
             if (penalty != 0) _log.LogStatus($"    [{string.Join(", ", attacker.Conditions.Where(c => c.Name is "Restrained" or "Prone" or "Blinded").Select(c => c.Name))}] {penalty} to hit");
             if (injMod != 0) _log.LogStatus($"    [INJURY] {injMod:+0;-0} to hit ({string.Join(", ", injWhy)})");
+            if (engPen != 0) _log.LogStatus($"    [Engaged by {engagedBy.Name}] {engPen} to hit (the attack doesn't include {engagedBy.Name})");
 
             // Minion fixed damage path
             if (attacker.IsMinion && ability.FixedDamage > 0)
@@ -1236,12 +1247,46 @@ namespace BlueCrystal.Combat
                 }
             }
 
+            // Engage (VoL §7): using the ability Engages the target, hit or miss (Prey)
+            if (ability.Engages && target.IsAlive && !target.IsDowned) EngageTarget(attacker, target);
+
             // Tick cooldown after use
             ability.Use();
             InjuryAfterAttack(attacker);   // Bleeding gut, Bruised kidney
 
             yield return null;
         }
+
+        // ── Engaged (VoL §7, RULED 2026-12-28) ────────────────────────────────
+
+        /// <summary>
+        /// `t` becomes Engaged with `engager`. A creature Engages one target at a time: any other creature it
+        /// Engaged stops being Engaged. No duration is stated (Prey): it lasts until the engager Engages
+        /// another target, or the encounter ends; it has no effect while the engager is Downed or dead.
+        /// </summary>
+        void EngageTarget(Combatant engager, Combatant t)
+        {
+            foreach (var o in _all.Where(o => o != t))
+                o.Conditions.RemoveAll(c => c.Name == "Engaged" && c.Source == engager);
+            var prev = t.GetCondition("Engaged");
+            if (prev != null && prev.Source == engager) return;   // already Engaged with it
+            t.AddCondition(new ActiveCondition { Name = "Engaged", Ends = ConditionEnd.EndOfEncounter, Source = engager });
+            Count($"Engage: {engager.Name}");
+            _log.LogCondition(t.Name, $"Engaged by {engager.Name} (until {engager.Name} engages another target)");
+        }
+
+        /// <summary>The standing, living creature that Engages `c`, if any.</summary>
+        Combatant EngagedBy(Combatant c)
+        {
+            var e = c.GetCondition("Engaged")?.Source;
+            return e != null && e.IsAlive && !e.IsDowned ? e : null;
+        }
+
+        /// <summary>Whether an attack includes `who`: its target, a creature in its blast or line, or one inside its burst.</summary>
+        bool AttackIncludes(Combatant attacker, Combatant target, CombatAbility ability, List<Combatant> area, Combatant who)
+            => target == who || (area != null && area.Contains(who)) ||
+               (ability.BurstRadius > 0 && _grid.TryGetPosition(attacker, out var ap) && _grid.TryGetPosition(who, out var wp) &&
+                ap.DistanceTo(wp) <= ability.BurstRadius);
 
         IEnumerator ApplySelfUtility(Combatant actor, CombatAbility ability)
         {

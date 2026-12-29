@@ -38,6 +38,7 @@ namespace BlueCrystal.Defs
             "attackStat", "attackStat2", "targetDefense", "targetDefense2",
             "weaponDice", "weaponDie", "damageStat", "damageStat2", "damageType", "bonusDice",
             "condition", "forcedMovement", "missDamage", "missDamageStat", "healRallyValue",
+            "engages", "opportunityWhenEngagedMoves",
             "grantsRally", "selfHealStat", "shieldingStat", "selfUtility",
             "burst", "blast", "line", "targets", "attackKind", "range", "bonusPerEnemyWithin",
             "ongoingStat", "ongoingType", "regenStat", "regenFlat", "vulnerability", "vulnerabilityType",
@@ -93,6 +94,10 @@ namespace BlueCrystal.Defs
         public bool   grantsRally;
         /// <summary>Self utility: regain PD equal to the Rally value without spending a Rally (Triage).</summary>
         public bool   healRallyValue;
+        /// <summary>Using it (hit or miss) Engages the target with you; you Engage one target at a time (VoL §7).</summary>
+        public bool   engages;
+        /// <summary>Also an Opportunity Attack when a creature you Engage leaves a square adjacent to you (Prey).</summary>
+        public bool   opportunityWhenEngagedMoves;
         public string selfHealStat = "", shieldingStat = "", regenStat = "";
         public int    regenFlat;
         public int    vulnerability;
@@ -154,6 +159,8 @@ namespace BlueCrystal.Defs
             forcedMovement = ReadString(xml, "forcedMovement");
             grantsRally    = ReadStrictBool(xml, "grantsRally", where);
             healRallyValue = ReadStrictBool(xml, "healRallyValue", where);
+            engages        = ReadStrictBool(xml, "engages", where);
+            opportunityWhenEngagedMoves = ReadStrictBool(xml, "opportunityWhenEngagedMoves", where);
             selfHealStat   = Stat(ReadString(xml, "selfHealStat"),  where);
             shieldingStat  = Stat(ReadString(xml, "shieldingStat"), where);
             regenStat      = Stat(ReadString(xml, "regenStat"),     where);

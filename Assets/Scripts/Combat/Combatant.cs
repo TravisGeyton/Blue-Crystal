@@ -481,6 +481,12 @@ namespace BlueCrystal.Combat
         /// <summary>Self utility: regain PD = Rally value, no Rally spent (Triage)</summary>
         public bool HealsRallyValue;
 
+        /// <summary>Using it Engages the target with the user, one target at a time (VoL §7; Prey)</summary>
+        public bool Engages;
+
+        /// <summary>Made as the Opportunity Attack when a creature the user Engages leaves a square adjacent to it (Prey)</summary>
+        public bool OpportunityWhenEngagedMoves;
+
         /// <summary>Heal the attacker for this stat value on hit</summary>
         public string SelfHealStat;
 
