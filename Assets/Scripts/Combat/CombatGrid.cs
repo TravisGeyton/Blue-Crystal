@@ -22,12 +22,21 @@ namespace BlueCrystal.Combat
 
         // ── Constructor ───────────────────────────────────────────────────────
 
-        public CombatGrid(int width, int height)
+        /// <summary>The battlemap: terrain per cell and spawn zones (terrain pass 1).</summary>
+        public readonly BattleMap Map;
+
+        public CombatGrid(BattleMap map)
         {
-            Width  = width;
-            Height = height;
-            _occupants = new Combatant[width, height];
+            Map    = map;
+            Width  = map.Width;
+            Height = map.Height;
+            _occupants = new Combatant[Width, Height];
         }
+
+        /// <summary>The open field: every cell Open, no spawn zones.</summary>
+        public CombatGrid(int width, int height) : this(BattleMap.OpenField(width, height)) { }
+
+        public Terrain TerrainAt(GridPosition p) => Map.At(p.X, p.Y);
 
         // ── Placement ─────────────────────────────────────────────────────────
 

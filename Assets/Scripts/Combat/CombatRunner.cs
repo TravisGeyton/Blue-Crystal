@@ -34,6 +34,17 @@ namespace BlueCrystal.Combat
         /// fight each time. Sim tool, not a rule.
         /// </summary>
         public bool  ResetBetweenEncounters = false;
+        /// <summary>
+        /// The battlemap (terrain pass 1). MapName set: that map file (a path, or Core/Maps/&lt;name&gt;) every encounter.
+        /// Else BiomeSpec set ("Forest", "Forest+Marsh", "Forest+Marsh:20"): a generated 24x16 map per encounter, map seed =
+        /// MapSeedBase × 1000 + encounter. Neither: the old open GridWidth × GridHeight field with the fixed placement.
+        /// </summary>
+        public string MapName   = "";
+        public string BiomeSpec = "";
+        public int    MapSeedBase;
+        /// <summary>When set, each generated map is written here as map_encNN.xml (replay it with MapName).</summary>
+        public string MapOutDir;
+        BattleMap _fixedMap;
 
         public List<EncounterResult> Results { get; } = new List<EncounterResult>();
         public List<Combatant>       Party   { get; private set; } = new List<Combatant>();
@@ -169,14 +180,15 @@ namespace BlueCrystal.Combat
                 _log.SetStatus($"Encounter {encounter}/{SimulationCount} — Building...");
                 yield return null;
 
-                // Fresh grid and enemies each encounter
-                _grid = new CombatGrid(GridWidth, GridHeight);
+                // Fresh map, grid and enemies each encounter
+                var map = MapFor(encounter);
+                _grid = new CombatGrid(map);
                 var enemies = BuildEncounter();
                 var all = new List<Combatant>();
                 all.AddRange(party.Where(c => c.IsAlive));
                 all.AddRange(enemies);
 
-                _cur = new EncounterResult { Index = encounter };
+                _cur = new EncounterResult { Index = encounter, Map = map };
                 Results.Add(_cur);
 
                 // Register new enemies — unregister dead party members
@@ -184,6 +196,7 @@ namespace BlueCrystal.Combat
 
                 // Place on grid
                 PlaceCombatants(party.Where(c => c.IsAlive).ToList(), enemies);
+                LogMap(map, party.Where(c => c.IsAlive).ToList(), enemies);
 
                 // Re-init grid visual
                 yield return null;
@@ -221,8 +234,41 @@ namespace BlueCrystal.Combat
 
         // ── Grid Placement ────────────────────────────────────────────────────
 
+        /// <summary>This encounter's battlemap: the named file, a generated one, or the open field (see MapName).</summary>
+        BattleMap MapFor(int encounter)
+        {
+            if (!string.IsNullOrEmpty(MapName))
+                return _fixedMap ??= BattleMap.Load(BattleMap.Resolve(MapName));
+            if (!string.IsNullOrEmpty(BiomeSpec))
+            {
+                var m = MapGenerator.Generate(unchecked(MapSeedBase * 1000 + encounter), BiomeSpec);
+                if (!string.IsNullOrEmpty(MapOutDir)) m.Save(System.IO.Path.Combine(MapOutDir, $"map_enc{encounter:00}.xml"));
+                return m;
+            }
+            return BattleMap.OpenField(GridWidth, GridHeight);
+        }
+
+        /// <summary>The map as ASCII at the start of the encounter: terrain codes, PCs as 1–4, enemies as A, B, C … (legend below).</summary>
+        void LogMap(BattleMap map, List<Combatant> party, List<Combatant> enemies)
+        {
+            var marks = new Dictionary<GridPosition, char>();
+            var legend = new List<string>();
+            for (int i = 0; i < party.Count; i++)
+                if (_grid.TryGetPosition(party[i], out var p)) { marks[p] = (char)('1' + i); legend.Add($"{(char)('1' + i)} {party[i].Name}"); }
+            for (int i = 0; i < enemies.Count; i++)
+                if (_grid.TryGetPosition(enemies[i], out var p)) { char ch = (char)('A' + i % 26); marks[p] = ch; legend.Add($"{ch} {enemies[i].Name}"); }
+            _log.AddLogLine($"  MAP: {map.Describe()}", Color.gray);
+            // The log trims leading spaces: every line starts with a non-space so the columns line up
+            _log.AddLogLine("y\\x " + string.Concat(Enumerable.Range(0, map.Width).Select(x => (x % 10).ToString())), Color.gray);
+            var rows = map.Rows((x, y) => marks.TryGetValue(new GridPosition(x, y), out var ch) ? ch : (char?)null);
+            for (int y = 0; y < rows.Count; y++) _log.AddLogLine($"{y:00}  {rows[y]}", Color.gray);
+            _log.AddLogLine("  " + TerrainRules.Legend, Color.gray);
+            _log.AddLogLine("  " + string.Join(" · ", legend), Color.gray);
+        }
+
         void PlaceCombatants(List<Combatant> party, List<Combatant> enemies)
         {
+            if (_grid.Map.SpawnZones.Count > 0) { PlaceInZones(party, enemies); return; }
             // Party — left side
             var partyPositions = new List<GridPosition>
             {
@@ -242,6 +288,35 @@ namespace BlueCrystal.Combat
             };
             for (int i = 0; i < enemies.Count && i < enemyPositions.Count; i++)
                 _grid.Place(enemies[i], enemyPositions[i]);
+        }
+
+        /// <summary>
+        /// A map with spawn zones: each creature goes to the free spawn cell nearest the spot the open-field layout gives it,
+        /// shifted to this map (the party's offsets from the left edge and the middle row, the enemies' from the right edge
+        /// and the middle row). Ties: lower y, then lower x. Only cells connected to the other side's zone are used.
+        /// </summary>
+        void PlaceInZones(List<Combatant> party, List<Combatant> enemies)
+        {
+            var m = _grid.Map;
+            int dy = m.Height / 2 - 5;
+            var partyAt = new[] { (2, 4), (2, 5), (1, 4), (1, 5) };
+            var enemyAt = new[] { (12, 5), (11, 4), (13, 4), (10, 6), (12, 3), (14, 5), (11, 6) };
+            void Put(List<Combatant> who, string side, (int x, int y)[] at, int dx)
+            {
+                var cells = m.SpawnCells(side);
+                for (int i = 0; i < who.Count; i++)
+                {
+                    var (ax, ay) = at[i % at.Length];
+                    var want = new GridPosition(ax + dx, ay + dy);
+                    var best = cells.Where(c => !_grid.IsOccupied(c))
+                                    .OrderBy(c => c.DistanceTo(want)).ThenBy(c => System.Math.Abs(c.X - want.X) + System.Math.Abs(c.Y - want.Y))
+                                    .ThenBy(c => c.Y).ThenBy(c => c.X).Select(c => (GridPosition?)c).FirstOrDefault();
+                    if (best == null) throw new System.InvalidOperationException($"Map {m.Name}: no free {side} spawn cell for {who[i].Name}");
+                    _grid.Place(who[i], best.Value);
+                }
+            }
+            Put(party, "Party", partyAt, 0);
+            Put(enemies, "Enemy", enemyAt, m.Width - 16);
         }
 
         // ── Combat Loop ───────────────────────────────────────────────────────
@@ -3076,6 +3151,8 @@ namespace BlueCrystal.Combat
     public class EncounterResult
     {
         public int    Index;
+        /// <summary>The battlemap this encounter was fought on (terrain pass 1).</summary>
+        public BattleMap Map;
         /// <summary>"Party", "Enemies", or "None (round limit)" (the log still says PARTY DEFEATED for the last).</summary>
         public string Winner = "None (round limit)";
         /// <summary>Last round started.</summary>

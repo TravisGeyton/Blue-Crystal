@@ -6,16 +6,22 @@
   .\sim.ps1 10 42     # 10 encounters, seed 42
   .\sim.ps1           # 10 encounters, random seed (the seed used is recorded in summary.json)
   .\sim.ps1 20 42 1   # 20 fresh fights: the party is rebuilt before every encounter (-resetBetweenEncounters)
+  .\sim.ps1 10 42 reset -biome Forest          # a generated 24x16 Forest map per encounter (map seed = seed x 1000 + n)
+  .\sim.ps1 10 42 reset -biome Forest+Marsh:20 # Forest with Marsh blended in on one side (20 %; omit :N for 0-30 % by the seed)
+  .\sim.ps1 10 42 0 -map Example_Crossing      # one map file every encounter (Core/Maps/<name>.xml, or a path)
 
   Third argument: 1 / true / on / reset = reset between encounters; 0 / omitted = carry-over run (PD, Rallies,
   cooldowns, injuries carry; the run ends when the party is dead). summary.json "mode" records which ran.
+  No -biome / -map: the old open 16x10 field. summary.json records the biome, and each encounter's map seed.
 
   The Unity Editor must NOT have this project open. See docs/HEADLESS.md.
 #>
 param(
     [int]$EncounterCount = 10,
     [int]$Seed = 0,
-    [string]$ResetBetweenEncounters = '0'
+    [string]$ResetBetweenEncounters = '0',
+    [string]$Biome = '',
+    [string]$Map = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,7 +54,8 @@ if (-not $reset -and @('0', 'false', 'off', 'no', '') -notcontains $ResetBetween
     exit 3
 }
 $modeText = if ($reset) { 'reset between encounters' } else { 'carry-over' }
-Write-Host "Running $EncounterCount encounter(s), seed $Seed (0 = random), $modeText ... log: $logFile"
+$mapText = if ($Map) { ", map $Map" } elseif ($Biome) { ", biome $Biome" } else { ', open field' }
+Write-Host "Running $EncounterCount encounter(s), seed $Seed (0 = random), $modeText$mapText ... log: $logFile"
 $started = Get-Date
 
 $unityArgs = @(
@@ -60,6 +67,8 @@ $unityArgs = @(
     '-seed', $Seed
 )
 if ($reset) { $unityArgs += '-resetBetweenEncounters' }
+if ($Biome) { $unityArgs += @('-biome', "`"$Biome`"") }
+if ($Map)   { $unityArgs += @('-map', "`"$Map`"") }
 # Unity.exe is a GUI-subsystem app: '&' would return immediately, so wait explicitly.
 $proc = Start-Process -FilePath $unity -ArgumentList $unityArgs -Wait -PassThru -NoNewWindow
 $elapsed = [int]((Get-Date) - $started).TotalSeconds

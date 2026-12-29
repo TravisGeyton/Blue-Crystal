@@ -16,6 +16,7 @@ namespace BlueCrystal.Sim
     ///   Unity.exe -batchmode -nographics -quit -projectPath &lt;root&gt;
     ///             -executeMethod BlueCrystal.Sim.Headless.Main
     ///             [-encounterCount N] [-seed N] [-outDir path] [-resetBetweenEncounters]
+    ///             [-biome Forest|Forest+Marsh|Forest+Marsh:20] [-map name-or-path]
     ///
     /// Writes &lt;outDir&gt;/run_&lt;timestamp&gt;_seed&lt;seed&gt;/combat_log.txt and summary.json,
     /// and prints "SUMMARY_PATH=&lt;path&gt;" to the Unity log. See docs/HEADLESS.md.
@@ -49,6 +50,10 @@ namespace BlueCrystal.Sim
             int encounterCount = IntArg(args, "-encounterCount", 10);
             int seedRequested  = IntArg(args, "-seed", 0);
             bool reset         = args.Any(a => string.Equals(a, "-resetBetweenEncounters", StringComparison.OrdinalIgnoreCase));
+            string biome       = StringArg(args, "-biome", "");
+            string map         = StringArg(args, "-map", "");
+            if (!string.IsNullOrEmpty(biome) && !string.IsNullOrEmpty(map))
+                throw new ArgumentException("Give -biome (generate a map per encounter) or -map (one map file), not both");
             string outRoot     = StringArg(args, "-outDir",
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
                              "BlueCrystal", "CombatLogs", "headless"));
@@ -78,6 +83,10 @@ namespace BlueCrystal.Sim
                     SimulationCount = encounterCount,
                     LoadDefs        = false,   // loaded above
                     ResetBetweenEncounters = reset,
+                    BiomeSpec       = biome,
+                    MapName         = map,
+                    MapSeedBase     = seedUsed,   // map seed = seed × 1000 + encounter
+                    MapOutDir       = runDir,     // generated maps saved as map_encNN.xml
                 };
                 runner.RunSync();
             }
@@ -126,6 +135,8 @@ namespace BlueCrystal.Sim
             j.Prop("encountersRequested", requested);
             j.Prop("encountersRun", runner.Results.Count);
             j.Prop("mode", runner.ResetBetweenEncounters ? "resetBetweenEncounters" : "carryOver");
+            j.Prop("biome", runner.BiomeSpec);
+            j.Prop("map", runner.MapName);
             j.Prop("logFile", logPath);
 
             j.Key("encounters"); j.Open('[');
@@ -135,6 +146,19 @@ namespace BlueCrystal.Sim
                 j.Prop("index", e.Index);
                 j.Prop("winner", e.Winner);
                 j.Prop("rounds", e.Rounds);
+                if (e.Map != null)
+                {
+                    j.Key("map"); j.Open('{');
+                    j.Prop("name", e.Map.Name);
+                    j.Prop("biome", e.Map.Biome);
+                    j.Prop("secondaryBiome", e.Map.SecondaryBiome);
+                    j.Prop("mixPercent", e.Map.MixPercent);
+                    j.Prop("water", e.Map.Water);
+                    j.Prop("seed", e.Map.Seed);
+                    j.Prop("width", e.Map.Width);
+                    j.Prop("height", e.Map.Height);
+                    j.Close('}');
+                }
 
                 j.Key("combatants"); j.Open('[');
                 foreach (var c in e.Combatants) WriteCombatant(j, c);
