@@ -53,7 +53,7 @@ namespace BlueCrystal.Defs
             "areaBurst", "damageCentreOnly", "zone", "zonePull", "zoneCondition",
             "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds",
             "damageFlat", "hitBonusVsTarget", "onHitRepeat", "attacksWith", "attackCount", "bonusIfAllHitDice", "bonusIfAllHitStat", "pdBonus",
-            "conditionNeedsCS", "selfMove", "chargeBonusDice", "chargeCondition", "alliesAttack", "allyShift", "allyAttackVs",
+            "conditionNeedsCS", "conditionCascade", "selfMove", "chargeBonusDice", "chargeCondition", "alliesAttack", "allyShift", "allyAttackVs",
             "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
         };
 
@@ -167,6 +167,11 @@ namespace BlueCrystal.Defs
         public int    attackCount;
         /// <summary>&lt;condition&gt; lands only if the user has Combat Superiority against the target (Snap).</summary>
         public bool   conditionNeedsCS;
+        /// <summary>
+        /// Save-ends cascade after &lt;condition&gt; (Fragrance: "Dazed, Slowed"): each successful save replaces the condition with the
+        /// next stage instead of ending it; a save on the last stage ends it.
+        /// </summary>
+        public List<string> conditionCascade = new List<string>();
         /// <summary>Self utility: the user moves up to N spaces toward the nearest enemy (Stalk: 3); ordinary movement, so it provokes.</summary>
         public int    selfMove;
         /// <summary>Passive: when the user Charges (GDD §8.7) and hits, + chargeBonusDice damage and chargeCondition (Predator's Charge).</summary>
@@ -282,6 +287,10 @@ namespace BlueCrystal.Defs
             bonusIfAllHitStat = Stat(ReadString(xml, "bonusIfAllHitStat"), where);
             pdBonus        = ReadInt(xml, "pdBonus");
             conditionNeedsCS = ReadStrictBool(xml, "conditionNeedsCS", where);
+            var cc = ReadString(xml, "conditionCascade");
+            conditionCascade = cc == "" ? new List<string>() : cc.Split(',').Select(k => k.Trim()).Where(k => k != "").ToList();
+            if (conditionCascade.Count > 0 && (condition == "" || conditionEnds != "SaveEnds"))
+                throw new System.FormatException($"{where}: <conditionCascade> needs a save-ends <condition>");
             selfMove       = ReadInt(xml, "selfMove");
             chargeBonusDice = ReadString(xml, "chargeBonusDice");
             chargeCondition = ReadString(xml, "chargeCondition");

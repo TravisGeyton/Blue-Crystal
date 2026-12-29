@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Verdanthos racial tree (Mosskin). Moved from CharacterBuilder.BuildMosskin (pass 7, no behaviour change).
-  <description> is the ability text from the Racial GDD v0.3 (pass 8a); "Code vs sheet" notes say where the sim does something else. attackKind/range are the
-  stated reach (RULES_GAP G10.1); Thorn states none: it keeps CombatAbility.Reach's guess (range 10).
+  <description> is the ability text from the Racial GDD v0.3 (pass 8a); every ability does what it says (pass 8b) except where
+  a RULING NEEDED note says why not. attackKind/range are the stated reach (RULES_GAP G10.1).
 -->
 <AbilityDefs>
 
@@ -15,47 +15,48 @@
 
   <AbilityDef>
     <defName>Verdanthos_GraspingRoots</defName><label>Grasping Roots (Racial)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): Immobilized is save ends, not until the end of Mosskin's next turn; Piercing — the GDD gives no type. -->
+    <!-- RULING NEEDED (left as it was): the GDD gives Grasping Roots no damage type; the sim keeps Piercing. -->
     <description>At Will. Standard, Melee 3, one or two creatures. INT vs Reflex. Hit: 1d6 + STA dmg; target Immobilized until the end of your next turn. Miss: no effect.</description>
     <tree>Verdanthos</tree><treeLevel>1</treeLevel><kind>AtWill</kind>
     <attackStat>INT</attackStat><targetDefense>Reflex</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>STA</damageStat><damageType>Piercing</damageType>
-    <condition>Immobilized</condition><targets>2</targets>
+    <condition>Immobilized</condition><conditionEnds>EndOfYourNextTurn</conditionEnds><targets>2</targets>
     <attackKind>Melee</attackKind><range>3</range>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Verdanthos_Thorn</defName><label>Thorn (Racial)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): states no reach, so CombatAbility.Reach guesses 10 (an INT attack) — the GDD says Melee 1; the hit is Piercing — the GDD gives no type. -->
+    <!-- RULING NEEDED (left as it was): the GDD gives the hit no damage type; the sim keeps Piercing. -->
     <description>At Will. Standard, Melee 1. INT vs AD. Hit: 1d6 + STA dmg and ongoing STA Poison dmg (save ends). Miss: no effect.</description>
     <tree>Verdanthos</tree><treeLevel>2</treeLevel><kind>AtWill</kind>
     <attackStat>INT</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>STA</damageStat><damageType>Piercing</damageType>
     <ongoingStat>STA</ongoingStat><ongoingType>Poison</ongoingType>
+    <attackKind>Melee</attackKind><range>1</range>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Verdanthos_HealingSpores</defName><label>Healing Spores (Racial)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): self only: Mosskin spends a Rally and regains the Rally value. -->
+    <!-- Self or one ally within 5 Rallies (spends its own Rally: VOL_RULES §12, intended). This is the heal the PcDef's old
+         <healsAllies> tactic stood in for; Pc_Mosskin no longer sets it (pass 8b). -->
     <description>Cooldown 3 Escalating. Standard, Close Burst 5, no attack roll. Effect: you or one ally in the burst may Rally.</description>
     <tree>Verdanthos</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
-    <selfUtility>true</selfUtility><grantsRally>true</grantsRally><burst>5</burst>
+    <allyTarget>true</allyTarget><range>5</range><grantsRally>true</grantsRally>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Verdanthos_SporeCloud</defName><label>Spore Cloud (Racial)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): Dazed is save ends, not until the end of Mosskin's next turn. -->
     <description>Cooldown 5. Standard, Close Burst 10, one or two creatures in the burst. INT vs Moxie. Hit: 1d6 + STA Mind dmg; target Dazed until the end of your next turn. Miss: no effect.</description>
     <tree>Verdanthos</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD5</cooldown>
     <attackStat>INT</attackStat><targetDefense>Moxie</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>STA</damageStat><damageType>Mind</damageType>
-    <targets>2</targets><condition>Dazed</condition>
+    <targets>2</targets><condition>Dazed</condition><conditionEnds>EndOfYourNextTurn</conditionEnds>
     <attackKind>Close</attackKind><range>10</range>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Verdanthos_Entangle</defName><label>Entangle (Racial)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): Piercing — the GDD gives no type. -->
+    <!-- RULING NEEDED (left as it was): the GDD gives Entangle no damage type; the sim keeps Piercing. -->
     <description>Cooldown 3. Standard, Melee 3. INT vs Metal. Hit: 2d6 + STA dmg and target Slowed (save ends). Miss: no effect.</description>
     <tree>Verdanthos</tree><treeLevel>6</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>INT</attackStat><targetDefense>Metal</targetDefense>
@@ -66,12 +67,11 @@
 
   <AbilityDef>
     <defName>Verdanthos_Fragrance</defName><label>Fragrance (Racial)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): Stunned (save ends) on a hit, no cascade; it also carries an INT Mind damage line (CombatAbility.HasDamageLine), so a hit deals INT Mind — the GDD has no damage. -->
+    <!-- No damage line (the GDD has none: VOL_RULES §12, zero damage). -->
     <description>Cooldown 10. Standard, Close Blast 5. INT vs Moxie. Hit: target Stunned; on its 1st successful save it is Dazed instead, on the 2nd Slowed instead, the 3rd ends it (VOL_RULES §12). Miss: no effect.</description>
     <tree>Verdanthos</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown>
     <attackStat>INT</attackStat><targetDefense>Moxie</targetDefense>
-    <damageStat>INT</damageStat><damageType>Mind</damageType>
-    <blast>5</blast><condition>Stunned</condition>
+    <blast>5</blast><condition>Stunned</condition><conditionCascade>Dazed, Slowed</conditionCascade>
     <attackKind>Close</attackKind><range>5</range>
   </AbilityDef>
 

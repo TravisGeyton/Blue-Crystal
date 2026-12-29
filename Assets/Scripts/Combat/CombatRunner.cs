@@ -389,7 +389,10 @@ namespace BlueCrystal.Combat
             if (c.IsPrime)   // RULES_GAP G3.5: VoL gives start-of-turn saves to UNBOUND creatures, not Primes
                 for (int i=c.Conditions.Count-1; i>=0; i--)
                     if (c.Conditions[i].Ends == ConditionEnd.SaveEnds && Combatant.RollSave(out _, c.SaveBonus))
-                    { _log.LogStatus($"  [PRIME SAVE] {c.Name} saves vs {c.Conditions[i].Name}"); c.Conditions.RemoveAt(i); }
+                    {
+                        _log.LogStatus($"  [PRIME SAVE] {c.Name} saves vs {c.Conditions[i].Name}");
+                        if (c.Conditions[i].Cascade != null && c.Conditions[i].Cascade.Count > 0) Cascade(c, i); else c.Conditions.RemoveAt(i);
+                    }
             // No recharge rolls: every cooldown is a countdown, ticked at the end of the round (VoL §6).
         }
 
@@ -430,8 +433,10 @@ namespace BlueCrystal.Combat
                 { bonus += sb2.Bonus; boon.Add($"passive {sb2.Bonus:+0;-0}"); }
                 bool ok = Combatant.RollSave(out int roll, bonus);
                 string sb = bonus != 0 ? $" {bonus:+0;-0}" + (boon.Count > 0 ? $" ({string.Join(", ", boon)})" : "") : "";
-                _log.LogStatus($"    [SAVE] {c.Name} vs {cond}: d20({roll}){sb} -> {(ok ? "saved, ends" : "fails")}");
-                if (ok) c.Conditions.RemoveAt(i);
+                bool cascades = ok && cond.Cascade != null && cond.Cascade.Count > 0;
+                _log.LogStatus($"    [SAVE] {c.Name} vs {cond}: d20({roll}){sb} -> {(cascades ? $"saved: {cond.Cascade[0]} instead" : ok ? "saved, ends" : "fails")}");
+                if (cascades) Cascade(c, i);
+                else if (ok) c.Conditions.RemoveAt(i);
             }
 
             _log.UpdateCombatant(c);
@@ -853,8 +858,8 @@ namespace BlueCrystal.Combat
                 var others = _all.Where(o => o != actor && o.IsAlive && _grid.IsOnGrid(o)).ToList();
                 var nearestAny = others.OrderBy(o => o.IsDowned)
                                        .ThenBy(o => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(o))).FirstOrDefault();
-                var atk = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && !a.IsSelfUtility && a.Action == "Standard")
-                       ?? actor.AtWills.FirstOrDefault(a => !a.IsSelfUtility && a.Action == "Standard");
+                var atk = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && !a.IsSelfUtility && !a.AllyTarget && a.Action == "Standard")
+                       ?? actor.AtWills.FirstOrDefault(a => !a.IsSelfUtility && !a.AllyTarget && a.Action == "Standard");
                 if (nearestAny != null && atk != null)
                 {
                     Count("Injury: attacks the nearest creature");
@@ -914,7 +919,7 @@ namespace BlueCrystal.Combat
                     yield break;
                 }
 
-            // A healer (PcDef <healsAllies>: Mosskin) heals a wounded ally before attacking: the target spends a Rally (VOL_RULES §12, intended)
+            // A healer (PcDef <healsAllies>; no PcDef sets it since pass 8b — Healing Spores does this now) heals a wounded ally: the target spends a Rally
             if (actor.HealsAllies && turn.CanUseStandard)
             {
                 var wounded = party.Where(p=>p.IsAlive&&!p.IsDowned&&p.CurrentPD<p.MaxPD*0.6f&&p.Rallies>0)
@@ -932,8 +937,9 @@ namespace BlueCrystal.Combat
             }
 
             // Pick best ability: a CD ability that's off cooldown, else an at-will
-            var ability = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && a.Action == "Standard" && AIWouldUse(actor, a, party))
-                       ?? actor.AtWills.FirstOrDefault(a => a.Action == "Standard" && AIWouldUse(actor, a, party));
+            // (allyTarget abilities are not attacks: only the step above uses them)
+            var ability = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && a.Action == "Standard" && !a.AllyTarget && AIWouldUse(actor, a, party))
+                       ?? actor.AtWills.FirstOrDefault(a => a.Action == "Standard" && !a.AllyTarget && AIWouldUse(actor, a, party));
             if (ability == null) yield break;
 
             // Always refresh live enemies at the moment of acting
@@ -1320,7 +1326,10 @@ namespace BlueCrystal.Combat
                         var applied = string.IsNullOrEmpty(ability.ConditionEndsDef)
                             ? ApplyCondition(t, ability.ConditionApplied, ability.ConditionEnds, attacker, condValue)
                             : ApplyConditionDef(t, ability.ConditionApplied, ability.ConditionEndsDef, attacker, condValue);
-                        _log.LogCondition(t.Name, applied + EndText(applied));
+                        if (ability.ConditionCascade != null && applied.Ends == ConditionEnd.SaveEnds)
+                            applied.Cascade = ability.ConditionCascade.ToList();
+                        _log.LogCondition(t.Name, applied + EndText(applied) +
+                                          (applied.Cascade != null ? $"; on a save: {string.Join(" → ", applied.Cascade)} → ends" : ""));
                     }
 
                     if ((!string.IsNullOrEmpty(ability.OngoingDamageStat) || ability.OngoingDamageFlat > 0) && t.IsAlive)
@@ -1583,6 +1592,18 @@ namespace BlueCrystal.Combat
         /// </summary>
         bool SimpleWorthUsing(Combatant actor, CombatAbility a)
             => string.IsNullOrEmpty(a.ShieldingStat) || actor.Shielding < GetStat(actor, a.ShieldingStat) + 12;
+
+        /// <summary>A successful save against a cascading condition (Fragrance): it becomes the next stage, still save ends.
+        /// If the creature already has that stage, the stronger of the two remains (AddCondition keeps one per name).</summary>
+        void Cascade(Combatant c, int i)
+        {
+            var cond = c.Conditions[i];
+            c.Conditions.RemoveAt(i);
+            var next = c.AddCondition(new ActiveCondition { Name = cond.Cascade[0], Ends = ConditionEnd.SaveEnds, Source = cond.Source,
+                                                            Cascade = cond.Cascade.Count > 1 ? cond.Cascade.Skip(1).ToList() : null });
+            Count($"Cascade: {cond.Name} -> {next.Name}");
+            _log.LogCondition(c.Name, $"{next.Name} (save ends)" + (next.Cascade != null ? $"; on a save: {string.Join(" → ", next.Cascade)} → ends" : ""));
+        }
 
         /// <summary>A typed save's penalty from a "&lt;type&gt; Save Penalty" condition (Darkness of the Void: Moxie saves).</summary>
         static int SavePenalty(Combatant c, string saveType)

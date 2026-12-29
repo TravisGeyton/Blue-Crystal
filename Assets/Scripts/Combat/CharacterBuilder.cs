@@ -112,7 +112,7 @@ namespace BlueCrystal.Combat
         /// </summary>
         public static CombatAbility FromDef(AbilityDef d) => new CombatAbility
         {
-            ConditionNeedsCS = d.conditionNeedsCS, SelfMove = d.selfMove, AlliesAttack = d.alliesAttack, AllyShift = d.allyShift, AllyAttackVs = d.allyAttackVs,
+            ConditionNeedsCS = d.conditionNeedsCS, ConditionCascade = d.conditionCascade.Count > 0 ? d.conditionCascade : null, SelfMove = d.selfMove, AlliesAttack = d.alliesAttack, AllyShift = d.allyShift, AllyAttackVs = d.allyAttackVs,
             HitBonusVsTarget = d.hitBonusVsTarget, OnHitRepeat = d.onHitRepeat, FlatDamageBonus = d.damageFlat,
             AttacksWith = d.attacksWith == "" ? null : FromDef(DefDatabase<AbilityDef>.GetNamedSilent(d.attacksWith)
                           ?? throw new System.InvalidOperationException($"AbilityDef '{d.defName}': no AbilityDef '{d.attacksWith}' (attacksWith)")),

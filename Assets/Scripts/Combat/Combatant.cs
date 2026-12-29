@@ -381,6 +381,8 @@ namespace BlueCrystal.Combat
         public bool         SkipNextBoundary;
         /// <summary>Who applied it (Feared moves away from this creature).</summary>
         public Combatant    Source;
+        /// <summary>Save-ends cascade (Fragrance): a successful save becomes the first of these instead of ending it.</summary>
+        public List<string> Cascade;
 
         public override string ToString() => Value != 0 ? $"{Name} {Value}" : Name;
     }
@@ -581,6 +583,8 @@ namespace BlueCrystal.Combat
 
         /// <summary>The condition needs Combat Superiority against the target (Snap).</summary>
         public bool   ConditionNeedsCS;
+        /// <summary>The stages after ConditionApplied, each replacing it on a successful save (Fragrance).</summary>
+        public List<string> ConditionCascade;
         /// <summary>Self utility: move up to N toward the nearest enemy (Stalk).</summary>
         public int    SelfMove;
         /// <summary>Self utility: up to AlliesAttack allies within Range shift AllyShift and make a basic attack vs AllyAttackVs (Bloodthirsty Pack).</summary>

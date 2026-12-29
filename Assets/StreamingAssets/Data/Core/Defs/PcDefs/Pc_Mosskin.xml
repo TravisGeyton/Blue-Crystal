@@ -11,8 +11,8 @@
     <attributePriorities>INT, STA, CUN</attributePriorities>
     <armour>Gambeson</armour>
     <weapon>Shortsword</weapon>
-    <!-- Sim tactic (was CombatRunner matching the name "Mosskin"): heals a wounded ally before attacking. -->
-    <healsAllies>true</healsAllies>
+    <!-- Pass 8b: no <healsAllies>. That tactic healed a wounded ally every turn with no ability behind it; Healing Spores now
+         does it (self or an ally within 5 Rallies, CD3 Escalating), as do Get Up and Fight and Triage. -->
     <racial>
       <li>Verdanthos_Resistances</li>
       <li>Verdanthos_GraspingRoots</li>
