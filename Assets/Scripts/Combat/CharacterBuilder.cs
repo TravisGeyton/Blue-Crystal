@@ -88,6 +88,11 @@ namespace BlueCrystal.Combat
                         c.VulnerableOnMissToo = a.vulnerableOnMissToo; c.VulnerableEnds = a.vulnerableEnds;
                     }
                     c.RangeBonus += a.rangeBonus;
+                    if (a.pdBonus != 0)
+                    {
+                        c.MaxPD += a.pdBonus; c.CurrentPD = c.MaxPD;
+                        c.RallyValue = PcFormula.RallyValue(c.MaxPD);   // Rally value = max PD ÷ 4 (VoL §8)
+                    }
                     if (a.saveBonus != 0) c.SaveBonuses.Add((a.saveBonus, a.saveBonusAgainst));
                     if (a.weaponDamageType != "") c.WeaponPassives.Add((a.weaponDamageType, a.weaponMissDamageStat, a.weaponCritBonus));
                 }
@@ -106,6 +111,10 @@ namespace BlueCrystal.Combat
         /// </summary>
         public static CombatAbility FromDef(AbilityDef d) => new CombatAbility
         {
+            HitBonusVsTarget = d.hitBonusVsTarget, OnHitRepeat = d.onHitRepeat, FlatDamageBonus = d.damageFlat,
+            AttacksWith = d.attacksWith == "" ? null : FromDef(DefDatabase<AbilityDef>.GetNamedSilent(d.attacksWith)
+                          ?? throw new System.InvalidOperationException($"AbilityDef '{d.defName}': no AbilityDef '{d.attacksWith}' (attacksWith)")),
+            AttackCount = d.attackCount, BonusIfAllHitDice = d.bonusIfAllHitDice, BonusIfAllHitStat = d.bonusIfAllHitStat,
             Name = d.label, CooldownType = d.cooldown, UsesWeapon = d.IsWeaponAttack,
             AttackStat = d.attackStat, AttackStat2 = d.attackStat2, TargetDefense = d.targetDefense, TargetDefense2 = d.targetDefense2,
             WeaponDieCount = d.weaponDice, WeaponDie = d.weaponDie, DamageStat = d.damageStat, DamageStat2 = d.damageStat2,

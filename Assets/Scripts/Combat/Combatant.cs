@@ -567,6 +567,15 @@ namespace BlueCrystal.Combat
         public bool   DamageCentreOnly, Zone;
         public int    ZonePull;
         public string ZoneCondition;
+        /// <summary>On a hit: +N to hit the same target until the end of the user's next turn (Punch).</summary>
+        public int    HitBonusVsTarget;
+        /// <summary>On a hit: the same attack once more against the same target, free (Claw).</summary>
+        public bool   OnHitRepeat;
+        /// <summary>AttackCount free attacks with AttacksWith against one target; all hit → BonusIfAllHitDice + Stat more (Crush).</summary>
+        public CombatAbility AttacksWith;
+        public int    AttackCount;
+        public string BonusIfAllHitDice, BonusIfAllHitStat;
+
         /// <summary>A zone ability being sustained: unusable, and its cooldown has not started (Combat GDD §8.8).</summary>
         public bool   Sustaining;
 

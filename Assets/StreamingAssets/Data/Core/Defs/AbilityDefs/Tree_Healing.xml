@@ -17,12 +17,13 @@
 
   <AbilityDef>
     <defName>Healing_PhysiciansStrike</defName><label>Physician's Strike</label>
-    <!-- The sheet gives the ongoing damage no type: untyped (no <ongoingType>), which no resistance reduces (VoL §4). -->
+    <!-- RULING NEEDED (left as it was): the sheet gives the ongoing damage no type — untyped, or the weapon's? The sim keeps
+         Slashing (an ability without <ongoingType> would deal untyped ongoing damage). -->
     <description>At Will. Healing, Weapon (any weapon). Standard, Melee 1, one creature. CUN vs AD. Hit: 1[W] + CUN dmg; target takes ongoing CUN dmg (save ends). Miss: no effect.</description>
     <tree>Healing</tree><treeLevel>2</treeLevel><kind>AtWill</kind><keywords>Healing, Weapon</keywords>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>CUN</damageStat>
-    <ongoingStat>CUN</ongoingStat>
+    <ongoingStat>CUN</ongoingStat><ongoingType>Slashing</ongoingType>
   </AbilityDef>
 
   <AbilityDef>

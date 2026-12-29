@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Actolia racial tree (Grukka). Moved from CharacterBuilder.BuildGrukka (pass 7, no behaviour change).
-  <description> is the ability text from the Racial GDD v0.3 (pass 8a); "Code vs sheet" notes say where the sim does something else. attackKind/range are the
+  <description> is the ability text from the Racial GDD v0.3 (pass 8a); every ability does what it says (pass 8b) except where
+  a RULING NEEDED note says why not. attackKind/range are the
   stated reach (RULES_GAP G10.1); an ability without them keeps CombatAbility.Reach's guess.
 -->
 <AbilityDefs>
@@ -9,21 +10,23 @@
   <AbilityDef>
     <defName>Actolia_Punch</defName><label>Punch (Racial)</label>
     <!-- Pass 8a: the Racial GDD's Punch is 1[W]+1d6+POW+1, so it is a Weapon attack and uses Grukka's Maul (was a d6 Crushing natural attack). -->
-    <!-- Code vs sheet (code is the truth; pass 8b): no +1 damage and no +2 to hit the same target. -->
     <description>At Will. Standard, Melee 1. STA vs AD. Hit: 1[W] + 1d6 + POW + 1 dmg; +2 to hit against the same target until the end of your next turn. Miss: no effect. Note: the +2 stacks with Combat Superiority.</description>
     <tree>Actolia</tree><treeLevel>1</treeLevel><kind>AtWill</kind><keywords>Weapon</keywords>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
-    <bonusDice>1d6</bonusDice>
+    <bonusDice>1d6</bonusDice><damageFlat>1</damageFlat><hitBonusVsTarget>2</hitBonusVsTarget>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Actolia_Claw</defName><label>Claw (Racial)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): no +1 damage and no free second Claw; Slashing — the GDD gives no type. -->
+    <!-- The free second Claw is one Claw: it does not make a third.
+         RULING NEEDED (left as it was): the GDD gives Claw no damage type; the sim keeps Slashing. -->
     <description>At Will. Standard, Melee 1. STA vs AD. Hit: 1d8 + POW + 1 dmg; if this attack hits, make a second Claw attack against the same target as a free action. Miss: no effect.</description>
     <tree>Actolia</tree><treeLevel>2</treeLevel><kind>AtWill</kind>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d8</weaponDie><damageStat>POW</damageStat><damageType>Slashing</damageType>
+    <damageFlat>1</damageFlat><onHitRepeat>true</onHitRepeat>
+    <attackKind>Melee</attackKind><range>1</range>
   </AbilityDef>
 
   <AbilityDef>
@@ -36,8 +39,16 @@
   </AbilityDef>
 
   <AbilityDef>
+    <defName>Actolia_Unyielding</defName><label>Unyielding (Racial)</label>
+    <!-- Pass 8b: new from the Racial GDD's Passive row. Max PD +10; the Rally value follows (max PD ÷ 4). -->
+    <description>Passive. +10 Passive Defense.</description>
+    <tree>Actolia</tree><treeLevel>4</treeLevel><kind>Passive</kind>
+    <pdBonus>10</pdBonus>
+  </AbilityDef>
+
+  <AbilityDef>
     <defName>Actolia_Frenzy</defName><label>Frenzy (Racial)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): Crushing — the GDD gives no type. -->
+    <!-- RULING NEEDED (left as it was): the GDD gives Frenzy no damage type; the sim keeps Crushing. -->
     <description>Cooldown 3. Standard, Close Burst 1. STA vs AD. Hit: 2d8 + POW dmg to all enemies in the burst. Miss: no effect.</description>
     <tree>Actolia</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
@@ -57,12 +68,13 @@
 
   <AbilityDef>
     <defName>Actolia_Crush</defName><label>Crush (Racial)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): one attack, 1d8 + POW + 4d10 on a hit — not two Claws, and no + STA. -->
+    <!-- Two free Claw attacks (Actolia_Claw, each with its own roll and damage); both hit: + 4d10 + STA (Claw's type).
+         RULING NEEDED (implemented as read): does a Claw made by Crush make its own free second Claw? The sim says no. -->
     <description>Cooldown 10. Standard, Melee 1. STA vs AD. Effect: make 2 Claw attacks as free actions; if both hit, the target takes an additional 4d10 + STA dmg. Miss: a Claw that misses deals no bonus damage.</description>
     <tree>Actolia</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown>
-    <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d8</weaponDie><damageStat>POW</damageStat><damageType>Slashing</damageType>
-    <bonusDice>4d10</bonusDice>
+    <attacksWith>Actolia_Claw</attacksWith><attackCount>2</attackCount>
+    <bonusIfAllHitDice>4d10</bonusIfAllHitDice><bonusIfAllHitStat>STA</bonusIfAllHitStat>
+    <attackKind>Melee</attackKind><range>1</range>
   </AbilityDef>
 
 </AbilityDefs>

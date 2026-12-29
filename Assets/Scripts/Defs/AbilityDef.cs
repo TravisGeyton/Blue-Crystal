@@ -52,13 +52,14 @@ namespace BlueCrystal.Defs
             "selfCondition", "selfConditionValue", "selfConditionEnds", "teleport",
             "areaBurst", "damageCentreOnly", "zone", "zonePull", "zoneCondition",
             "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds",
+            "damageFlat", "hitBonusVsTarget", "onHitRepeat", "attacksWith", "attackCount", "bonusIfAllHitDice", "bonusIfAllHitStat", "pdBonus",
             "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
         };
 
         static readonly HashSet<string> PassiveOnly = new HashSet<string>
             { "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
               "weaponDamageType", "weaponMissDamageStat", "weaponCritBonus", "saveBonus", "saveBonusAgainst",
-              "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds" };
+              "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds", "pdBonus" };
 
         // ── Placement ─────────────────────────────────────────────────────────
         /// <summary>The tree: a race for racial abilities (Lycopex), else the slot tree (TwoHanded).</summary>
@@ -151,6 +152,20 @@ namespace BlueCrystal.Defs
         /// <summary>Passive: the range of all the user's attacks (melee and ranged; not close areas) increases by N (Wormhole).</summary>
         public int    rangeBonus;
         /// <summary>Passive vulnerableOnHit applies on a miss too ("whenever you attack"); vulnerableEnds is its duration (Ends).</summary>
+        /// <summary>Flat damage added to a hit (Punch, Claw: +1).</summary>
+        public int    damageFlat;
+        /// <summary>On a hit: +N to hit against the same target until the end of your next turn (Punch: 2). Refreshes, never stacks.</summary>
+        public int    hitBonusVsTarget;
+        /// <summary>On a hit: make this attack once more against the same target as a free action (Claw). The repeat does not repeat.</summary>
+        public bool   onHitRepeat;
+        /// <summary>
+        /// The ability is attackCount attacks with another AbilityDef (attacksWith) against one target, as free actions (Crush:
+        /// 2 Claws); if all hit, the target takes bonusIfAllHitDice + bonusIfAllHitStat more (that attack's type). It rolls nothing itself.
+        /// </summary>
+        public string attacksWith = "", bonusIfAllHitDice = "", bonusIfAllHitStat = "";
+        public int    attackCount;
+        /// <summary>Passive: +N max PD (Unyielding: 10); the Rally value follows (max PD ÷ 4).</summary>
+        public int    pdBonus;
         public bool   vulnerableOnMissToo;
         public string vulnerableEnds = "SaveEnds";
 
@@ -245,6 +260,20 @@ namespace BlueCrystal.Defs
             zonePull       = ReadInt(xml, "zonePull");
             zoneCondition  = ReadString(xml, "zoneCondition");
             rangeBonus     = ReadInt(xml, "rangeBonus");
+            damageFlat     = ReadInt(xml, "damageFlat");
+            hitBonusVsTarget = ReadInt(xml, "hitBonusVsTarget");
+            onHitRepeat    = ReadStrictBool(xml, "onHitRepeat", where);
+            attacksWith    = ReadString(xml, "attacksWith");
+            attackCount    = ReadInt(xml, "attackCount");
+            bonusIfAllHitDice = ReadString(xml, "bonusIfAllHitDice");
+            bonusIfAllHitStat = Stat(ReadString(xml, "bonusIfAllHitStat"), where);
+            pdBonus        = ReadInt(xml, "pdBonus");
+            if ((attacksWith != "") != (attackCount > 0))
+                throw new System.FormatException($"{where}: <attacksWith> and <attackCount> go together");
+            if (attacksWith != "" && (attackStat != "" || weaponDice > 0 || damageStat != "" || bonusDice != ""))
+                throw new System.FormatException($"{where}: an <attacksWith> ability rolls nothing itself — no attack or damage fields");
+            if (bonusIfAllHitDice != "" && !Regex.IsMatch(bonusIfAllHitDice, @"^\d+d\d+$"))
+                throw new System.FormatException($"{where}: bonusIfAllHitDice '{bonusIfAllHitDice}' is not NdM");
             vulnerableOnMissToo = ReadStrictBool(xml, "vulnerableOnMissToo", where);
             vulnerableEnds = OneOf(ReadString(xml, "vulnerableEnds", "SaveEnds"), Ends, "vulnerableEnds", where);
             if (conditionValueDivisor < 1) throw new System.FormatException($"{where}: <conditionValueDivisor> is 1 or more");

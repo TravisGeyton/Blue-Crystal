@@ -51,6 +51,10 @@ namespace BlueCrystal.Combat
         private bool            _initDirty;
         /// <summary>Creatures that have made their one Opportunity Attack during the current turn.</summary>
         private readonly HashSet<Combatant> _oaUsedThisTurn = new HashSet<Combatant>();
+        /// <summary>Whether the last ResolveAttack hit (read by an attacksWith ability: Crush).</summary>
+        private bool _lastHit;
+        /// <summary>Set while an onHitRepeat repeat (or an attacksWith sub-attack) resolves: it does not repeat again.</summary>
+        private bool _noRepeat;
         /// <summary>Sustained zones in play (AbilityDef zone; Black Hole).</summary>
         private readonly List<Zone> _zones = new List<Zone>();
         /// <summary>The acting creature's budget this turn (null on a Downed turn).</summary>
@@ -1051,10 +1055,37 @@ namespace BlueCrystal.Combat
                                    CombatAbility ability, List<Combatant> allies,
                                    bool hasFlanking = false)
         {
+            _lastHit = false;
             // Self-utility abilities (Unstoppable, Fold Space, etc.) — no attack roll
             if (ability.IsSelfUtility)
             {
                 yield return Run(ApplySelfUtility(attacker, ability));
+                yield break;
+            }
+
+            // N free attacks with another ability against one target (Crush: 2 Claws); all hit → the bonus damage
+            if (ability.AttacksWith != null)
+            {
+                int hits = 0, made = 0;
+                bool outer = _noRepeat;
+                for (int i = 0; i < ability.AttackCount && target.IsAlive && !target.IsDowned; i++)
+                {
+                    _log.LogStatus($"    [{ability.Name}] free attack {i + 1} of {ability.AttackCount}: {ability.AttacksWith.Name}");
+                    _noRepeat = true;   // the sub-attacks don't make their own repeat (RULES_GAP: RULING NEEDED)
+                    yield return Run(ResolveAttack(attacker, target, ability.AttacksWith, allies, hasFlanking));
+                    _noRepeat = outer;
+                    made++;
+                    if (_lastHit) hits++;
+                }
+                if (hits == ability.AttackCount && target.IsAlive)
+                {
+                    int extra = RollDie(ability.BonusIfAllHitDice) + (string.IsNullOrEmpty(ability.BonusIfAllHitStat) ? 0 : GetStat(attacker, ability.BonusIfAllHitStat));
+                    if (attacker.HasCondition("Weakened")) extra /= 2;
+                    _log.LogStatus($"    [{ability.Name}] all {hits} hit: +{extra} dmg");
+                    ApplyDamage(target, extra, ability.AttacksWith.DamageTypeFor(attacker), false, attacker, ability.Name, true);
+                }
+                else _log.LogStatus($"    [{ability.Name}] {hits} of {made} hit: no bonus damage");
+                ability.Use();
                 yield break;
             }
 
@@ -1129,7 +1160,10 @@ namespace BlueCrystal.Combat
             // Engaged (VoL §7): −2 to hit on an attack that does not include the creature that Engages you
             var engagedBy = EngagedBy(attacker);
             int engPen  = engagedBy != null && !AttackIncludes(attacker, target, ability, area, engagedBy) ? -2 : 0;
-            int bonus   = (cs != null ? 2 : 0) + penalty + injMod + engPen;   // no PC +1: no rule covers it (RULES_GAP X.1)
+            // "+N to hit against the same target until the end of your next turn" (Punch); stacks with CS
+            var focus   = attacker.GetCondition("To-Hit Bonus");
+            int focusB  = focus != null && focus.Source == target ? focus.Value : 0;
+            int bonus   = (cs != null ? 2 : 0) + penalty + injMod + engPen + focusB;   // no PC +1: no rule covers it (RULES_GAP X.1)
             int total   = d20 + atkVal + bonus;
             bool hit    = total >= def;
 
@@ -1137,6 +1171,8 @@ namespace BlueCrystal.Combat
             if (penalty != 0) _log.LogStatus($"    [{string.Join(", ", attacker.Conditions.Where(c => c.Name is "Restrained" or "Prone" or "Blinded").Select(c => c.Name))}] {penalty} to hit");
             if (injMod != 0) _log.LogStatus($"    [INJURY] {injMod:+0;-0} to hit ({string.Join(", ", injWhy)})");
             if (engPen != 0) _log.LogStatus($"    [Engaged by {engagedBy.Name}] {engPen} to hit (the attack doesn't include {engagedBy.Name})");
+            if (focusB != 0) _log.LogStatus($"    [To-Hit Bonus vs {target.Name}] +{focusB} to hit");
+            _lastHit = hit;
 
             // Minion fixed damage path
             if (attacker.IsMinion && ability.FixedDamage > 0)
@@ -1331,6 +1367,14 @@ namespace BlueCrystal.Combat
             // Engage (VoL §7): using the ability Engages the target, hit or miss (Prey)
             if (ability.Engages && target.IsAlive && !target.IsDowned) EngageTarget(attacker, target);
 
+            // On a hit: +N to hit this target until the end of your next turn (Punch) — the bonus follows the latest target
+            if (hit && ability.HitBonusVsTarget > 0 && target.IsAlive)
+            {
+                var fc = ApplyConditionDef(attacker, "To-Hit Bonus", "EndOfYourNextTurn", attacker, ability.HitBonusVsTarget);
+                fc.Source = target;
+                _log.LogCondition(attacker.Name, $"To-Hit Bonus +{fc.Value} vs {target.Name}{EndText(fc)}");
+            }
+
             // The user's own condition on use (hit or miss)
             if (!string.IsNullOrEmpty(ability.SelfCondition)) GainSelfCondition(attacker, ability);
 
@@ -1351,6 +1395,16 @@ namespace BlueCrystal.Combat
             if (ability.PushOnHitWhileOnCooldown > 0)
                 _log.LogStatus($"    While {ability.Name} is on cooldown, {attacker.Name} may push any target it hits {ability.PushOnHitWhileOnCooldown}.");
             InjuryAfterAttack(attacker);   // Bleeding gut, Bruised kidney
+
+            // On a hit: the same attack once more against the same target, as a free action (Claw); the repeat doesn't repeat
+            if (hit && ability.OnHitRepeat && !_noRepeat && target.IsAlive && !target.IsDowned && attacker.IsAlive && !attacker.IsDowned)
+            {
+                _log.LogStatus($"    [{ability.Name}] hit: a second {ability.Name} as a free action");
+                _noRepeat = true;
+                yield return Run(ResolveAttack(attacker, target, ability, allies, hasFlanking));
+                _noRepeat = false;
+                _lastHit = hit;
+            }
 
             yield return null;
         }

@@ -16,6 +16,7 @@
       <li>Actolia_Punch</li>
       <li>Actolia_Claw</li>
       <li>Actolia_ChestThump</li>
+      <li>Actolia_Unyielding</li>
       <li>Actolia_Frenzy</li>
       <li>Actolia_Aggression</li>
       <li>Actolia_Crush</li>
@@ -32,10 +33,11 @@
     </slot1>
     <!-- CharacterBuilder.SelfCheck: POW AGI STA INT CUN PER AD Reflex Metal Moxie PD RallyValue Rallies Initiative Speed LifePoints.
          computed from this def, its race, armour and passives by an
-         independent script (pass 7), not by CharacterBuilder. -->
+         independent script (pass 7), not by CharacterBuilder. Pass 8b: Unyielding +10 PD by hand — L1 PD 28 → 38, Rally value
+         38/4 = 9; L11 PD 98 → 108, Rally value 108/4 = 27. -->
     <selfCheck>
-      <L1>5, 2, 4, 1, 1, 1, 18, 14, 15, 14, 28, 7, 6, 0, 6, 3</L1>
-      <L11>15, 2, 14, 1, 1, 1, 28, 24, 27, 24, 98, 24, 10, 0, 6, 5</L11>
+      <L1>5, 2, 4, 1, 1, 1, 18, 14, 15, 14, 38, 9, 6, 0, 6, 3</L1>
+      <L11>15, 2, 14, 1, 1, 1, 28, 24, 27, 24, 108, 27, 10, 0, 6, 5</L11>
     </selfCheck>
   </PcDef>
 </PcDefs>
