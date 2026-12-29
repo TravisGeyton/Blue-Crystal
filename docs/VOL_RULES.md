@@ -195,6 +195,8 @@ stack — highest wins; different types stack.
 **Regeneration N** — STATED (`VoL_Lore_Part2` §8bd.1): regain N PD at the **start** of your turn,
 unconditionally unless the block says otherwise. Regen does not work while Downed.
 
+| **Engaged** | RULED 2026-12-28: when you *engage* a target it becomes Engaged with you; an Engaged creature takes **−2 to hit on any attack that does not include you**. |
+
 Others defined on the sheet: Confused, Dazzled, Deafened, Engaged, Exhausted, Fatigued, Nauseated,
 Shaken, Surprised, Invisible. `Dying` in the old table is **stale**: the state is **Downed** (§8).
 
@@ -274,6 +276,25 @@ attack = 0.66 × D; ongoing N = 0.60 × D; aura = 0.66 × D; gated bonus = 0.50 
 - **Chest Thump (Actolia racial, CD3Esc):** Close Burst 2, STA vs Moxie. **No damage.** Hit: Feared.
 - **Aggression (Actolia racial, CD3):** Close Burst 3, STA vs Moxie. **No damage.** Hit: Push 1 and
   **Weakened** (RULED 2026-12-08; the "−2 to attacks" comment is stale).
+- **PC ability text is the truth** (RULED 2026-12-28): where the sim's code did less than the ability's
+  design text, implement the text. Source of truth per tree is its workbook on `D:\VoL\<Tree>_vNN.xlsx`
+  and the Racial GDD. Specific rulings from that pass:
+  - **Darkness of the Void:** the Moxie-save penalty is **ceil(INT ÷ 3)**, not 1+INT, until end of
+    your next turn.
+  - **Alternate Dimensional Knowledge:** Vulnerable 5 Void **until the end of your next turn** (not
+    save ends).
+  - **Fragrance:** Stunned → on 1st successful save Dazed → 2nd save Slowed → 3rd save ends.
+  - **Black Hole:** sustain is a **Move Action** each turn; a Standard moves the centre 1; the
+    cooldown starts when you stop sustaining.
+  - **Expertise:** while on cooldown, any target you hit may be pushed 2.
+  - **Combat Reflexes** is the **Two-Handed** tree passive, not Lycopex. **Jailbreak** (2H CD3) is
+    missing from the sim and must be added.
+  - **Unstoppable** is a Simple action with no stand-from-Prone clause (the old C# comment was wrong).
+  - **Fold Space** is a Move-action teleport 5, no provoke, +2 AD, stacks with Void Step.
+  - **Ability slots:** no `AtWill1/Tier1…` labels in final code — an ability's position is its
+    **row order in the tree sheet** (`treeLevel`).
+  - **Weapon attacks (`[W]`) take their dice and damage type from the equipped weapon**, never from
+    the ability def; natural attacks carry their own.
 - **Mosskin's heal** making the *target* spend a Rally is **intended** (RULED 2026-12-08) — it is the 4E
   healing-word pattern: target spends a Rally, regains Rally value plus the ability's bonus.
 - General: an ability with no damage line deals **zero** damage on a hit. The resolver must never
