@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Battlemap (terrain pass 1). Hand-made example: a stream with two fords between two woods.
+     Row k = y k, column j = x j. Codes: . Open  # Wall  O Obstacle  = Low cover  : Difficult
+     % Lightly obscured  @ Heavily obscured  ~ Shallow water  W Deep water -->
+<Map>
+  <name>Example_Crossing</name>
+  <width>24</width>
+  <height>16</height>
+  <rows>
+    <row>....O%%.....WW.....%%O..</row>
+    <row>...O%%@....WW......@%%O.</row>
+    <row>.....%.....WW.....::%...</row>
+    <row>..........~~~.....::....</row>
+    <row>...===....~~~...........</row>
+    <row>..........WW.......===..</row>
+    <row>.....O....WW.....O......</row>
+    <row>....::...WW.....:::.....</row>
+    <row>....::...WW.............</row>
+    <row>.........WW.....O.......</row>
+    <row>.....O...~~~......===...</row>
+    <row>.........~~~............</row>
+    <row>...===....WW.....::.....</row>
+    <row>.%%......WW......::..%%.</row>
+    <row>%@%O.....WW.......O.%@%.</row>
+    <row>.%%.....WW...........%%.</row>
+  </rows>
+  <spawnZones>
+    <zone side="Party" x0="0" y0="0" x1="3" y1="15" />
+    <zone side="Enemy" x0="19" y0="0" x1="23" y1="15" />
+  </spawnZones>
+</Map>
