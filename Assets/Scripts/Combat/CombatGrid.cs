@@ -175,6 +175,102 @@ namespace BlueCrystal.Combat
         }
 
         /// <summary>
+        /// Close Blast N (pass 8a): an N×N square adjacent to the origin, on whichever side the user chooses.
+        /// Every placement whose squares exclude the origin and touch it (Chebyshev 1, diagonals included) is
+        /// a candidate. The choice (the AI's): the most creatures for which `counts` is true; ties go to a
+        /// placement holding `prefer`, then to the first in scan order. Squares off the grid hold nobody.
+        /// </summary>
+        public List<GridPosition> BestBlast(Combatant origin, int n, System.Func<Combatant, bool> counts, Combatant prefer)
+        {
+            if (!TryGetPosition(origin, out var o)) return new List<GridPosition>();
+            List<GridPosition> best = null; int bestScore = -1;
+            for (int x0 = o.X - n; x0 <= o.X + 1; x0++)
+            for (int y0 = o.Y - n; y0 <= o.Y + 1; y0++)
+            {
+                var cells = new List<GridPosition>();
+                int near = int.MaxValue;
+                for (int x = x0; x < x0 + n; x++)
+                for (int y = y0; y < y0 + n; y++)
+                {
+                    var p = new GridPosition(x, y);
+                    near = Mathf.Min(near, p.DistanceTo(o));
+                    cells.Add(p);
+                }
+                if (near != 1) continue;   // must not contain the origin, must touch it
+                int score = Score(cells, counts, prefer);
+                if (score > bestScore) { best = cells; bestScore = score; }
+            }
+            return best ?? new List<GridPosition>();
+        }
+
+        /// <summary>
+        /// Line N (pass 8a): N squares in a straight line from the origin (not including it). Candidate
+        /// lines run from the origin through each creature within N for which `counts` is true, extended to
+        /// N squares (Bresenham), stopping at the grid edge. The choice (the AI's): the most such creatures;
+        /// ties go to a line through `prefer`, then to the first candidate.
+        /// </summary>
+        public List<GridPosition> BestLine(Combatant origin, int n, System.Func<Combatant, bool> counts, Combatant prefer)
+        {
+            if (!TryGetPosition(origin, out var o)) return new List<GridPosition>();
+            List<GridPosition> best = null; int bestScore = -1;
+            foreach (var c in GetAllInRadius(o, n).Where(c => c != origin && counts(c)))
+            {
+                var t = _positions[c];
+                int dx = t.X - o.X, dy = t.Y - o.Y, k = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy));
+                var end = new GridPosition(o.X + Mathf.RoundToInt(dx * (float)n / k), o.Y + Mathf.RoundToInt(dy * (float)n / k));
+                var cells = LineCells(o, end, n);
+                if (!cells.Contains(t)) cells = LineCells(o, t, n);   // rounding missed it: aim at it exactly
+                int score = Score(cells, counts, prefer);
+                if (score > bestScore) { best = cells; bestScore = score; }
+            }
+            return best ?? new List<GridPosition>();
+        }
+
+        /// <summary>Bresenham from `from` toward `to` (then onward in the same direction), up to n in-bounds squares, `from` excluded.</summary>
+        List<GridPosition> LineCells(GridPosition from, GridPosition to, int n)
+        {
+            var cells = new List<GridPosition>();
+            int dx = Mathf.Abs(to.X - from.X), dy = -Mathf.Abs(to.Y - from.Y);
+            int sx = from.X < to.X ? 1 : -1, sy = from.Y < to.Y ? 1 : -1, err = dx + dy;
+            int x = from.X, y = from.Y;
+            if (dx == 0 && dy == 0) return cells;
+            while (cells.Count < n)
+            {
+                int e2 = 2 * err;
+                if (e2 >= dy) { err += dy; x += sx; }
+                if (e2 <= dx) { err += dx; y += sy; }
+                var p = new GridPosition(x, y);
+                if (!IsInBounds(p)) break;
+                cells.Add(p);
+            }
+            return cells;
+        }
+
+        /// <summary>Two points per counted creature, one for holding `prefer` (the tie-break).</summary>
+        int Score(List<GridPosition> cells, System.Func<Combatant, bool> counts, Combatant prefer)
+        {
+            int score = 0;
+            foreach (var p in cells)
+            {
+                var occ = GetOccupant(p);
+                if (occ == null || !occ.IsAlive || !counts(occ)) continue;
+                score += 2;
+                if (occ == prefer) score += 1;
+            }
+            return score;
+        }
+
+        /// <summary>
+        /// Living creatures within `reach` of a combatant, nearest scan first: reach 1 in Neighbours() order
+        /// (as GetAdjacentTo), farther reaches in GetAllInRadius order. For "one or two targets" abilities.
+        /// </summary>
+        public List<Combatant> GetWithin(Combatant c, int reach)
+        {
+            if (!TryGetPosition(c, out var pos)) return new List<Combatant>();
+            return reach <= 1 ? GetAdjacent(pos) : GetAllInRadius(pos, reach).Where(o => o != c).ToList();
+        }
+
+        /// <summary>
         /// Returns all combatants within a Burst X centred on a target position.
         /// </summary>
         public List<Combatant> GetBurst(GridPosition centre, int radius)

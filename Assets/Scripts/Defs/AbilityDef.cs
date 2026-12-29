@@ -40,7 +40,7 @@ namespace BlueCrystal.Defs
             "weaponDice", "weaponDie", "damageStat", "damageStat2", "damageType", "bonusDice",
             "condition", "forcedMovement", "missDamage",
             "grantsRally", "selfHealStat", "shieldingStat", "selfUtility",
-            "burst", "attackKind", "range",
+            "burst", "blast", "line", "targets", "attackKind", "range",
             "ongoingStat", "ongoingType", "regenStat", "regenFlat", "vulnerability", "vulnerabilityType",
             "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
         };
@@ -66,8 +66,14 @@ namespace BlueCrystal.Defs
         /// <summary>Melee | Ranged | Close, with range; empty = unstated (CombatAbility.Reach guesses).</summary>
         public string attackKind = "";
         public int    range;
-        /// <summary>Burst / blast radius (0 = single target).</summary>
+        /// <summary>Close Burst N: every enemy within N of the user (0 = none).</summary>
         public int    burst;
+        /// <summary>Close Blast N: an N×N square adjacent to the user, on the side it chooses (pass 8a).</summary>
+        public int    blast;
+        /// <summary>Line N: N squares in a straight line from the user (pass 8a).</summary>
+        public int    line;
+        /// <summary>"One or two creatures": up to this many targets within reach (default 1).</summary>
+        public int    targets = 1;
         public bool   selfUtility;
 
         // ── Damage ────────────────────────────────────────────────────────────
@@ -118,6 +124,9 @@ namespace BlueCrystal.Defs
             if (attackKind != "") OneOf(attackKind, AttackKinds, "attackKind", where);
             range          = ReadInt(xml, "range");
             burst          = ReadInt(xml, "burst");
+            blast          = ReadInt(xml, "blast");
+            line           = ReadInt(xml, "line");
+            targets        = ReadInt(xml, "targets", 1);
             selfUtility    = ReadStrictBool(xml, "selfUtility", where);
 
             weaponDice     = ReadInt(xml, "weaponDice");
@@ -164,6 +173,12 @@ namespace BlueCrystal.Defs
             foreach (var (field, type) in new[] { ("damageType", damageType), ("ongoingType", ongoingType),
                                                   ("vulnerabilityType", vulnerabilityType), ("vulnerableOnHitType", vulnerableOnHitType) })
                 if (type != "") DamageTypes.Require(type, $"{where} <{field}>");
+            if ((burst > 0 ? 1 : 0) + (blast > 0 ? 1 : 0) + (line > 0 ? 1 : 0) > 1)
+                throw new System.FormatException($"{where}: one area shape only — <burst>, <blast> or <line>");
+            if (targets < 1 || (targets > 1 && (burst > 0 || blast > 0 || line > 0)))
+                throw new System.FormatException($"{where}: <targets> is 1 or more, and only on an ability without an area");
+            if ((blast > 0 || line > 0) && (attackKind != "Close" || range != System.Math.Max(blast, line)))
+                throw new System.FormatException($"{where}: a blast or line is attackKind Close with range = its size");
             if (IsWeaponAttack && weaponDie != "")
                 throw new System.FormatException($"{where}: a Weapon attack takes its die from the equipped weapon — remove <weaponDie>");
             if (IsWeaponAttack && damageType != "")

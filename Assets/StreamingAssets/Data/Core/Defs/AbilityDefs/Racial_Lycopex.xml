@@ -55,12 +55,11 @@
 
   <AbilityDef>
     <defName>Lycopex_ViciousHowl</defName><label>Vicious Howl (Racial)</label>
-    <!-- Comment vs code (code is the truth): a Close Blast modelled as a burst of radius 3 centred on Vorn. -->
     <description>Tier 2: Vicious Howl (CD5) — Close Blast 3 PER vs Metal; Prone</description>
     <tree>Lycopex</tree><slot>Tier2</slot><kind>Cooldown</kind><cooldown>CD5</cooldown>
     <attackStat>PER</attackStat><targetDefense>Metal</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageType>Sonic</damageType><bonusDice>1d6</bonusDice>
-    <condition>Prone</condition><burst>3</burst>
+    <condition>Prone</condition><blast>3</blast>
     <attackKind>Close</attackKind><range>3</range>
   </AbilityDef>
 

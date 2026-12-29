@@ -485,8 +485,17 @@ namespace BlueCrystal.Combat
         /// <summary>If true this is a self-only utility (no attack roll)</summary>
         public bool IsSelfUtility;
 
-        /// <summary>Area burst radius (0 = single target)</summary>
+        /// <summary>Close Burst radius: every enemy within it, centred on the user (0 = none)</summary>
         public int BurstRadius;
+
+        /// <summary>Close Blast N: an N×N square adjacent to the user, side chosen by the AI (CombatGrid.BestBlast)</summary>
+        public int BlastSize;
+
+        /// <summary>Line N: N squares in a straight line from the user (CombatGrid.BestLine)</summary>
+        public int LineLength;
+
+        /// <summary>Up to this many targets within Reach ("one or two creatures"); 1 = single target</summary>
+        public int MaxTargets = 1;
 
         /// <summary>Ongoing damage stat (e.g. ongoing CUN poison)</summary>
         public string OngoingDamageStat;

@@ -106,6 +106,7 @@ namespace BlueCrystal.Combat
             OngoingDamageStat = d.ongoingStat, OngoingDamageType = d.ongoingType,
             ConditionApplied = d.condition, ForcedMovement = d.forcedMovement, GrantsRally = d.grantsRally,
             SelfHealStat = d.selfHealStat, ShieldingStat = d.shieldingStat, IsSelfUtility = d.selfUtility, BurstRadius = d.burst,
+            BlastSize = d.blast, LineLength = d.line, MaxTargets = d.targets,
             RegenStat = d.regenStat, RegenFlat = d.regenFlat, VulnerabilityAmount = d.vulnerability, VulnerabilityType = d.vulnerabilityType,
             Kind  = d.attackKind == "" ? AttackKind.Unspecified : (AttackKind)System.Enum.Parse(typeof(AttackKind), d.attackKind),
             Range = d.range,

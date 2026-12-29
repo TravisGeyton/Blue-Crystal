@@ -992,6 +992,24 @@ namespace BlueCrystal.Combat
                 yield break;
             }
 
+            // Close Blast / Line (pass 8a): the AI places it where it catches the most enemies (ties: the
+            // chosen target's). One attack roll, against the target if the area holds it, else against the
+            // first enemy in it; on a hit every enemy in the area takes the hit (as a burst does).
+            List<Combatant> area = null;
+            if (ability.BlastSize > 0 || ability.LineLength > 0)
+            {
+                bool Foe(Combatant c) => c.IsAlive && c.IsPlayerCharacter != attacker.IsPlayerCharacter && !Ignores(attacker, c);
+                var cells = ability.BlastSize > 0 ? _grid.BestBlast(attacker, ability.BlastSize, Foe, target)
+                                                  : _grid.BestLine (attacker, ability.LineLength, Foe, target);
+                area = cells.Select(_grid.GetOccupant).Where(c => c != null && Foe(c)).ToList();
+                if (area.Count > 0 && !area.Contains(target)) target = area[0];
+                area.Remove(target); area.Insert(0, target);
+                string shape = ability.BlastSize > 0 ? $"BLAST {ability.BlastSize}" : $"LINE {ability.LineLength}";
+                _log.LogStatus(cells.Count > 0
+                    ? $"    [{shape}] {cells[0]}..{cells[cells.Count - 1]}: {string.Join(", ", area.Select(c => c.Name))}"
+                    : $"    [{shape}] no room for it");
+            }
+
             // Attacking ends DEFEND at once (VoL §5)
             if (attacker.HasCondition("Defending"))
             {
@@ -1073,6 +1091,26 @@ namespace BlueCrystal.Combat
                     targets.AddRange(burstTargets);
                     if (burstTargets.Count > 0)
                         _log.LogStatus($"    [BURST {ability.BurstRadius}] Also hitting {burstTargets.Count} additional target(s)!");
+                }
+
+                // Close Blast / Line: everyone the area holds (chosen before the roll)
+                if (area != null && area.Count > 1)
+                {
+                    targets = area.ToList();
+                    _log.LogStatus($"    [{(ability.BlastSize > 0 ? "BLAST" : "LINE")}] Also hitting {area.Count - 1} additional target(s)!");
+                }
+
+                // "One or two creatures" (MaxTargets): more enemies within the ability's reach
+                if (ability.MaxTargets > 1)
+                {
+                    var more = _grid.GetWithin(attacker, ability.Reach)
+                        .Where(c => c != target && c.IsAlive && c.IsPlayerCharacter != attacker.IsPlayerCharacter && !Ignores(attacker, c))
+                        .Take(ability.MaxTargets - 1).ToList();
+                    foreach (var m in more)
+                    {
+                        targets.Add(m);
+                        _log.LogStatus($"    [{ability.MaxTargets} TARGETS] Also hitting {m.Name}!");
+                    }
                 }
 
                 // Cleave — check for second adjacent target
