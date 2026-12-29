@@ -602,7 +602,10 @@ namespace BlueCrystal.Combat
             Actions = actor.HasCondition("Stunned") ? 0 : actor.HasCondition("Dazed") ? 1 : 2,
         };
 
-        bool InReach(Combatant a, Combatant t, int reach) => _grid.IsInMeleeRange(a, t, reach);
+        /// <summary>Within reach and, beyond adjacent, in line of sight (terrain pass 1: Walls and Obstacles block it).</summary>
+        bool InReach(Combatant a, Combatant t, int reach) =>
+            _grid.IsInMeleeRange(a, t, reach) &&
+            (_grid.GetPosition(a).DistanceTo(_grid.GetPosition(t)) <= 1 || _grid.HasLineOfSight(_grid.GetPosition(a), _grid.GetPosition(t)));
 
         void ShowMove(Combatant actor, List<GridPosition> path)
         {
@@ -685,7 +688,11 @@ namespace BlueCrystal.Combat
                 var line  = _grid.LineCells(from0, to, from0.DistanceTo(to));
                 int stop  = line.FindIndex(p => p.DistanceTo(to) <= 1);
                 var path  = stop < 0 ? null : line.Take(stop + 1).ToList();
-                if (path != null && path.Count > 0 && path.Count <= actor.EffectiveSpeed && path.All(p => !_grid.IsOccupied(p)))
+                // unobstructed: every square enterable (no creature, Wall, Obstacle, DeepWater) and the squares' cost within Speed
+                bool clear = path != null && path.Count > 0 &&
+                             path.Select((p, i) => _grid.CanStep(i == 0 ? from0 : path[i - 1], p)).All(ok => ok) &&
+                             path.Sum(_grid.MoveCost) <= actor.EffectiveSpeed;
+                if (clear)
                 {
                     turn.SpendMove(); turn.SpendStandard();
                     Count($"Charge: {actor.Name}");
@@ -1248,7 +1255,8 @@ namespace BlueCrystal.Combat
                 bool Foe(Combatant c) => c.IsAlive && c != attacker && (ability.HitsAllies || c.IsPlayerCharacter != attacker.IsPlayerCharacter) && !Ignores(attacker, c);
                 var cells = ability.BlastSize > 0 ? _grid.BestBlast(attacker, ability.BlastSize, Foe, target)
                                                   : _grid.BestLine (attacker, ability.LineLength, Foe, target);
-                area = cells.Select(_grid.GetOccupant).Where(c => c != null && Foe(c)).ToList();
+                var o0 = _grid.GetPosition(attacker);
+                area = cells.Select(_grid.GetOccupant).Where(c => c != null && Foe(c) && _grid.HasLineOfSight(o0, _grid.GetPosition(c))).ToList();
                 if (area.Count > 0 && !area.Contains(target)) target = area[0];
                 area.Remove(target); area.Insert(0, target);
                 string shape = ability.BlastSize > 0 ? $"BLAST {ability.BlastSize}" : $"LINE {ability.LineLength}";
@@ -1315,9 +1323,22 @@ namespace BlueCrystal.Combat
             int focusB  = focus != null && focus.Source == target ? focus.Value : 0;
             // Concealment (VoL_Conditions, RULED 2026-09-03): −N to melee and ranged attacks against the creature; areas ignore it
             bool areaAtk = ability.BurstRadius > 0 || ability.BlastSize > 0 || ability.LineLength > 0 || ability.AreaBurst > 0 || ability.Kind == AttackKind.Close;
-            int conceal = areaAtk ? 0 : -(target.GetCondition("Concealment")?.Value ?? 0);
+            // Terrain (pass 1): the target's square — Lightly Obscured −2, Heavily −2 adjacent / −5 at range. Partial/Total don't
+            // add: the worse of the condition (Stalk) and the square applies.
+            var aPos = _grid.GetPosition(attacker); var tPos = _grid.GetPosition(target);
+            int condConceal = target.GetCondition("Concealment")?.Value ?? 0;
+            int terConceal  = _grid.IsOnGrid(attacker) && _grid.IsOnGrid(target) ? _grid.TerrainConcealment(aPos, tPos) : 0;
+            int conceal = areaAtk ? 0 : -Mathf.Max(condConceal, terConceal);
+            // Cover (VoL_Conditions, RULED 2026-09-03): corner lines from the attacker's square, blocked by Walls, Obstacles,
+            // the attacker's enemies, and low cover next to the target. Not for an area burst: its origin is the target's square.
+            int cover = ability.AreaBurst > 0 || !_grid.IsOnGrid(attacker) || !_grid.IsOnGrid(target) ? 0
+                : -_grid.CoverPenalty(aPos, tPos, c => c.IsAlive && c != target && c != attacker && c.IsPlayerCharacter != attacker.IsPlayerCharacter);
+            string bySide = attacker.IsPlayerCharacter ? "by PCs" : "by monsters";
+            Count($"Attack rolls ({bySide})");
+            if (cover != 0) Count($"Cover {cover} ({bySide})");
+            if (conceal != 0) Count($"Concealment {conceal} {(terConceal >= condConceal ? _grid.TerrainAt(tPos).ToString() : "condition")} ({bySide})");
             int chargeB = charging ? 2 : 0;   // Charging: +2 to the attack roll (GDD §8.7)
-            int bonus   = (cs != null ? 2 : 0) + penalty + injMod + engPen + focusB + conceal + chargeB;   // no PC +1: no rule covers it (RULES_GAP X.1)
+            int bonus   = (cs != null ? 2 : 0) + penalty + injMod + engPen + focusB + conceal + cover + chargeB;   // no PC +1: no rule covers it (RULES_GAP X.1)
             int total   = d20 + atkVal + bonus;
             bool hit    = total >= def;
 
@@ -1332,7 +1353,8 @@ namespace BlueCrystal.Combat
                 _log.LogStatus($"    [{rr.ab.Name}] missed ({total} vs {def}): re-roll d20({rr.roll}) + {rr.ab.RerollBonusDice}({rr.die})");
                 d20 = rr.roll; bonus += rr.die; total = d20 + atkVal + bonus; hit = total >= def;
             }
-            if (conceal != 0) _log.LogStatus($"    [Concealment] {conceal} to hit");
+            if (conceal != 0) _log.LogStatus($"    [Concealment{(terConceal >= condConceal ? $": {_grid.TerrainAt(tPos)}" + (_grid.TerrainAt(tPos) == Terrain.HeavyObscured ? (aPos.DistanceTo(tPos) <= 1 ? ", adjacent" : ", at range") : "") : "")}] {conceal} to hit");
+            if (cover != 0) _log.LogStatus($"    [{(cover <= -5 ? "Superior Cover" : "Cover")}] {cover} to hit (from {aPos} on {tPos})");
             if (chargeB != 0) _log.LogStatus($"    [CHARGE] +2 to hit");
             _lastHit = hit;
             if (_cur != null)
@@ -1633,11 +1655,11 @@ namespace BlueCrystal.Combat
             int spaces = fm.Groups[2].Value.Length > 0 ? int.Parse(fm.Groups[2].Value) : 1;
             var src = from ?? _grid.GetPosition(attacker);
             if (!t.HasCondition("Restrained")) spaces = Mathf.Max(0, spaces - ForcedMoveReduction(t, attacker));
-            int moved = 0, prevented = 0; Combatant blocker = null;
-            if (spaces > 0) moved = _grid.ForcedMove(t, src, mt, spaces, out prevented, out blocker);
+            int moved = 0, prevented = 0; Combatant blocker = null; Terrain? wall = null;
+            if (spaces > 0) moved = _grid.ForcedMove(t, src, mt, spaces, out prevented, out blocker, out wall);
             if (moved > 0) _log.LogStatus($"    {t.Name} {(mt == "Slide" ? "slid" : mt.ToLower() + "ed")} {moved} space(s)" + (from != null ? $" toward {src}." : "."));
             else if (t.HasCondition("Restrained")) _log.LogStatus($"    {t.Name} is Restrained: can't be force-moved.");
-            if (prevented > 0) Collision(t, blocker, prevented, attacker);
+            if (prevented > 0) Collision(t, blocker, prevented, attacker, wall);
         }
 
         /// <summary>
@@ -1994,7 +2016,7 @@ namespace BlueCrystal.Combat
                 for (int dy = -ability.Teleport; dy <= ability.Teleport; dy++)
                 {
                     var p = new GridPosition(from.X + dx, from.Y + dy);
-                    if (!_grid.IsInBounds(p) || _grid.IsOccupied(p)) continue;
+                    if (!_grid.IsPassable(p)) continue;   // off the map, occupied, or Wall/Obstacle/DeepWater
                     int score = foes.Count == 0 ? 0 : foes.Min(f => f.DistanceTo(p));
                     if (score > bestScore || (score == bestScore && p.DistanceTo(from) < best.DistanceTo(from) && best != from)) { best = p; bestScore = score; }
                 }
@@ -2165,14 +2187,14 @@ namespace BlueCrystal.Combat
 
         const string CollisionType = "Crushing";
 
-        void Collision(Combatant moved, Combatant blocker, int prevented, Combatant source)
+        void Collision(Combatant moved, Combatant blocker, int prevented, Combatant source, Terrain? wall = null)
         {
             int dmg = Dice.Roll($"{prevented}d6");
-            Count("Collision");
+            Count(wall != null ? $"Collision ({wall})" : "Collision");
             bool saved = SaveRoll(moved, moved.SaveBonus, "vs collision", out int roll);
             int taken  = saved ? dmg / 2 : dmg;
             string sb  = moved.SaveBonus != 0 ? $" + {moved.SaveBonus}" : "";
-            _log.LogStatus($"    [COLLISION] {moved.Name} hits {(blocker != null ? blocker.Name : "a wall")}: " +
+            _log.LogStatus($"    [COLLISION] {moved.Name} hits {(blocker != null ? blocker.Name : wall == Terrain.Obstacle ? "an obstacle" : "a wall")}: " +
                            $"{prevented}d6 = {dmg}; save d20({roll}){sb} -> {(saved ? $"half, {taken}" : "fails")}");
             // Collision damage is Crushing (VoL §5, RULED 2026-12-12): resistance and Vulnerable apply
             if (moved.IsAlive && taken > 0) ApplyDamage(moved, taken, CollisionType, false, source, "Collision", true);

@@ -37,6 +37,10 @@ namespace BlueCrystal.Combat
         public CombatGrid(int width, int height) : this(BattleMap.OpenField(width, height)) { }
 
         public Terrain TerrainAt(GridPosition p) => Map.At(p.X, p.Y);
+        /// <summary>Squares of movement it costs to enter: 2 for difficult terrain (VOL_RULES §5), else 1.</summary>
+        public int MoveCost(GridPosition p) => TerrainRules.IsDifficult(TerrainAt(p)) ? 2 : 1;
+        /// <summary>A walking step from a to the adjacent b: b is free and enterable, and a diagonal doesn't cut a Wall/Obstacle corner.</summary>
+        public bool CanStep(GridPosition a, GridPosition b) => IsPassable(b) && Map.CanStep(a, b);
 
         // ── Placement ─────────────────────────────────────────────────────────
 
@@ -45,6 +49,7 @@ namespace BlueCrystal.Combat
         {
             if (!IsInBounds(pos)) return false;
             if (_occupants[pos.X, pos.Y] != null) return false;
+            if (TerrainRules.BlocksMove(TerrainAt(pos))) return false;   // Wall, Obstacle, DeepWater
 
             // Remove from old position if already on grid
             if (_positions.TryGetValue(combatant, out var oldPos))
@@ -73,8 +78,9 @@ namespace BlueCrystal.Combat
         public bool IsOccupied(GridPosition pos)
             => IsInBounds(pos) && _occupants[pos.X, pos.Y] != null;
 
+        /// <summary>In bounds, nobody there, and terrain a creature can enter (not Wall, Obstacle or DeepWater).</summary>
         public bool IsPassable(GridPosition pos)
-            => IsInBounds(pos) && _occupants[pos.X, pos.Y] == null;
+            => IsInBounds(pos) && _occupants[pos.X, pos.Y] == null && !TerrainRules.BlocksMove(TerrainAt(pos));
 
         public Combatant GetOccupant(GridPosition pos)
             => IsInBounds(pos) ? _occupants[pos.X, pos.Y] : null;
@@ -101,15 +107,112 @@ namespace BlueCrystal.Combat
             return aPos.DistanceTo(tPos) <= range;
         }
 
-        /// <summary>
-        /// Whether attacker can reach target with a ranged attack.
-        /// Uses Chebyshev distance, no line-of-sight check (flat grid, no terrain yet).
-        /// </summary>
+        /// <summary>Whether attacker can reach target with a ranged attack: Chebyshev distance and line of sight.</summary>
         public bool IsInRangedRange(Combatant attacker, Combatant target, int maxRange)
         {
             if (!TryGetPosition(attacker, out var aPos)) return false;
             if (!TryGetPosition(target,   out var tPos)) return false;
-            return aPos.DistanceTo(tPos) <= maxRange;
+            return aPos.DistanceTo(tPos) <= maxRange && HasLineOfSight(aPos, tPos);
+        }
+
+        // ── Line of sight, Cover, Concealment (terrain pass 1) ────────────────
+
+        /// <summary>
+        /// Line of sight (and of effect) from square a to square t: from some corner of a, at least one line to a corner of
+        /// t is not blocked by a Wall or Obstacle (VoL_Conditions' corner lines; creatures never block sight). Adjacent
+        /// squares always see each other.
+        /// </summary>
+        public bool HasLineOfSight(GridPosition a, GridPosition t)
+        {
+            if (a.DistanceTo(t) <= 1 || !Map.HasTerrain) return true;
+            foreach (var corner in Corners(a))
+                if (BlockedLines(corner, a, t, SightBlocker) < 4) return true;
+            return false;
+        }
+
+        bool SightBlocker(int x, int y) => TerrainRules.BlocksSight(Map.At(x, y));
+
+        /// <summary>
+        /// Cover against an attack from square a on the creature in square t (VoL_Conditions, RULED 2026-09-03): the
+        /// attacker picks the corner of its square with the fewest blocked lines to the target's four corners (among corners
+        /// with line of effect). A line is blocked when it crosses the inside of a Wall or Obstacle, of a creature
+        /// `blocksAsCreature` names (the attacker's enemies), or of LowCover adjacent to the target; a line along a
+        /// square's edge is not blocked. 1–2 blocked → Cover (2); 3–4 blocked by walls, obstacles or enemies → Superior
+        /// Cover (5); low cover alone never gives more than Cover. Returns 0, 2 or 5.
+        /// </summary>
+        public int CoverPenalty(GridPosition a, GridPosition t, System.Func<Combatant, bool> blocksAsCreature)
+        {
+            bool Hard(int x, int y)
+            {
+                if (SightBlocker(x, y)) return true;
+                var o = _occupants[x, y];
+                return o != null && blocksAsCreature(o);
+            }
+            bool Any(int x, int y) => Hard(x, y) ||
+                (Map.At(x, y) == Terrain.LowCover && new GridPosition(x, y).DistanceTo(t) <= 1);
+
+            int bestAny = int.MaxValue, bestHard = int.MaxValue;
+            foreach (var corner in Corners(a))
+            {
+                if (Map.HasTerrain && BlockedLines(corner, a, t, SightBlocker) == 4 && a.DistanceTo(t) > 1) continue;   // no line of effect from here
+                int any = BlockedLines(corner, a, t, Any), hard = BlockedLines(corner, a, t, Hard);
+                if (any < bestAny || (any == bestAny && hard < bestHard)) { bestAny = any; bestHard = hard; }
+            }
+            if (bestAny == int.MaxValue || bestAny == 0) return 0;
+            return bestHard >= 3 ? 5 : 2;
+        }
+
+        /// <summary>Concealment from the target's square (VoL_Conditions, RULED 2026-09-03): Lightly Obscured → Partial (2);
+        /// Heavily Obscured → Partial (2) to an adjacent attacker, Total (5) at range. Melee and ranged attacks only.</summary>
+        public int TerrainConcealment(GridPosition a, GridPosition t) => TerrainAt(t) switch
+        {
+            Terrain.LightObscured => 2,
+            Terrain.HeavyObscured => a.DistanceTo(t) <= 1 ? 2 : 5,
+            _ => 0,
+        };
+
+        static IEnumerable<(double x, double y)> Corners(GridPosition p)
+        {
+            yield return (p.X, p.Y); yield return (p.X + 1, p.Y); yield return (p.X, p.Y + 1); yield return (p.X + 1, p.Y + 1);
+        }
+
+        /// <summary>How many of the 4 lines from `from` to t's corners cross the inside of a square `blocks` names
+        /// (the attacker's square a and the target's square t never block).</summary>
+        int BlockedLines((double x, double y) from, GridPosition a, GridPosition t, System.Func<int, int, bool> blocks)
+        {
+            int x0 = Mathf.Min(a.X, t.X), x1 = Mathf.Max(a.X, t.X), y0 = Mathf.Min(a.Y, t.Y), y1 = Mathf.Max(a.Y, t.Y);
+            int n = 0;
+            foreach (var to in Corners(t))
+            {
+                bool blocked = false;
+                for (int x = x0; x <= x1 && !blocked; x++)
+                for (int y = y0; y <= y1 && !blocked; y++)
+                {
+                    if ((x == a.X && y == a.Y) || (x == t.X && y == t.Y) || !blocks(x, y)) continue;
+                    blocked = SegmentCrossesSquare(from.x, from.y, to.x, to.y, x, y);
+                }
+                if (blocked) n++;
+            }
+            return n;
+        }
+
+        /// <summary>Does the segment pass through the inside of square (cx, cy)? Running along an edge or touching a corner does not.</summary>
+        static bool SegmentCrossesSquare(double x0, double y0, double x1, double y1, int cx, int cy)
+        {
+            double t0 = 0, t1 = 1, dx = x1 - x0, dy = y1 - y0;
+            bool Clip(double p, double q)
+            {
+                if (System.Math.Abs(p) < 1e-12) return q >= 0;
+                double r = q / p;
+                if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+                else       { if (r < t0) return false; if (r < t1) t1 = r; }
+                return true;
+            }
+            if (!Clip(-dx, x0 - cx) || !Clip(dx, cx + 1 - x0) || !Clip(-dy, y0 - cy) || !Clip(dy, cy + 1 - y0)) return false;
+            if (t1 - t0 < 1e-9) return false;
+            double tm = (t0 + t1) / 2, mx = x0 + dx * tm, my = y0 + dy * tm;
+            const double e = 1e-9;
+            return mx > cx + e && mx < cx + 1 - e && my > cy + e && my < cy + 1 - e;
         }
 
         // ── Flanking ──────────────────────────────────────────────────────────
@@ -179,7 +282,7 @@ namespace BlueCrystal.Combat
         {
             if (!TryGetPosition(origin, out var oPos)) return new List<Combatant>();
             return GetAllInRadius(oPos, radius)
-                .Where(c => includeSelf || c != origin)
+                .Where(c => (includeSelf || c != origin) && HasLineOfSight(oPos, _positions[c]))   // line of effect from the origin
                 .ToList();
         }
 
@@ -249,7 +352,7 @@ namespace BlueCrystal.Combat
                 if (e2 >= dy) { err += dy; x += sx; }
                 if (e2 <= dx) { err += dx; y += sy; }
                 var p = new GridPosition(x, y);
-                if (!IsInBounds(p)) break;
+                if (!IsInBounds(p) || TerrainRules.BlocksSight(TerrainAt(p))) break;   // the edge, a Wall or an Obstacle ends the line
                 cells.Add(p);
             }
             return cells;
@@ -276,14 +379,14 @@ namespace BlueCrystal.Combat
         public List<Combatant> GetWithin(Combatant c, int reach)
         {
             if (!TryGetPosition(c, out var pos)) return new List<Combatant>();
-            return reach <= 1 ? GetAdjacent(pos) : GetAllInRadius(pos, reach).Where(o => o != c).ToList();
+            return reach <= 1 ? GetAdjacent(pos) : GetAllInRadius(pos, reach).Where(o => o != c && HasLineOfSight(pos, _positions[o])).ToList();
         }
 
         /// <summary>
         /// Returns all combatants within a Burst X centred on a target position.
         /// </summary>
         public List<Combatant> GetBurst(GridPosition centre, int radius)
-            => GetAllInRadius(centre, radius);
+            => GetAllInRadius(centre, radius).Where(c => HasLineOfSight(centre, _positions[c])).ToList();   // line of effect from the centre
 
         /// <summary>
         /// Returns all combatants within radius of a position (Chebyshev).
@@ -305,10 +408,12 @@ namespace BlueCrystal.Combat
         // ── Movement ──────────────────────────────────────────────────────────
 
         /// <summary>
-        /// Move a combatant up to `speed` spaces toward `targetPos`.
-        /// If the direct path is blocked by another combatant, tries alternative
-        /// adjacent cells rather than stopping dead.
-        /// Returns the path taken (list of positions moved through).
+        /// Move a combatant toward `targetPos` until it is within `stopAtRange` (and, beyond 1, has line of sight to it),
+        /// spending `speed` squares of movement: entering difficult terrain costs 2 (VOL_RULES §5). The route is the
+        /// cheapest path (Dijkstra = A* without a heuristic, on a grid this small) around Walls, Obstacles, DeepWater and
+        /// creatures; a diagonal step may not cut a Wall/Obstacle corner. No route to a goal square: it goes to the
+        /// reachable square nearest the target by walking distance (creatures ignored), if that is nearer than where it
+        /// stands. Returns the squares moved through.
         /// </summary>
         /// <param name="beforeLeave">Called with the square about to be left, before each step;
         /// return false to stop (the runner resolves Opportunity Attacks here).</param>
@@ -318,23 +423,106 @@ namespace BlueCrystal.Combat
         {
             var path = new List<GridPosition>();
             if (!TryGetPosition(mover, out var current)) return path;
+            bool Goal(GridPosition c) => c.DistanceTo(targetPos) <= stopAtRange &&
+                                         (c.DistanceTo(targetPos) <= 1 || HasLineOfSight(c, targetPos));
+            if (Goal(current)) return path;
 
             int remaining = speed;
-            while (remaining > 0 && current.DistanceTo(targetPos) > stopAtRange)
+            foreach (var next in Route(current, Goal, targetPos))
             {
-                var next = BestStepToward(current, targetPos);
-                if (next == current) break; // fully blocked — no passable neighbours
+                int cost = MoveCost(next);
+                if (cost > remaining || !CanStep(current, next)) break;
                 if (beforeLeave != null && !beforeLeave(current)) break;
+                if (!TryGetPosition(mover, out var now) || now != current) break;   // moved or removed while leaving
 
-                // Move one step
                 _occupants[current.X, current.Y] = null;
                 _occupants[next.X, next.Y] = mover;
                 _positions[mover] = next;
                 path.Add(next);
                 current = next;
-                remaining--;
+                remaining -= cost;
             }
             return path;
+        }
+
+        /// <summary>The squares (start excluded) of the cheapest route from `from` to the cheapest goal square, or toward
+        /// the target when no goal square can be reached (see MoveToward). Empty = stay.</summary>
+        List<GridPosition> Route(GridPosition from, System.Func<GridPosition, bool> goal, GridPosition target)
+        {
+            var cost = Costs(from, out var prev, creaturesBlock: true);
+            GridPosition? best = null;
+            for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                var p = new GridPosition(x, y);
+                if (cost[x, y] == int.MaxValue || !goal(p)) continue;
+                if (best == null || cost[x, y] < cost[best.Value.X, best.Value.Y] ||
+                    (cost[x, y] == cost[best.Value.X, best.Value.Y] && p.DistanceTo(target) < best.Value.DistanceTo(target)))
+                    best = p;
+            }
+            if (best == null)
+            {
+                // No goal square reachable (creatures in the way, or none exists): get as near as walking allows
+                var walk = Costs(target, out _, creaturesBlock: false);
+                long Near(GridPosition p) => walk[p.X, p.Y] == int.MaxValue ? 1_000_000L + p.DistanceTo(target) : walk[p.X, p.Y];
+                long here = Near(from);
+                for (int y = 0; y < Height; y++)
+                for (int x = 0; x < Width; x++)
+                {
+                    var p = new GridPosition(x, y);
+                    if (cost[x, y] == int.MaxValue) continue;
+                    long n = Near(p);
+                    if (n < here && (best == null || n < Near(best.Value) || (n == Near(best.Value) && cost[x, y] < cost[best.Value.X, best.Value.Y])))
+                        best = p;
+                }
+                if (best == null) return new List<GridPosition>();
+            }
+            var route = new List<GridPosition>();
+            for (var p = best.Value; p != from; p = prev[p.X, p.Y]) route.Add(p);
+            route.Reverse();
+            return route;
+        }
+
+        /// <summary>Cheapest movement cost from `from` to every square (int.MaxValue = unreachable); `creaturesBlock` false =
+        /// terrain only. Bucket-queue Dijkstra: costs are small integers.</summary>
+        int[,] Costs(GridPosition from, out GridPosition[,] prev, bool creaturesBlock)
+        {
+            var cost = new int[Width, Height];
+            prev = new GridPosition[Width, Height];
+            for (int x = 0; x < Width; x++) for (int y = 0; y < Height; y++) cost[x, y] = int.MaxValue;
+            var buckets = new List<List<GridPosition>> { new List<GridPosition> { from } };
+            cost[from.X, from.Y] = 0;
+            for (int c = 0; c < buckets.Count; c++)
+            {
+                var b = buckets[c];
+                for (int i = 0; i < b.Count; i++)
+                {
+                    var p = b[i];
+                    if (cost[p.X, p.Y] != c) continue;
+                    foreach (var n in p.Neighbours())
+                    {
+                        if (creaturesBlock ? !CanStep(p, n) : !Map.CanStep(p, n)) continue;
+                        int nc = c + MoveCost(n);
+                        if (nc >= cost[n.X, n.Y]) continue;
+                        cost[n.X, n.Y] = nc; prev[n.X, n.Y] = p;
+                        while (buckets.Count <= nc) buckets.Add(new List<GridPosition>());
+                        buckets[nc].Add(n);
+                    }
+                }
+            }
+            return cost;
+        }
+
+        /// <summary>Squares a walker can reach this move with `speed` squares of movement (start included), with the cost.</summary>
+        public Dictionary<GridPosition, int> ReachableWithin(Combatant mover, int speed)
+        {
+            var result = new Dictionary<GridPosition, int>();
+            if (!TryGetPosition(mover, out var from)) return result;
+            var cost = Costs(from, out _, creaturesBlock: true);
+            for (int x = 0; x < Width; x++)
+            for (int y = 0; y < Height; y++)
+                if (cost[x, y] <= speed) result[new GridPosition(x, y)] = cost[x, y];
+            return result;
         }
 
         /// <summary>
@@ -355,13 +543,16 @@ namespace BlueCrystal.Combat
             while (remaining > 0 && current.DistanceTo(threat) < stopAtDistance)
             {
                 int here = current.DistanceTo(threat);
+                var from = current;
                 var options = current.Neighbours()
-                    .Where(p => IsPassable(p) && p.DistanceTo(threat) > here)
+                    .Where(p => CanStep(from, p) && p.DistanceTo(threat) > here && MoveCost(p) <= remaining)
                     .OrderByDescending(p => p.DistanceTo(threat))
+                    .ThenBy(p => MoveCost(p))
                     .ThenBy(p => p.X).ThenBy(p => p.Y)
                     .ToList();
                 if (options.Count == 0) break; // cornered
                 if (beforeLeave != null && !beforeLeave(current)) break;
+                if (!TryGetPosition(mover, out var now) || now != current) break;
 
                 var next = options[0];
                 _occupants[current.X, current.Y] = null;
@@ -369,7 +560,7 @@ namespace BlueCrystal.Combat
                 _positions[mover] = next;
                 path.Add(next);
                 current = next;
-                remaining--;
+                remaining -= MoveCost(next);
             }
             return path;
         }
@@ -379,41 +570,19 @@ namespace BlueCrystal.Combat
             => new GridPosition(Mathf.Clamp(p.X, 0, Width - 1), Mathf.Clamp(p.Y, 0, Height - 1));
 
         /// <summary>
-        /// Returns the best passable step from `from` toward `target`.
-        /// Tries the direct step first, then all 8 neighbours ordered by distance to target.
-        /// Returns `from` unchanged if no passable neighbour exists.
-        /// </summary>
-        private GridPosition BestStepToward(GridPosition from, GridPosition target)
-        {
-            // Try direct step first
-            var direct = from.StepToward(target);
-            if (IsPassable(direct)) return direct;
-
-            // Direct is blocked — try all 8 neighbours ordered by proximity to target
-            var candidates = from.Neighbours()
-                .Where(p => IsInBounds(p) && IsPassable(p))
-                .OrderBy(p => p.DistanceTo(target))
-                .ToList();
-
-            if (candidates.Count > 0) return candidates[0];
-
-            // Fully surrounded — can't move
-            return from;
-        }
-
-        /// <summary>
         /// Apply forced movement (Push/Pull/Slide) to a combatant.
         /// Push = away from source, Pull = toward source, Slide = any direction.
         /// Restrained combatants cannot be force-moved.
-        /// Returns actual spaces moved. `prevented` = spaces a collision stopped (VoL §5): only a
-        /// creature in the way (`blocker`). The grid edge is not a wall: movement off it simply stops,
-        /// no collision (RULED 2026-12-12). A Pull/Slide that reaches the square next to its source
-        /// has simply arrived — not a collision either.
+        /// Returns actual spaces moved. `prevented` = spaces a collision stopped (VoL §5): a creature in
+        /// the way (`blocker`), or a Wall or Obstacle (`blocker` null, `wall` names it). The grid edge is
+        /// not a wall: movement off it simply stops, no collision (RULED 2026-12-12); DeepWater stops it
+        /// the same way. A Pull/Slide that reaches the square next to its source has simply arrived — not a
+        /// collision either. Forced movement ignores difficult terrain's cost.
         /// </summary>
         public int ForcedMove(Combatant target, GridPosition source,
-                               string moveType, int spaces, out int prevented, out Combatant blocker)
+                               string moveType, int spaces, out int prevented, out Combatant blocker, out Terrain? wall)
         {
-            prevented = 0; blocker = null;
+            prevented = 0; blocker = null; wall = null;
             if (target.HasCondition("Restrained")) return 0;
             if (!TryGetPosition(target, out var tPos)) return 0;
 
@@ -443,6 +612,9 @@ namespace BlueCrystal.Combat
                 }
 
                 if (!IsInBounds(next)) break;   // the edge stops it; no collision (VoL §5)
+                var ter = TerrainAt(next);
+                if (TerrainRules.Collides(ter)) { prevented = spaces - i; wall = ter; break; }   // into a Wall/Obstacle: collision
+                if (ter == Terrain.DeepWater) break;   // impassable, but nothing to hit: it just stops
                 if (!IsPassable(next))
                 {
                     bool arrived = moveType != "Push" && (next == source || current.DistanceTo(source) <= 1);
