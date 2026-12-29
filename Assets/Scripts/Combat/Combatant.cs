@@ -583,6 +583,9 @@ namespace BlueCrystal.Combat
 
         /// <summary>The condition needs Combat Superiority against the target (Snap).</summary>
         public bool   ConditionNeedsCS;
+        /// <summary>Free triggered re-roll of a failed "Save" / "Attack" with + RerollBonusDice (Memory of the Extyn).</summary>
+        public List<string> RerollOn;
+        public string RerollBonusDice;
         /// <summary>The stages after ConditionApplied, each replacing it on a successful save (Fragrance).</summary>
         public List<string> ConditionCascade;
         /// <summary>Self utility: move up to N toward the nearest enemy (Stalk).</summary>

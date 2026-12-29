@@ -31,7 +31,7 @@ namespace BlueCrystal.Defs
         public static readonly string[] Defenses    = { "AD", "Metal", "Reflex", "Moxie" };
         public static readonly string[] AttackKinds = { "Melee", "Ranged", "Close" };
         /// <summary>The action an ability takes (VoL §5): Standard (default), Move or Simple (once per round).</summary>
-        public static readonly string[] Actions     = { "Standard", "Move", "Simple" };
+        public static readonly string[] Actions     = { "Standard", "Move", "Simple", "Free" };
         /// <summary>How a condition an ability applies ends (pass 8b). "Your" = the user's turns; "Targets" = the affected creature's.</summary>
         public static readonly string[] Ends        = { "SaveEnds", "EndOfYourNextTurn", "StartOfYourNextTurn", "EndOfTargetsNextTurn", "EndOfEncounter" };
 
@@ -53,7 +53,7 @@ namespace BlueCrystal.Defs
             "areaBurst", "damageCentreOnly", "zone", "zonePull", "zoneCondition",
             "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds",
             "damageFlat", "hitBonusVsTarget", "onHitRepeat", "attacksWith", "attackCount", "bonusIfAllHitDice", "bonusIfAllHitStat", "pdBonus",
-            "conditionNeedsCS", "conditionCascade", "selfMove", "chargeBonusDice", "chargeCondition", "alliesAttack", "allyShift", "allyAttackVs",
+            "conditionNeedsCS", "conditionCascade", "rerollOn", "rerollBonusDice", "selfMove", "chargeBonusDice", "chargeCondition", "alliesAttack", "allyShift", "allyAttackVs",
             "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
         };
 
@@ -167,6 +167,13 @@ namespace BlueCrystal.Defs
         public int    attackCount;
         /// <summary>&lt;condition&gt; lands only if the user has Combat Superiority against the target (Snap).</summary>
         public bool   conditionNeedsCS;
+        /// <summary>
+        /// A free triggered re-roll (Memory of the Extyn): when the user fails a roll named in rerollOn ("Save", "Attack"), it
+        /// re-rolls the d20 with + rerollBonusDice and uses the new result; the ability's cooldown then starts. AI: only when
+        /// the bonus die could turn the failure into a success.
+        /// </summary>
+        public List<string> rerollOn = new List<string>();
+        public string rerollBonusDice = "";
         /// <summary>
         /// Save-ends cascade after &lt;condition&gt; (Fragrance: "Dazed, Slowed"): each successful save replaces the condition with the
         /// next stage instead of ending it; a save on the last stage ends it.
@@ -287,6 +294,14 @@ namespace BlueCrystal.Defs
             bonusIfAllHitStat = Stat(ReadString(xml, "bonusIfAllHitStat"), where);
             pdBonus        = ReadInt(xml, "pdBonus");
             conditionNeedsCS = ReadStrictBool(xml, "conditionNeedsCS", where);
+            var ro = ReadString(xml, "rerollOn");
+            rerollOn = ro == "" ? new List<string>() : ro.Split(',').Select(k => k.Trim()).Where(k => k != "").ToList();
+            foreach (var r in rerollOn) OneOf(r, new[] { "Save", "Attack" }, "rerollOn", where);
+            rerollBonusDice = ReadString(xml, "rerollBonusDice");
+            if (rerollOn.Count > 0 && (kind != "Cooldown" || action != "Free" || attackStat != ""))
+                throw new System.FormatException($"{where}: a <rerollOn> ability is kind Cooldown, action Free, with no attack");
+            if (rerollBonusDice != "" && !Regex.IsMatch(rerollBonusDice, @"^\d+d\d+$"))
+                throw new System.FormatException($"{where}: rerollBonusDice '{rerollBonusDice}' is not NdM");
             var cc = ReadString(xml, "conditionCascade");
             conditionCascade = cc == "" ? new List<string>() : cc.Split(',').Select(k => k.Trim()).Where(k => k != "").ToList();
             if (conditionCascade.Count > 0 && (condition == "" || conditionEnds != "SaveEnds"))

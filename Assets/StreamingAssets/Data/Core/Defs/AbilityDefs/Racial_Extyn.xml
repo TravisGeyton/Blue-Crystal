@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Extyn racial tree (Skarrix). Moved from CharacterBuilder.BuildSkarrix (pass 7, no behaviour change).
-  <description> is the ability text from the Racial GDD v0.3 (pass 8a); "Code vs sheet" notes say where the sim does something else. attackKind/range are the
-  stated reach (RULES_GAP G10.1); an ability without them keeps CombatAbility.Reach's guess.
+  <description> is the ability text from the Racial GDD v0.3 (pass 8a); every ability does what it says (pass 8b). attackKind/range
+  are the stated reach (RULES_GAP G10.1).
 -->
 <AbilityDefs>
 
   <AbilityDef>
     <defName>Extyn_MindResistance</defName><label>Extyn Mind resistance</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): Resist 5 Mind only; no save bonus. -->
+    <!-- "Any dominating power or ability": saves against Dominated (nothing in the sim dominates yet). -->
     <description>Passive: Individuality. Resist 5 Mind; +2 to all saves against any dominating power or ability.</description>
     <tree>Extyn</tree><treeLevel>4</treeLevel><kind>Passive</kind>
-    <resistances><Mind>5</Mind></resistances>
+    <resistances><Mind>5</Mind></resistances><saveBonus>2</saveBonus><saveBonusAgainst>Dominated</saveBonusAgainst>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Extyn_Bite</defName><label>Bite (Racial)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): states no reach: CombatAbility.Reach guesses 1 (a CUN attack) — matches Melee 1. -->
     <description>At Will. Standard, Melee 1. CUN vs AD. Hit: 1d8 + INT Slashing dmg. Miss: no effect.</description>
     <tree>Extyn</tree><treeLevel>1</treeLevel><kind>AtWill</kind>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d8</weaponDie><damageStat>INT</damageStat><damageType>Slashing</damageType>
+    <attackKind>Melee</attackKind><range>1</range>
   </AbilityDef>
 
   <AbilityDef>
@@ -30,14 +30,19 @@
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><weaponDie>d4</weaponDie><damageStat>INT</damageStat><damageType>Piercing</damageType>
     <ongoingStat>INT</ongoingStat><ongoingType>Acid</ongoingType>
+    <attackKind>Melee</attackKind><range>1</range>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Extyn_MemoryOfTheExtyn</defName><label>Memory of the Extyn (Racial)</label>
-    <!-- Code vs sheet (code is the truth; pass 8b): no re-roll: a self utility that spends the Standard and only logs. -->
+    <!-- A free triggered re-roll: on a failed save (death saves included) or a missed attack roll, a fresh d20 + 1d6; the
+         cooldown starts when it is used. AI: the first failure it could still turn.
+         RULING NEEDED (implemented as read): "Free (Reaction)" — VoL §5 makes a Reaction an Immediate Action (once per round,
+         never on your own turn), which would rule out re-rolling your own attacks and end-of-turn saves. The sim reads it
+         as a free action with a trigger (any turn, limited by its cooldown). -->
     <description>Cooldown 3 Escalating. Free Action (Reaction), self. Trigger: you fail a saving throw or miss an attack roll. Effect: re-roll the failed roll with a +1d6 bonus; use the new result.</description>
     <tree>Extyn</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
-    <selfUtility>true</selfUtility>
+    <action>Free</action><rerollOn>Save, Attack</rerollOn><rerollBonusDice>1d6</rerollBonusDice>
   </AbilityDef>
 
   <AbilityDef>

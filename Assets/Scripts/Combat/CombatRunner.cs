@@ -431,7 +431,7 @@ namespace BlueCrystal.Combat
                 int bonus = c.SaveBonus + SaveBoon(c, boon);   // Ready for round two: +2 on the next save
                 foreach (var sb2 in c.SaveBonuses.Where(x => x.Against.Contains(cond.Name)))
                 { bonus += sb2.Bonus; boon.Add($"passive {sb2.Bonus:+0;-0}"); }
-                bool ok = Combatant.RollSave(out int roll, bonus);
+                bool ok = SaveRoll(c, bonus, $"vs {cond.Name}", out int roll);
                 string sb = bonus != 0 ? $" {bonus:+0;-0}" + (boon.Count > 0 ? $" ({string.Join(", ", boon)})" : "") : "";
                 bool cascades = ok && cond.Cascade != null && cond.Cascade.Count > 0;
                 _log.LogStatus($"    [SAVE] {c.Name} vs {cond}: d20({roll}){sb} -> {(cascades ? $"saved: {cond.Cascade[0]} instead" : ok ? "saved, ends" : "fails")}");
@@ -1221,6 +1221,12 @@ namespace BlueCrystal.Combat
             if (injMod != 0) _log.LogStatus($"    [INJURY] {injMod:+0;-0} to hit ({string.Join(", ", injWhy)})");
             if (engPen != 0) _log.LogStatus($"    [Engaged by {engagedBy.Name}] {engPen} to hit (the attack doesn't include {engagedBy.Name})");
             if (focusB != 0) _log.LogStatus($"    [To-Hit Bonus vs {target.Name}] +{focusB} to hit");
+            // A missed attack roll: a free re-roll ability (Memory of the Extyn) re-rolls the d20 with its bonus die
+            if (!hit && TryReroll(attacker, "Attack", def - (total - d20), out var rr))
+            {
+                _log.LogStatus($"    [{rr.ab.Name}] missed ({total} vs {def}): re-roll d20({rr.roll}) + {rr.ab.RerollBonusDice}({rr.die})");
+                d20 = rr.roll; bonus += rr.die; total = d20 + atkVal + bonus; hit = total >= def;
+            }
             if (conceal != 0) _log.LogStatus($"    [Concealment] {conceal} to hit");
             if (chargeB != 0) _log.LogStatus($"    [CHARGE] +2 to hit");
             _lastHit = hit;
@@ -1593,6 +1599,38 @@ namespace BlueCrystal.Combat
         bool SimpleWorthUsing(Combatant actor, CombatAbility a)
             => string.IsNullOrEmpty(a.ShieldingStat) || actor.Shielding < GetStat(actor, a.ShieldingStat) + 12;
 
+        /// <summary>
+        /// A saving throw (d20 + bonus, 11+; VoL §3). A failure may be re-rolled by a free re-roll ability (Memory of the Extyn);
+        /// `roll` is the d20 that counts (the re-roll's d20 plus its bonus die, if one was used).
+        /// </summary>
+        bool SaveRoll(Combatant c, int bonus, string what, out int roll)
+        {
+            bool ok = Combatant.RollSave(out roll, bonus);
+            if (!ok && TryReroll(c, "Save", 11 - bonus, out var rr))
+            {
+                _log.LogStatus($"    [{rr.ab.Name}] {c.Name} fails a save ({what}: d20({roll})): re-roll d20({rr.roll}) + {rr.ab.RerollBonusDice}({rr.die})");
+                roll = rr.roll + rr.die;
+                ok = roll + bonus >= 11;
+            }
+            return ok;
+        }
+
+        /// <summary>
+        /// A free re-roll of a failed roll of `kind` ("Save" / "Attack"): the first off-cooldown ability that offers one, used only if
+        /// a fresh d20 plus its bonus die could still reach `need` (the d20 result needed): the first failure it can turn — sim tactics. Rolls the new d20 and the die; starts its cooldown.
+        /// </summary>
+        bool TryReroll(Combatant c, string kind, int need, out (CombatAbility ab, int roll, int die) result)
+        {
+            result = default;
+            if (!c.IsAlive) return false;
+            var ab = c.CooldownAbilities.FirstOrDefault(a => a.RerollOn != null && a.RerollOn.Contains(kind) && !a.IsOnCooldown);
+            if (ab == null || need > 20 + Dice.Max(ab.RerollBonusDice)) return false;
+            result = (ab, Random.Range(1, 21), RollDie(ab.RerollBonusDice));
+            ab.Use();
+            Count($"Re-roll: {ab.Name}");
+            return true;
+        }
+
         /// <summary>A successful save against a cascading condition (Fragrance): it becomes the next stage, still save ends.
         /// If the creature already has that stage, the stronger of the two remains (AddCondition keeps one per name).</summary>
         void Cascade(Combatant c, int i)
@@ -1944,7 +1982,7 @@ namespace BlueCrystal.Combat
         {
             int dmg = Dice.Roll($"{prevented}d6");
             Count("Collision");
-            bool saved = Combatant.RollSave(out int roll, moved.SaveBonus);
+            bool saved = SaveRoll(moved, moved.SaveBonus, "vs collision", out int roll);
             int taken  = saved ? dmg / 2 : dmg;
             string sb  = moved.SaveBonus != 0 ? $" + {moved.SaveBonus}" : "";
             _log.LogStatus($"    [COLLISION] {moved.Name} hits {(blocker != null ? blocker.Name : "a wall")}: " +
@@ -2153,7 +2191,7 @@ namespace BlueCrystal.Combat
         {
             var why = new List<string>();
             int mod = DeathSaveMod(c, why);
-            int roll=Random.Range(1,21); bool ok=roll+mod>=11;
+            bool ok = SaveRoll(c, mod, "death save", out int roll);
             if (mod != 0) _log.LogStatus($"    [INJURY] death save {mod:+0;-0} ({string.Join(", ", why)})");
             _log.LogDeathSave(c.Name,roll,ok);
             if (!ok) LoseLifePoint(c);
@@ -2329,7 +2367,7 @@ namespace BlueCrystal.Combat
             if (vsProne)
                 foreach (var i in c.Injuries.Where(i => i.Def.proneSaveMod != 0)) { mod += i.Def.proneSaveMod; why.Add($"{i.Def.label} {i.Def.proneSaveMod}"); }
             mod += SaveBoon(c, why);
-            bool ok = Combatant.RollSave(out int roll, mod + c.SaveBonus);
+            bool ok = SaveRoll(c, mod + c.SaveBonus, $"vs {what}", out int roll);
             if (!ok) Count($"Injury: failed save ({what})");
             _log.LogStatus($"    [INJURY SAVE] {c.Name} {type} save vs {what}{detail}: d20({roll})" +
                            (why.Count > 0 ? $" {mod:+0;-0} ({string.Join(", ", why)})" : "") + $" -> {(ok ? "saved" : "fails")}");
