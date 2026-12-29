@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Battlemap generator biomes (terrain pass 1; MapGenerator). Densities are shares of the map's cells.
+     Cell types: obstacle (blocks move + sight, Cover), lowCover (difficult, Cover to adjacent), difficult,
+     lightObscured (Partial Concealment), heavyObscured (Partial adjacent / Total at range), shallowWater (difficult).
+     water: the water features the biome allows — None, Pond, River (crosses the map, 1-2 fords), LakeEdge.
+     First-pass numbers (Claude, 2026-12-29), not ruled. -->
+<Defs>
+  <BiomeDef>
+    <defName>Forest</defName>
+    <description>Trees, undergrowth, deep shade.</description>
+    <obstacle>0.10</obstacle>
+    <lowCover>0.03</lowCover>
+    <difficult>0.08</difficult>
+    <lightObscured>0.10</lightObscured>
+    <heavyObscured>0.05</heavyObscured>
+    <shallowWater>0</shallowWater>
+    <clusterSize>3</clusterSize>
+    <water><li>None</li><li>Pond</li><li>River</li></water>
+  </BiomeDef>
+  <BiomeDef>
+    <defName>Marsh</defName>
+    <description>Mud, reeds, standing water, mist.</description>
+    <obstacle>0.02</obstacle>
+    <lowCover>0.02</lowCover>
+    <difficult>0.12</difficult>
+    <lightObscured>0.10</lightObscured>
+    <heavyObscured>0.03</heavyObscured>
+    <shallowWater>0.10</shallowWater>
+    <clusterSize>4</clusterSize>
+    <water><li>Pond</li><li>River</li><li>LakeEdge</li></water>
+  </BiomeDef>
+  <BiomeDef>
+    <defName>Highland</defName>
+    <description>Boulders, rock shelves, scree.</description>
+    <obstacle>0.08</obstacle>
+    <lowCover>0.07</lowCover>
+    <difficult>0.10</difficult>
+    <lightObscured>0.02</lightObscured>
+    <heavyObscured>0</heavyObscured>
+    <shallowWater>0</shallowWater>
+    <clusterSize>3</clusterSize>
+    <water><li>None</li><li>River</li></water>
+  </BiomeDef>
+  <BiomeDef>
+    <defName>Grassland</defName>
+    <description>Open ground, tall grass, the odd hedge and stone.</description>
+    <obstacle>0.02</obstacle>
+    <lowCover>0.04</lowCover>
+    <difficult>0.03</difficult>
+    <lightObscured>0.07</lightObscured>
+    <heavyObscured>0.01</heavyObscured>
+    <shallowWater>0</shallowWater>
+    <clusterSize>3</clusterSize>
+    <water><li>None</li><li>Pond</li><li>River</li></water>
+  </BiomeDef>
+  <BiomeDef>
+    <defName>Barrens</defName>
+    <description>Bare rock and dust; little to hide behind.</description>
+    <obstacle>0.04</obstacle>
+    <lowCover>0.03</lowCover>
+    <difficult>0.06</difficult>
+    <lightObscured>0.01</lightObscured>
+    <heavyObscured>0</heavyObscured>
+    <shallowWater>0</shallowWater>
+    <clusterSize>2</clusterSize>
+    <water><li>None</li></water>
+  </BiomeDef>
+</Defs>
