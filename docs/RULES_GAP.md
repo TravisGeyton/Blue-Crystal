@@ -58,6 +58,95 @@ Rows the sim runs only in part (`notInSim` in the XML): every Severe / Major row
 checks; the skill-check halves of rows 2, 16, 17, 28, 29; Running / Charging in 21, 27, 43; Internal bleeding's stabilisation (R42); Catatonic's and the dislocations' Anatomy checks;
 Blood in eyes' Simple action; Broken spine's retirement.
 
+## Pass 8b — every PC ability does what its sheet says (VOL_RULES §12, 2026-12-28)
+
+Sources: `Two_Handed_v05`, `Crushing_v04`, `Healing_v03_full`, `Void_v04`, the Racial GDD v0.3; §12 wins where
+it differs. Every `<!-- Code vs sheet -->` note is gone: each was implemented, or became a
+`<!-- RULING NEEDED -->` note (listed below). The mechanics are AbilityDef fields, none matched by name.
+
+| commit | tree | what changed |
+|---|---|---|
+| `186a424` | Two-Handed | **Simple Actions** (`<action>` Standard/Move/Simple; `TurnBudget.Simple`): Unstoppable. `<pushOnHitWhileOnCooldown>` (Expertise, while on cooldown). `<regenFlat>` while on cooldown (Unstoppable Attacks: Regeneration 3). Devastation and Expertise lose the pushes the sheet doesn't have |
+| `7e6e48e` | Crushing | "With a [type] weapon" passives (`<weaponDamageType>` + `<weaponMissDamageStat>` / `<weaponCritBonus>`): miss deals POW, +5 % crit. `<hitsAllies>`: Hammer Slam hits all creatures in Burst 3 |
+| `0eb7b14` | Healing | `<allyTarget>` + `<range>` (self or one ally within N; no roll): Get Up and Fight (the target Rallies), Battlefield Medicine (`<resetsDefiance>`: "Second Wind" is Defiance; now CD3 Escalating), Triage (the user's Rally value). A Downed target that regains PD is up. Passive `<saveBonus>`/`<saveBonusAgainst>`: new **Healing_PassiveBonus** (+2 vs ongoing Poison). Untyped ongoing damage is supported (no `<ongoingType>`) |
+| `486efc4` | Void | `<conditionEnds>` (incl. `EndOfTargetsNextTurn`) and `<conditionValueStat>` ÷ `<conditionValueDivisor>` (ceil); typed **save penalties** ("Moxie Save Penalty") and "&lt;Defense&gt; Bonus" conditions — the MoxiePenalty special case (RULES_GAP X.11) is gone; `<selfCondition>`; `<teleport>` with Move-action use; `<areaBurst>` within range + `<damageCentreOnly>`; **zones and Concentration** (Combat GDD §8.8: `<zone>`, `<zonePull>`, `<zoneCondition>`; Move Action to sustain; the cooldown starts when it ends); passive `<rangeBonus>` (Wormhole +10, `CombatRunner.ReachOf`); passive Vulnerable `<vulnerableOnMissToo>` / `<vulnerableEnds>` (Alternate Dimensional Knowledge per §12). Darkness of the Void (ceil(INT÷3) to Moxie saves, until the end of your next turn), Fold Space (Move, teleport 5, AD +2), Black Hole (burst 5 within 10, centre-only damage, Slowed + Pull 2, sustained zone) |
+| `ef93df3` | Actolia | `<damageFlat>`, `<hitBonusVsTarget>` (Punch: +2 vs the same target until the end of your next turn), `<onHitRepeat>` (Claw: one free second Claw), `<attacksWith>`/`<attackCount>` + `<bonusIfAllHitDice>`/`<bonusIfAllHitStat>` (Crush: 2 Claws, both hit +4d10+STA), passive `<pdBonus>`: new **Unyielding** (+10 PD; Grukka's `<selfCheck>` PD 38/108, Rally value 9/27, by hand) |
+| `da89c0c` | Lycopex | **Charging** (Combat GDD §8.7: Move + Standard, straight clear line, +2) with passive `<chargeBonusDice>`/`<chargeCondition>`: new **Predator's Charge**. `<conditionNeedsCS>` (Snap). `<selfMove>` (Stalk moves 3; now kind Cooldown CD3 Escalating). `<alliesAttack>`/`<allyShift>`/`<allyAttackVs>` (Bloodthirsty Pack: 2 allies shift 1 and make their basic attack vs AD). A "Concealment" condition (−Value to melee/ranged attacks against it). Vicious Howl 1d6 + 3 |
+| `44afdd0` | Verdanthos | `<conditionCascade>` (Fragrance: Stunned → Dazed → Slowed → ends; no damage line). Grasping Roots / Spore Cloud conditions until the end of your next turn. Thorn Melee 1. Healing Spores: self or an ally within 5 Rallies; **Pc_Mosskin drops `<healsAllies>`** (that tactic healed every turn with no ability behind it). Fix: the attack picker could use an allyTarget ability as an attack |
+| `57e0f12` | Extyn | **Re-rolls** (`<rerollOn>` Save/Attack + `<rerollBonusDice>`, action Free; all PC saves go through `CombatRunner.SaveRoll`): Memory of the Extyn. Individuality +2 vs Dominated. Bite/Sting Melee 1 |
+
+Seed 42, 2 encounters, after each tree (log): Two-Handed — Unstoppable as a Simple Action from round 1,
+Regeneration 3 ticks, Expertise pushes on later hits; Crushing — the miss passive fires (15 Crushing on a miss);
+Hammer Slam fires only with the slot-1 trees listed first (seed 42) — Grukka's racials come first; Healing —
+Get Up and Fight / Triage / Battlefield Medicine on self and on Vorn, Vorn healed up from Downed; Void — Black
+Hole zone ticks 7 times (pull + Slowed, one collision), sustained 5 rounds, ends with the encounter; Fold Space
+teleports Skarrix away and gives AD +2; Actolia — Grukka 108 PD, Crush's two Claws, Punch's +2; Lycopex —
+Vorn charges (7 spaces), Bloodthirsty Pack sends Grukka and Mosskin; Verdanthos — Spore Cloud's Dazed, Healing
+Spores on allies (Fragrance's cascade seen on seed 6); Extyn — Memory of the Extyn re-rolls 5 misses. Physician's
+Strike, Snap and Claw's own repeat never came up (the AI reaches them rarely).
+
+**Sim after pass 8b (not retuned):** seed 42, 10 encounters — wins 2 of 3, wiped in encounter 3, mean 11.0
+rounds; 12 injuries, PC deaths 0 Killing Blow + 4 Life Points exhausted; attacks on Downed PCs 22 %. Seed 7 —
+wins 3 of 4, wiped in encounter 4, mean 9.8; 12 injuries, deaths 0 + 4; 23 %.
+
+### RULING NEEDED (each has a `<!-- RULING NEEDED -->` note on its AbilityDef)
+
+Left as it was:
+1. **Unavoidable Blow vs the Crushing base passive:** with a Crushing weapon every miss already deals POW, so its
+   Miss line adds nothing unless they stack (2 × POW). The sim takes the higher.
+2. **Avalanche:** (a) "all adjacent enemies" — adjacent to Grukka or to the target? (b) "for 5 turns" — Grukka's
+   turns or rounds? (c) the Special's "is slowed" — save ends, or a turn? (d) does the Special start on use or on a
+   hit? Still one target, Slowed (save ends), Regeneration STA while on cooldown.
+3. **Damage types the sheet doesn't give:** Physician's Strike's ongoing (Slashing; untyped or the weapon's?),
+   Actolia Claw (Slashing) and Frenzy (Crushing), Lycopex Bite and Prey (Piercing) and Snap (Slashing), Verdanthos
+   Grasping Roots, Thorn and Entangle (Piercing).
+4. **Alternate Dimensional Knowledge timing:** before the attack's damage (every Void attack +5) or after (the next
+   one)? The sim applies it after, as before.
+5. **Entropic Leach:** "the target loses PD equal to the amount you gained" — Rally value + (1d6 + INT), or just the
+   1d6 + INT? Capped by what Skarrix could actually gain? Still the old version.
+
+Not implemented:
+6. **Void Step** has no text anywhere (Fold Space only names it). How much AD, for how long? Fold Space's stacking
+   clause waits on it.
+7. **Stalk's Concealment:** Partial (−2) or Total (−5)? Stalk moves 3 but gains no Concealment yet (the condition
+   exists: its value is the penalty).
+
+Implemented as read (say if the reading is wrong):
+8. **Black Hole's Slowed** ("no save", no duration): the Hit's lasts until the end of the target's next turn; the
+   zone's until the end of the turn it starts in. The zone (the Special) starts on a hit or a miss.
+9. **Crush:** its two Claws don't make Claw's own free second Claw.
+10. **Memory of the Extyn — "Free (Reaction)":** as a free triggered action (any turn, limited by its cooldown).
+    An Immediate Reaction (VoL §5) could never re-roll your own attack or your end-of-turn save.
+
+And one in the brief itself:
+11. **"Each tree's row-2 base ability"** vs **"NOT the Alone signatures":** on every tree sheet, row 2 *is* the
+    Alone signature (row 1 is the "– Alone" header). I took "NOT the Alone signatures" and added none.
+
+### Out of scope (not added)
+
+The "– Alone" signatures at the top of each tree sheet: **Executioner's Focus** (Two-Handed), **Menace** and
+**Menacing Fury** (Crushing), **Healing Burst** (Healing), **Collapsing Star** (Void). The Racial GDD has none.
+Secreted Resin's construction use (not designed).
+
+### AI shortcuts (sim tactics, not rules)
+
+- Simple abilities: used at the start of the turn whenever off cooldown and not held to one action; a Shielding
+  one only if it could raise the current Shielding.
+- allyTarget heals: the user or an ally within reach (+ a Move) below 60 % PD or Downed (a Rally needs one to
+  spend); the Defiance reset for a Wounded, standing creature with Defiance on cooldown. Never used as attacks.
+- Hammer Slam (`<hitsAllies>`): only when no living ally is within the burst (checked before moving).
+- Black Hole: centred on the enemy whose burst holds the most enemies; sustained while an enemy is inside; the
+  AI **never moves the centre** with a Standard.
+- Fold Space: only when adjacent to a standing enemy, to the free square farthest from the enemies.
+- Stalk: only when the nearest enemy is beyond a Move and a melee attack.
+- Bloodthirsty Pack: only when an ally could attack; allies use their first melee at-will.
+- Charging: only a PC with a charge passive (Vorn) charges; no one else does yet.
+- Memory of the Extyn: on the first failed save or missed attack it could still turn (it does not save itself
+  for death saves).
+- The sim's saves against conditions are untyped, so Darkness of the Void's Moxie Save Penalty reaches only
+  typed Moxie saves (Injury Table rows, Easy Prey / Finish It). Nothing in the sim deals disease or dominates,
+  so the Healing passive's disease half and Individuality's save bonus never fire.
+
 ## Pass 8a — PC ability structure (VOL_RULES §7 Engaged, §12 2026-12-28 rulings)
 
 | commit | closed | what changed |
@@ -107,8 +196,9 @@ Readings recorded in pass 8a (all RULED above except where noted):
   targets.
 - **Void Step** has no row on the Void sheet (Fold Space names it as the "base bonus"): `treeLevel` 0.
 - **Defs the sheets list that the PCs don't have:** Unyielding (Actolia passive, +10 PD), Predator's
-  Charge (Lycopex passive), the Healing passive (+2 saves vs poison/disease), and each tree's row-2
-  base ability (Executioner's Focus, Menace / Menacing Fury, Healing Burst, Collapsing Star).
+  Charge (Lycopex passive), the Healing passive (+2 saves vs poison/disease) — added in pass 8b — and each
+  tree's row-2 base ability (Executioner's Focus, Menace / Menacing Fury, Healing Burst, Collapsing Star) —
+  the "Alone" signatures, out of scope (pass 8b, RULING NEEDED 11).
 - **The Void sheet's attacks use STA** — done after the ruling (see above).
 - The pass 7 rulings asked for are answered: Combat Reflexes is Two-Handed, slots are `treeLevel`,
   weapons are read.
@@ -539,7 +629,7 @@ Shielding and Rally, but every `Effect_*` is a stub that only writes a log line 
 | ~~X.8~~ — **CLOSED (pass 3)** | `CombatRunner.cs:386`; `AIBehaviour.cs:91,196` | Monsters never target a Downed PC | MEDIUM — hides G3.3/G8.4 |
 | X.9 | `CombatRunner.cs:516, 611, 653` | Powers keyed by **name substring**: "Cleave", "Unavoidable" (miss deals POW), "Triage" | LOW |
 | ~~X.10~~ — **CLOSED (pass 2, `576bfc7`)** | `CombatRunner.cs:550-555, 602-603` | Ongoing damage and Regen add a condition or log line but never deal or heal anything (Thorn, Sting, Physician's Strike, Unstoppable Attacks, Avalanche) | MEDIUM — ongoing damage isn't in VOL_RULES §7 at all |
-| X.11 | `CombatRunner.cs:539-548, 747-752` | "MoxiePenalty" condition lowers the Moxie **defense** by 1 + INT (the CharacterBuilder comment says "Moxie saves") | MEDIUM — not a canonical condition |
+| X.11 | `CombatRunner.cs:539-548, 747-752` | **CLOSED (pass 8b, `486efc4`):** "MoxiePenalty" condition lowered the Moxie **defense** by 1 + INT — now a "Moxie Save Penalty" of ceil(INT ÷ 3) on Moxie saves until the end of Skarrix's next turn (VOL_RULES §12) | — |
 | X.12 | `CombatRunner.cs:216` | Combat ends after 30 rounds | LOW |
 | X.13 | `CombatRunner.cs:154-159` | Between encounters: conditions cleared, PC cooldowns **not** reset, enemy cooldowns irrelevant | LOW |
 | X.14 | `CombatRunner.cs:673-677` | Resistance is applied before Shielding | LOW — order unstated |
