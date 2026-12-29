@@ -23,8 +23,7 @@
 
   <AbilityDef>
     <defName>Crushing_UnavoidableBlow</defName><label>Unavoidable Blow</label>
-    <!-- RULING NEEDED: with a Crushing weapon the base passive already makes every miss deal POW, so this Miss line
-         adds nothing unless the two stack (2 × POW on a miss). The sim takes the higher, not both. -->
+    <!-- With a Crushing weapon the base passive's miss damage stacks with this Miss line: 2 × POW on a miss (VOL_RULES §12). -->
     <description>At Will. Crushing, Weapon. Standard, Melee 1, one creature. POW vs AD. Hit: 1[W] + POW dmg. Miss: POW dmg.</description>
     <tree>Crushing</tree><treeLevel>1</treeLevel><kind>AtWill</kind><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
@@ -61,15 +60,16 @@
 
   <AbilityDef>
     <defName>Crushing_Avalanche</defName><label>Avalanche</label>
-    <!-- RULING NEEDED (left as it was): (1) "all adjacent enemies" — adjacent to Grukka or to the target? (2) "for 5 turns" —
-         five of Grukka's turns, or five rounds? (3) the Special's "is slowed" — save ends like the Hit, or until the end of
-         Grukka's next turn? (4) does the Special start on use, or only on a hit? The sim still does: one target, Slowed
-         (save ends), Regeneration STA while on cooldown (10 rounds), no AD or save bonus, no start-of-turn damage. -->
+    <!-- VOL_RULES §12: the target and every enemy adjacent to the user (Burst 1, one roll; each hit is Slowed, save ends);
+         the Special starts on use, hit or miss, and lasts five of the user's turns (not the turn it is used in); an enemy
+         starting its turn adjacent takes 1[W] + POW and is Slowed until the end of the user's next turn. -->
     <description>Cooldown 10. Crushing, Weapon. Standard, Melee 1, one creature and all adjacent enemies. POW vs AD. Hit: 1[W] + POW dmg; target is Slowed (save ends). Miss: no effect. Special: for 5 turns you gain Regeneration STA, +1 Active Defense and +1 to all saves, and any enemy that starts its turn adjacent to you takes 1[W] + POW and is Slowed.</description>
     <tree>Crushing</tree><treeLevel>7</treeLevel><kind>Cooldown</kind><cooldown>CD10</cooldown><keywords>Crushing, Weapon</keywords>
     <attackStat>POW</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>POW</damageStat>
-    <condition>Slowed</condition><regenStat>STA</regenStat><regenFlat>0</regenFlat>
+    <burst>1</burst><condition>Slowed</condition>
+    <buffTurns>5</buffTurns><buffRegenStat>STA</buffRegenStat><buffAdBonus>1</buffAdBonus><buffSaveBonus>1</buffSaveBonus>
+    <buffAdjacentStartDamage>true</buffAdjacentStartDamage><buffAdjacentStartCondition>Slowed</buffAdjacentStartCondition>
   </AbilityDef>
 
 </AbilityDefs>

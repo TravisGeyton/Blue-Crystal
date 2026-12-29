@@ -60,6 +60,11 @@ namespace BlueCrystal.Combat
         /// <summary>Passive: a Charge that hits adds ChargeBonusDice damage and ChargeCondition (Predator's Charge). The PC AI charges only with one.</summary>
         public string ChargeBonusDice, ChargeCondition;
 
+        /// <summary>Passive: +MoveDefenseBonus AD until the start of its next turn after moving MoveDefenseSpaces+ in a turn (Void Step).</summary>
+        public int MoveDefenseBonus, MoveDefenseSpaces;
+        /// <summary>Timed buffs in effect (Avalanche): the ability and the user's turns left.</summary>
+        public List<(CombatAbility Ability, int TurnsLeft)> Buffs = new List<(CombatAbility, int)>();
+
         /// <summary>Passive: +N range to every melee and ranged attack (Wormhole).</summary>
         public int RangeBonus;
         /// <summary>Passive Vulnerable on attack: on a miss too ("whenever you attack"), and how it ends (AbilityDef Ends).</summary>
@@ -583,6 +588,15 @@ namespace BlueCrystal.Combat
 
         /// <summary>The condition needs Combat Superiority against the target (Snap).</summary>
         public bool   ConditionNeedsCS;
+        /// <summary>Ongoing damage of the wielder's weapon type (Physician's Strike).</summary>
+        public bool   OngoingWeaponType;
+        /// <summary>Gain on a hit (Rally if GrantsRally + SelfGainDice + SelfGainStat); DamageEqualsGain: the target loses it (Entropic Leach).</summary>
+        public string SelfGainDice, SelfGainStat;
+        public bool   DamageEqualsGain;
+        /// <summary>A timed self buff on use for BuffTurns of the user's turns (Avalanche); see AbilityDef.</summary>
+        public int    BuffTurns, BuffAdBonus, BuffSaveBonus;
+        public string BuffRegenStat, BuffAdjacentStartCondition;
+        public bool   BuffAdjacentStartDamage;
         /// <summary>Free triggered re-roll of a failed "Save" / "Attack" with + RerollBonusDice (Memory of the Extyn).</summary>
         public List<string> RerollOn;
         public string RerollBonusDice;

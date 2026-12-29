@@ -15,18 +15,18 @@
 
   <AbilityDef>
     <defName>Verdanthos_GraspingRoots</defName><label>Grasping Roots (Racial)</label>
-    <!-- RULING NEEDED (left as it was): the GDD gives Grasping Roots no damage type; the sim keeps Piercing. -->
+    <!-- Crushing (VOL_RULES §12). -->
     <description>At Will. Standard, Melee 3, one or two creatures. INT vs Reflex. Hit: 1d6 + STA dmg; target Immobilized until the end of your next turn. Miss: no effect.</description>
     <tree>Verdanthos</tree><treeLevel>1</treeLevel><kind>AtWill</kind>
     <attackStat>INT</attackStat><targetDefense>Reflex</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>STA</damageStat><damageType>Piercing</damageType>
+    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>STA</damageStat><damageType>Crushing</damageType>
     <condition>Immobilized</condition><conditionEnds>EndOfYourNextTurn</conditionEnds><targets>2</targets>
     <attackKind>Melee</attackKind><range>3</range>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Verdanthos_Thorn</defName><label>Thorn (Racial)</label>
-    <!-- RULING NEEDED (left as it was): the GDD gives the hit no damage type; the sim keeps Piercing. -->
+    <!-- The hit is Piercing (VOL_RULES §12). -->
     <description>At Will. Standard, Melee 1. INT vs AD. Hit: 1d6 + STA dmg and ongoing STA Poison dmg (save ends). Miss: no effect.</description>
     <tree>Verdanthos</tree><treeLevel>2</treeLevel><kind>AtWill</kind>
     <attackStat>INT</attackStat><targetDefense>AD</targetDefense>
@@ -56,11 +56,11 @@
 
   <AbilityDef>
     <defName>Verdanthos_Entangle</defName><label>Entangle (Racial)</label>
-    <!-- RULING NEEDED (left as it was): the GDD gives Entangle no damage type; the sim keeps Piercing. -->
+    <!-- Crushing (VOL_RULES §12). -->
     <description>Cooldown 3. Standard, Melee 3. INT vs Metal. Hit: 2d6 + STA dmg and target Slowed (save ends). Miss: no effect.</description>
     <tree>Verdanthos</tree><treeLevel>6</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>INT</attackStat><targetDefense>Metal</targetDefense>
-    <weaponDice>2</weaponDice><weaponDie>d6</weaponDie><damageStat>STA</damageStat><damageType>Piercing</damageType>
+    <weaponDice>2</weaponDice><weaponDie>d6</weaponDie><damageStat>STA</damageStat><damageType>Crushing</damageType>
     <condition>Slowed</condition>
     <attackKind>Melee</attackKind><range>3</range>
   </AbilityDef>

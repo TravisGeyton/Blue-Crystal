@@ -17,13 +17,12 @@
 
   <AbilityDef>
     <defName>Healing_PhysiciansStrike</defName><label>Physician's Strike</label>
-    <!-- RULING NEEDED (left as it was): the sheet gives the ongoing damage no type — untyped, or the weapon's? The sim keeps
-         Slashing (an ability without <ongoingType> would deal untyped ongoing damage). -->
+    <!-- The ongoing damage takes the equipped weapon's type (VOL_RULES §12). -->
     <description>At Will. Healing, Weapon (any weapon). Standard, Melee 1, one creature. CUN vs AD. Hit: 1[W] + CUN dmg; target takes ongoing CUN dmg (save ends). Miss: no effect.</description>
     <tree>Healing</tree><treeLevel>2</treeLevel><kind>AtWill</kind><keywords>Healing, Weapon</keywords>
     <attackStat>CUN</attackStat><targetDefense>AD</targetDefense>
     <weaponDice>1</weaponDice><damageStat>CUN</damageStat>
-    <ongoingStat>CUN</ongoingStat><ongoingType>Slashing</ongoingType>
+    <ongoingStat>CUN</ongoingStat><ongoingWeaponType>true</ongoingWeaponType>
   </AbilityDef>
 
   <AbilityDef>
@@ -43,7 +42,7 @@
 
   <AbilityDef>
     <defName>Healing_BattlefieldMedicine</defName><label>Battlefield Medicine</label>
-    <!-- "Second Wind" is Defiance (it replaced Second Wind, VOL_RULES §8): the target's Defiance cooldown resets. -->
+    <!-- "Second Wind" is Defiance: resets Defiance's cooldown on self or one adjacent ally (VOL_RULES §12). -->
     <description>Cooldown 3 Escalating. Healing. Standard, 1 space, self or one creature within 1 space. Effect: you or the target regains the use of their Second Wind (the cooldown resets; it does not use the Second Wind).</description>
     <tree>Healing</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Healing</keywords>
     <allyTarget>true</allyTarget><range>1</range><resetsDefiance>true</resetsDefiance>

@@ -11,18 +11,16 @@
 
   <AbilityDef>
     <defName>Void_VoidStep</defName><label>Void Step</label>
-    <!-- RULING NEEDED (not implemented): Void Step has no text anywhere — the Void sheet only names it in Fold Space's Special
-         ("the Void Step base bonus if you also moved 3+ spaces this turn"). The description below is the old C# comment's
-         reading: how long does the +2 AD last, and is it +2? treeLevel 0 because the sheet gives it no row. -->
-    <description>Base passive (no row on the Void sheet; Fold Space refers to it): +2 Active Defense when you move 3 or more spaces in a turn.</description>
+    <!-- VOL_RULES §12. treeLevel 0: the sheet gives it no row. Counts the spaces the PC moves on its own turn (moves, shifts,
+         charges, teleports); stacks with Fold Space's +2. AI: not sought (sim tactics). -->
+    <description>Base passive (no row on the Void sheet; Fold Space refers to it): +2 Active Defense until the start of your next turn if you moved 3 or more spaces this turn (VOL_RULES §12).</description>
     <tree>Void</tree><treeLevel>0</treeLevel><kind>Passive</kind>
+    <moveDefenseBonus>2</moveDefenseBonus><moveDefenseSpaces>3</moveDefenseSpaces>
   </AbilityDef>
 
   <AbilityDef>
     <defName>Void_AlternateDimensional</defName><label>Alternate Dimensional</label>
-    <!-- Hit or miss, on every enemy attacked, until the end of your next turn (VOL_RULES §12).
-         RULING NEEDED (left as it was): does it land before the attack's damage (so every Void attack deals +5) or after it
-         (so it boosts the next one)? The sim applies it after the damage, as before. -->
+    <!-- Hit or miss, on every enemy attacked, until the end of your next turn; it lands before the attack's own damage (VOL_RULES §12). -->
     <description>Passive. Alternate Dimensional Knowledge: whenever you attack an enemy, that enemy gains Vulnerability 5 Void until the end of your next turn (VOL_RULES §12).</description>
     <tree>Void</tree><treeLevel>4</treeLevel><kind>Passive</kind>
     <vulnerableOnHit>5</vulnerableOnHit><vulnerableOnHitType>Void</vulnerableOnHitType>
@@ -60,8 +58,8 @@
 
   <AbilityDef>
     <defName>Void_FoldSpace</defName><label>Fold Space</label>
-    <!-- The stacking clause waits on Void Step (RULING NEEDED there). AI: used when adjacent to a standing enemy, to the free
-         square farthest from the enemies (sim tactics). -->
+    <!-- Stacks with Void Step (its own "AD Bonus (Void Step)" condition). AI: used when adjacent to a standing enemy, to the
+         free square farthest from the enemies (sim tactics). -->
     <description>Cooldown 3 Escalating. Void, Teleport. Move Action, self. Effect: teleport up to 5 spaces; gain +2 Active Defense until the end of your next turn. Special: this teleport does not provoke; the +2 AD stacks with Void Step if you also moved 3+ spaces this turn (VOL_RULES §12).</description>
     <tree>Void</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown><keywords>Void, Teleport</keywords>
     <action>Move</action><selfUtility>true</selfUtility><teleport>5</teleport>
@@ -70,14 +68,13 @@
 
   <AbilityDef>
     <defName>Void_EntropicLeach</defName><label>Entropic Leach</label>
-    <!-- RULING NEEDED (left as it was): "the target loses PD equal to the amount you gained" — the Rally value + (1d6 + INT), or
-         only the 1d6 + INT "additional"? And if Skarrix is near full PD, is it what he could gain or what he actually gained?
-         The sim still does: the target takes 1d6 + INT Void; Skarrix spends a Rally (the Rally value) and heals INT. -->
+    <!-- "The amount you gained" = the Rally value + 1d6 + INT (VOL_RULES §12): the target loses that total as Void dmg (resisted
+         and Vulnerable as usual; halved if Skarrix is Weakened). With no Rally left, only 1d6 + INT. Not a crit-able roll. -->
     <description>Cooldown 5. Void. Standard, Ranged 20, one creature. STA vs Moxie. Hit: you Rally and gain 1d6 + INT additional PD; the target loses PD equal to the amount you gained, as Void dmg. Miss: no effect.</description>
     <tree>Void</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD5</cooldown><keywords>Void</keywords>
     <attackStat>STA</attackStat><targetDefense>Moxie</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>INT</damageStat><damageType>Void</damageType>
-    <grantsRally>true</grantsRally><selfHealStat>INT</selfHealStat>
+    <damageType>Void</damageType>
+    <grantsRally>true</grantsRally><selfGainDice>1d6</selfGainDice><selfGainStat>INT</selfGainStat><damageEqualsGain>true</damageEqualsGain>
     <attackKind>Ranged</attackKind><range>20</range>
   </AbilityDef>
 

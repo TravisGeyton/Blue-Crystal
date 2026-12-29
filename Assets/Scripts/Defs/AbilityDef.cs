@@ -53,14 +53,17 @@ namespace BlueCrystal.Defs
             "areaBurst", "damageCentreOnly", "zone", "zonePull", "zoneCondition",
             "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds",
             "damageFlat", "hitBonusVsTarget", "onHitRepeat", "attacksWith", "attackCount", "bonusIfAllHitDice", "bonusIfAllHitStat", "pdBonus",
-            "conditionNeedsCS", "conditionCascade", "rerollOn", "rerollBonusDice", "selfMove", "chargeBonusDice", "chargeCondition", "alliesAttack", "allyShift", "allyAttackVs",
+            "conditionNeedsCS", "conditionCascade", "rerollOn", "rerollBonusDice",
+            "ongoingWeaponType", "selfGainDice", "selfGainStat", "damageEqualsGain", "moveDefenseBonus", "moveDefenseSpaces",
+            "buffTurns", "buffRegenStat", "buffAdBonus", "buffSaveBonus", "buffAdjacentStartDamage", "buffAdjacentStartCondition", "selfMove", "chargeBonusDice", "chargeCondition", "alliesAttack", "allyShift", "allyAttackVs",
             "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
         };
 
         static readonly HashSet<string> PassiveOnly = new HashSet<string>
             { "adBonus", "reflexBonus", "resistances", "vulnerableOnHit", "vulnerableOnHitType",
               "weaponDamageType", "weaponMissDamageStat", "weaponCritBonus", "saveBonus", "saveBonusAgainst",
-              "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds", "pdBonus", "chargeBonusDice", "chargeCondition" };
+              "rangeBonus", "vulnerableOnMissToo", "vulnerableEnds", "pdBonus", "chargeBonusDice", "chargeCondition",
+              "moveDefenseBonus", "moveDefenseSpaces" };
 
         // ── Placement ─────────────────────────────────────────────────────────
         /// <summary>The tree: a race for racial abilities (Lycopex), else the slot tree (TwoHanded).</summary>
@@ -167,6 +170,24 @@ namespace BlueCrystal.Defs
         public int    attackCount;
         /// <summary>&lt;condition&gt; lands only if the user has Combat Superiority against the target (Snap).</summary>
         public bool   conditionNeedsCS;
+        /// <summary>The ongoing damage takes the equipped weapon's type (Physician's Strike, VOL_RULES §12).</summary>
+        public bool   ongoingWeaponType;
+        /// <summary>
+        /// On a hit the user gains PD: a Rally if grantsRally (the Rally value; a Rally spent) plus selfGainDice + selfGainStat;
+        /// with damageEqualsGain the target loses that total as the ability's damage type (Entropic Leach, VOL_RULES §12).
+        /// </summary>
+        public string selfGainDice = "", selfGainStat = "";
+        public bool   damageEqualsGain;
+        /// <summary>Passive: +moveDefenseBonus AD until the start of your next turn once you have moved moveDefenseSpaces+ spaces this turn (Void Step).</summary>
+        public int    moveDefenseBonus, moveDefenseSpaces;
+        /// <summary>
+        /// On use, for buffTurns of the user's turns: Regeneration buffRegenStat, +buffAdBonus AD, +buffSaveBonus to all saves; with
+        /// buffAdjacentStartDamage any enemy that starts its turn adjacent to the user takes the ability's hit damage and gains
+        /// buffAdjacentStartCondition until the end of the user's next turn (Avalanche, VOL_RULES §12).
+        /// </summary>
+        public int    buffTurns, buffAdBonus, buffSaveBonus;
+        public string buffRegenStat = "", buffAdjacentStartCondition = "";
+        public bool   buffAdjacentStartDamage;
         /// <summary>
         /// A free triggered re-roll (Memory of the Extyn): when the user fails a roll named in rerollOn ("Save", "Attack"), it
         /// re-rolls the d20 with + rerollBonusDice and uses the new result; the ability's cooldown then starts. AI: only when
@@ -294,6 +315,28 @@ namespace BlueCrystal.Defs
             bonusIfAllHitStat = Stat(ReadString(xml, "bonusIfAllHitStat"), where);
             pdBonus        = ReadInt(xml, "pdBonus");
             conditionNeedsCS = ReadStrictBool(xml, "conditionNeedsCS", where);
+            ongoingWeaponType = ReadStrictBool(xml, "ongoingWeaponType", where);
+            selfGainDice   = ReadString(xml, "selfGainDice");
+            selfGainStat   = Stat(ReadString(xml, "selfGainStat"), where);
+            damageEqualsGain = ReadStrictBool(xml, "damageEqualsGain", where);
+            moveDefenseBonus  = ReadInt(xml, "moveDefenseBonus");
+            moveDefenseSpaces = ReadInt(xml, "moveDefenseSpaces");
+            buffTurns      = ReadInt(xml, "buffTurns");
+            buffRegenStat  = Stat(ReadString(xml, "buffRegenStat"), where);
+            buffAdBonus    = ReadInt(xml, "buffAdBonus");
+            buffSaveBonus  = ReadInt(xml, "buffSaveBonus");
+            buffAdjacentStartDamage    = ReadStrictBool(xml, "buffAdjacentStartDamage", where);
+            buffAdjacentStartCondition = ReadString(xml, "buffAdjacentStartCondition");
+            if (ongoingWeaponType && (!IsWeaponAttack || ongoingType != "" || ongoingStat == ""))
+                throw new System.FormatException($"{where}: <ongoingWeaponType> is for a Weapon ability with <ongoingStat> and no <ongoingType>");
+            if (selfGainDice != "" && !Regex.IsMatch(selfGainDice, @"^\d+d\d+$"))
+                throw new System.FormatException($"{where}: selfGainDice '{selfGainDice}' is not NdM");
+            if (damageEqualsGain && (damageType == "" || weaponDice > 0 || damageStat != "" || bonusDice != ""))
+                throw new System.FormatException($"{where}: <damageEqualsGain> takes a <damageType> and no other damage fields");
+            if ((moveDefenseBonus > 0) != (moveDefenseSpaces > 0))
+                throw new System.FormatException($"{where}: <moveDefenseBonus> and <moveDefenseSpaces> go together");
+            if (buffTurns == 0 && (buffRegenStat != "" || buffAdBonus != 0 || buffSaveBonus != 0 || buffAdjacentStartDamage || buffAdjacentStartCondition != ""))
+                throw new System.FormatException($"{where}: the <buff…> fields need <buffTurns>");
             var ro = ReadString(xml, "rerollOn");
             rerollOn = ro == "" ? new List<string>() : ro.Split(',').Select(k => k.Trim()).Where(k => k != "").ToList();
             foreach (var r in rerollOn) OneOf(r, new[] { "Save", "Attack" }, "rerollOn", where);

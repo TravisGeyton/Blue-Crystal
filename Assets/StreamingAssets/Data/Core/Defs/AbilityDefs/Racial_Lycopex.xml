@@ -9,7 +9,7 @@
 
   <AbilityDef>
     <defName>Lycopex_Bite</defName><label>Bite (Racial)</label>
-    <!-- RULING NEEDED (left as it was): the GDD gives Bite no damage type; the sim keeps Piercing. -->
+    <!-- Piercing (VOL_RULES §12). -->
     <description>At Will. Standard, Melee 1. PER vs AD. Hit: 1d10 + AGI dmg. Miss: no effect.</description>
     <tree>Lycopex</tree><treeLevel>1</treeLevel><kind>AtWill</kind>
     <attackStat>PER</attackStat><targetDefense>AD</targetDefense>
@@ -19,11 +19,11 @@
 
   <AbilityDef>
     <defName>Lycopex_Snap</defName><label>Snap (Racial)</label>
-    <!-- RULING NEEDED (left as it was): the GDD gives Snap no damage type; the sim keeps Slashing. -->
+    <!-- Piercing (VOL_RULES §12). -->
     <description>At Will. Standard, Melee 1. PER vs AD. Hit: 1d6 + AGI dmg; if you have Combat Superiority against the target, it is knocked Prone. Miss: no effect.</description>
     <tree>Lycopex</tree><treeLevel>2</treeLevel><kind>AtWill</kind>
     <attackStat>PER</attackStat><targetDefense>AD</targetDefense>
-    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>AGI</damageStat><damageType>Slashing</damageType>
+    <weaponDice>1</weaponDice><weaponDie>d6</weaponDie><damageStat>AGI</damageStat><damageType>Piercing</damageType>
     <condition>Prone</condition><conditionNeedsCS>true</conditionNeedsCS>
     <attackKind>Melee</attackKind><range>1</range>
   </AbilityDef>
@@ -31,12 +31,11 @@
   <AbilityDef>
     <defName>Lycopex_Stalk</defName><label>Stalk (Racial)</label>
     <!-- Moves 3 toward the nearest enemy (it provokes: not a Combat Maneuver). AI: only when the nearest enemy is beyond a Move
-         and a melee attack (sim tactics).
-         RULING NEEDED (not applied): "gain Concealment" — Partial (−2) or Total (−5) (VoL_Conditions, RULED 2026-09-03)? The sim
-         supports a "Concealment" condition whose value is the attacker's penalty; Stalk gains none until it is ruled. -->
+         and a melee attack (sim tactics). Concealment is Partial: −2 to melee and ranged attacks against Vorn (VOL_RULES §12). -->
     <description>Cooldown 3 Escalating. Standard, self. Effect: move 3 spaces and gain Concealment until the end of your next turn.</description>
     <tree>Lycopex</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
     <selfUtility>true</selfUtility><selfMove>3</selfMove>
+    <selfCondition>Concealment</selfCondition><selfConditionValue>2</selfConditionValue><selfConditionEnds>EndOfYourNextTurn</selfConditionEnds>
   </AbilityDef>
 
   <AbilityDef>
@@ -53,7 +52,7 @@
     <!-- Pass 8a: Engaged (VOL_RULES §7). As a Standard (CD3) it makes its attack and Engages the target, hit or miss; when the
          Engaged target leaves a square adjacent to Vorn, Prey is his Opportunity Attack if it is off cooldown (it then goes on
          cooldown), otherwise his basic attack is (Prey's two uses RULED 2026-12-28; the Engagement lasts until he Engages another).
-         RULING NEEDED (left as it was): the GDD gives Prey no damage type; the sim keeps Piercing. -->
+         Piercing (VOL_RULES §12). -->
     <description>Cooldown 3. Opportunity Action, Melee 1. PER vs Metal. Trigger: an Engaged target moves away from you. Hit: 1d4 + AGI dmg; slide the target 1 space. Miss: no effect. Special: activate as a Standard Action (CD3) to Engage a target in melee range; you may only have 1 target Engaged at a time.</description>
     <tree>Lycopex</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>PER</attackStat><targetDefense>Metal</targetDefense>

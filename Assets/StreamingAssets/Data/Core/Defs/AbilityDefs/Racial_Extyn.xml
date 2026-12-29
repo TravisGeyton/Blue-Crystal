@@ -35,11 +35,8 @@
 
   <AbilityDef>
     <defName>Extyn_MemoryOfTheExtyn</defName><label>Memory of the Extyn (Racial)</label>
-    <!-- A free triggered re-roll: on a failed save (death saves included) or a missed attack roll, a fresh d20 + 1d6; the
-         cooldown starts when it is used. AI: the first failure it could still turn.
-         RULING NEEDED (implemented as read): "Free (Reaction)" — VoL §5 makes a Reaction an Immediate Action (once per round,
-         never on your own turn), which would rule out re-rolling your own attacks and end-of-turn saves. The sim reads it
-         as a free action with a trigger (any turn, limited by its cooldown). -->
+    <!-- A free-action trigger, usable on your own turn (VOL_RULES §12): on a failed save (death saves included) or a missed
+         attack roll, a fresh d20 + 1d6; the cooldown starts when it is used. AI: the first miss or failed save each cooldown. -->
     <description>Cooldown 3 Escalating. Free Action (Reaction), self. Trigger: you fail a saving throw or miss an attack roll. Effect: re-roll the failed roll with a +1d6 bonus; use the new result.</description>
     <tree>Extyn</tree><treeLevel>3</treeLevel><kind>Cooldown</kind><cooldown>CD3Esc</cooldown>
     <action>Free</action><rerollOn>Save, Attack</rerollOn><rerollBonusDice>1d6</rerollBonusDice>

@@ -57,6 +57,8 @@ namespace BlueCrystal.Combat
         private bool _lastHit;
         /// <summary>Set while an onHitRepeat repeat (or an attacksWith sub-attack) resolves: it does not repeat again.</summary>
         private bool _noRepeat;
+        /// <summary>Buffs started during the current actor's turn: that turn doesn't count toward their length.</summary>
+        private readonly HashSet<CombatAbility> _buffStartedThisTurn = new HashSet<CombatAbility>();
         /// <summary>Sustained zones in play (AbilityDef zone; Black Hole).</summary>
         private readonly List<Zone> _zones = new List<Zone>();
         /// <summary>The acting creature's budget this turn (null on a Downed turn).</summary>
@@ -183,6 +185,7 @@ namespace BlueCrystal.Combat
                 foreach (var c in party.Where(p => p.IsAlive))
                 {
                     c.Conditions.Clear();   // every condition ends with the encounter
+                    c.Buffs.Clear();        // and every timed buff (Avalanche)
                     InjuryEndOfEncounter(c);   // Minor and Between-Encounters rows end; boons after the next encounter
                 }
 
@@ -358,6 +361,8 @@ namespace BlueCrystal.Combat
 
             ZoneStartOfTurn(c);
             if (!c.IsAlive) return;
+            BuffStartOfTurn(c);
+            if (!c.IsAlive) return;
 
             // Ongoing N [type]: N damage of that type at the start of the turn; resistance applies to
             // each tick; save ends. One per type (highest wins), different types stack (VoL §7).
@@ -375,6 +380,8 @@ namespace BlueCrystal.Combat
             if (!c.IsDowned && c.IsAlive)
             {
                 int regen = c.GetCondition("Regeneration")?.Value ?? 0;
+                foreach (var b in c.Buffs.Where(b => !string.IsNullOrEmpty(b.Ability.BuffRegenStat)))
+                    regen = Mathf.Max(regen, GetStat(c, b.Ability.BuffRegenStat));
                 foreach (var ab in c.CooldownAbilities.Where(a => a.IsOnCooldown && (!string.IsNullOrEmpty(a.RegenStat) || a.RegenFlat > 0)))
                     regen = Mathf.Max(regen, ab.RegenFlat > 0 ? ab.RegenFlat : GetStat(c, ab.RegenStat));
                 int healed = Mathf.Min(regen, c.MaxPD - c.CurrentPD);
@@ -403,6 +410,8 @@ namespace BlueCrystal.Combat
         void EndOfTurn(Combatant c, List<Combatant> all)
         {
             c.SpeedZero = false;
+            BuffEndOfTurn(c);
+            _buffStartedThisTurn.Clear();
             AuraDamage(c, all);
             if (!c.IsAlive) return;
 
@@ -1298,6 +1307,21 @@ namespace BlueCrystal.Combat
                 foreach (var t in targets)
                 {
                     if (!t.IsAlive) continue;
+                    // Alternate Dimensional Knowledge: the passive Vulnerable lands before this attack's damage (VOL_RULES §12)
+                    if (attacker.VulnerableOnHit > 0) PassiveVulnerable(attacker, t);
+
+                    // "You gain PD; the target loses the amount you gained" (Entropic Leach, VOL_RULES §12): Rally value + dice + stat
+                    if (ability.DamageEqualsGain && t == target)
+                    {
+                        int gain = 0;
+                        if (ability.GrantsRally && attacker.Rallies > 0) { SpendRally(attacker); gain += attacker.RallyValue; }
+                        gain += RollDie(ability.SelfGainDice) + (string.IsNullOrEmpty(ability.SelfGainStat) ? 0 : GetStat(attacker, ability.SelfGainStat));
+                        attacker.CurrentPD = Mathf.Min(attacker.CurrentPD + gain, attacker.MaxPD);
+                        _log.LogStatus($"    {attacker.Name} gains {gain} PD ({ability.Name}; {attacker.Rallies} Rallies left); {t.Name} loses as much");
+                        _log.UpdateCombatant(attacker);
+                        int ld = attacker.HasCondition("Weakened") ? gain / 2 : gain;
+                        ApplyDamage(t, ld, ability.DamageType, false, attacker, ability.Name, true);
+                    }
                     if (ability.HasDamageLine && (!ability.DamageCentreOnly || t == target))
                     {
                     // A crit deals the maximum possible damage: every die at max, plus modifiers
@@ -1343,12 +1367,11 @@ namespace BlueCrystal.Combat
                         int ongoingAmt = !string.IsNullOrEmpty(ability.OngoingDamageStat)
                             ? GetStat(attacker, ability.OngoingDamageStat) : ability.OngoingDamageFlat;
                         // No type stated (Physician's Strike: "ongoing [CUN] dmg"): untyped — never resisted (VoL §4)
-                        string ot = string.IsNullOrEmpty(ability.OngoingDamageType) ? Untyped : ability.OngoingDamageType;
+                        string ot = ability.OngoingWeaponType ? ability.DamageTypeFor(attacker)   // the weapon's type (VOL_RULES §12)
+                                  : string.IsNullOrEmpty(ability.OngoingDamageType) ? Untyped : ability.OngoingDamageType;
                         _log.LogStatus($"    {t.Name} gains ongoing {ongoingAmt} {ot} dmg (save ends).");
                         ApplyCondition(t, $"Ongoing {ot}", ConditionEnd.SaveEnds, attacker, ongoingAmt);
                     }
-
-                    if (attacker.VulnerableOnHit > 0 && t.IsAlive) PassiveVulnerable(attacker, t);
 
                     if (ability.VulnerabilityAmount > 0 && t.IsAlive)
                     {
@@ -1399,7 +1422,7 @@ namespace BlueCrystal.Combat
                     }
                 }
 
-                if (ability.GrantsRally && attacker.Rallies > 0)
+                if (ability.GrantsRally && !ability.DamageEqualsGain && attacker.Rallies > 0)
                 {
                     SpendRally(attacker);
                     int h = attacker.RallyValue;
@@ -1421,15 +1444,14 @@ namespace BlueCrystal.Combat
                                  : Enumerable.Empty<Combatant>()).Distinct().ToList())
                         if (t.IsAlive) PassiveVulnerable(attacker, t);
 
-                // Miss damage: MissDamage + the attacker's MissDamageStat (Unavoidable Blow: Miss: [POW] dmg),
-                // or a "when you miss with a [type] weapon you still deal [stat] dmg" passive (Crushing) — the
-                // higher of the two, not both (RULES_GAP: RULING NEEDED on whether they stack).
+                // Miss damage: MissDamage + the attacker's MissDamageStat (Unavoidable Blow: Miss: [POW] dmg), plus each
+                // "when you miss with a [type] weapon you still deal [stat] dmg" passive (Crushing) — they stack (VOL_RULES §12)
                 int missDmg = ability.MissDamage + (string.IsNullOrEmpty(ability.MissDamageStat) ? 0 : GetStat(attacker, ability.MissDamageStat));
                 string missWhy = "";
                 foreach (var wp in attacker.WeaponPassivesFor(ability).Where(p => !string.IsNullOrEmpty(p.MissStat)))
                 {
-                    int p = GetStat(attacker, wp.MissStat);
-                    if (p > missDmg) { missDmg = p; missWhy = $" ({wp.WeaponType} weapon passive)"; }
+                    missDmg += GetStat(attacker, wp.MissStat);
+                    missWhy += $" (+{wp.WeaponType} weapon passive)";
                 }
                 if (missDmg > 0)
                 {
@@ -1447,6 +1469,20 @@ namespace BlueCrystal.Combat
                 var fc = ApplyConditionDef(attacker, "To-Hit Bonus", "EndOfYourNextTurn", attacker, ability.HitBonusVsTarget);
                 fc.Source = target;
                 _log.LogCondition(attacker.Name, $"To-Hit Bonus +{fc.Value} vs {target.Name}{EndText(fc)}");
+            }
+
+            // A timed buff on use, hit or miss (Avalanche: the Special starts on use, VOL_RULES §12). The turn it starts in
+            // does not count; it lasts through the end of the user's BuffTurns-th turn after this one.
+            if (ability.BuffTurns > 0 && attacker.IsAlive)
+            {
+                attacker.Buffs.RemoveAll(b => b.Ability == ability);
+                attacker.Buffs.Add((ability, ability.BuffTurns));
+                if (attacker == _actor) _buffStartedThisTurn.Add(ability);
+                Count($"Buff: {ability.Name}");
+                _log.LogStatus($"    [{ability.Name}] for {ability.BuffTurns} of {attacker.Name}'s turns:" +
+                               (string.IsNullOrEmpty(ability.BuffRegenStat) ? "" : $" Regeneration {GetStat(attacker, ability.BuffRegenStat)},") +
+                               (ability.BuffAdBonus != 0 ? $" AD {ability.BuffAdBonus:+0},": "") + (ability.BuffSaveBonus != 0 ? $" saves {ability.BuffSaveBonus:+0}," : "") +
+                               (ability.BuffAdjacentStartDamage ? " enemies starting their turn adjacent take its damage" : ""));
             }
 
             // The user's own condition on use (hit or miss)
@@ -1605,6 +1641,7 @@ namespace BlueCrystal.Combat
         /// </summary>
         bool SaveRoll(Combatant c, int bonus, string what, out int roll)
         {
+            bonus += c.Buffs.Sum(b => b.Ability.BuffSaveBonus);   // Avalanche: +1 to all saves
             bool ok = Combatant.RollSave(out roll, bonus);
             if (!ok && TryReroll(c, "Save", 11 - bonus, out var rr))
             {
@@ -1616,15 +1653,16 @@ namespace BlueCrystal.Combat
         }
 
         /// <summary>
-        /// A free re-roll of a failed roll of `kind` ("Save" / "Attack"): the first off-cooldown ability that offers one, used only if
-        /// a fresh d20 plus its bonus die could still reach `need` (the d20 result needed): the first failure it can turn — sim tactics. Rolls the new d20 and the die; starts its cooldown.
+        /// A free re-roll of a failed roll of `kind` ("Save" / "Attack"), on any turn including the user's own (VOL_RULES §12): the
+        /// first off-cooldown ability that offers one, used on the first miss or failed save after it comes off cooldown (sim
+        /// tactics; `need` is kept for the log only). Rolls the new d20 and the die; starts its cooldown.
         /// </summary>
         bool TryReroll(Combatant c, string kind, int need, out (CombatAbility ab, int roll, int die) result)
         {
             result = default;
             if (!c.IsAlive) return false;
             var ab = c.CooldownAbilities.FirstOrDefault(a => a.RerollOn != null && a.RerollOn.Contains(kind) && !a.IsOnCooldown);
-            if (ab == null || need > 20 + Dice.Max(ab.RerollBonusDice)) return false;
+            if (ab == null) return false;
             result = (ab, Random.Range(1, 21), RollDie(ab.RerollBonusDice));
             ab.Use();
             Count($"Re-roll: {ab.Name}");
@@ -1641,6 +1679,44 @@ namespace BlueCrystal.Combat
                                                             Cascade = cond.Cascade.Count > 1 ? cond.Cascade.Skip(1).ToList() : null });
             Count($"Cascade: {cond.Name} -> {next.Name}");
             _log.LogCondition(c.Name, $"{next.Name} (save ends)" + (next.Cascade != null ? $"; on a save: {string.Join(" → ", next.Cascade)} → ends" : ""));
+        }
+
+        /// <summary>
+        /// Timed buffs (Avalanche) at the start of `c`'s turn: any enemy of a buffed creature that starts its turn adjacent to it
+        /// takes the ability's hit damage and gains its condition until the end of the owner's next turn.
+        /// </summary>
+        void BuffStartOfTurn(Combatant c)
+        {
+            if (c.IsDowned || !_grid.TryGetPosition(c, out var at)) return;
+            foreach (var owner in _all.Where(o => o.IsAlive && !o.IsDowned && o.IsPlayerCharacter != c.IsPlayerCharacter && o.Buffs.Count > 0).ToList())
+                foreach (var b in owner.Buffs.Where(b => b.Ability.BuffAdjacentStartDamage).ToList())
+                {
+                    if (!_grid.TryGetPosition(owner, out var op) || op.DistanceTo(at) > 1) continue;
+                    var ab = b.Ability;
+                    int dmg = RollDamage(owner, ab);
+                    if (owner.HasCondition("Weakened")) dmg /= 2;
+                    Count($"Buff tick: {ab.Name}");
+                    _log.LogStatus($"    [{ab.Name}] {c.Name} starts its turn adjacent to {owner.Name}: {dmg} dmg");
+                    ApplyDamage(c, dmg, ab.DamageTypeFor(owner), false, owner, ab.Name, true);
+                    if (!c.IsAlive || c.IsDowned) return;
+                    if (!string.IsNullOrEmpty(ab.BuffAdjacentStartCondition))
+                    {
+                        var cond = ApplyConditionDef(c, ab.BuffAdjacentStartCondition, "EndOfYourNextTurn", owner);
+                        _log.LogCondition(c.Name, cond + EndText(cond));
+                    }
+                }
+        }
+
+        /// <summary>End of the owner's turn: each timed buff loses a turn (not the turn it started in); at 0 it ends.</summary>
+        void BuffEndOfTurn(Combatant c)
+        {
+            for (int i = c.Buffs.Count - 1; i >= 0; i--)
+            {
+                var (ab, left) = c.Buffs[i];
+                if (_buffStartedThisTurn.Remove(ab)) continue;
+                if (--left <= 0) { c.Buffs.RemoveAt(i); _log.LogStatus($"    [{ab.Name}] ends ({c.Name}'s turns are up)"); }
+                else c.Buffs[i] = (ab, left);
+            }
         }
 
         /// <summary>A typed save's penalty from a "&lt;type&gt; Save Penalty" condition (Darkness of the Void: Moxie saves).</summary>
@@ -2523,8 +2599,15 @@ namespace BlueCrystal.Combat
         /// <summary>Lose a leg / Broken leg: moving more than N spaces in a turn = a save or Prone (checked once per turn, after the move).</summary>
         void InjuryAfterMove(Combatant c, int spaces)
         {
-            if (c != _actor || !c.IsPlayerCharacter || c.Injuries.Count == 0) return;
+            if (c != _actor || !c.IsPlayerCharacter) return;
             _movedThisTurn += spaces;
+            // Void Step: +N AD until the start of your next turn once you have moved M+ spaces this turn (VOL_RULES §12)
+            if (c.MoveDefenseBonus > 0 && _movedThisTurn >= c.MoveDefenseSpaces && !c.HasCondition("AD Bonus (Void Step)"))
+            {
+                var vs = ApplyCondition(c, "AD Bonus (Void Step)", ConditionEnd.StartOfTurn, c, c.MoveDefenseBonus);
+                _log.LogCondition(c.Name, vs + EndText(vs) + $" — moved {_movedThisTurn} this turn");
+            }
+            if (c.Injuries.Count == 0) return;
             if (_proneMoveChecked) return;
             var row = c.Injuries.Select(i => i.Def).Where(d => d.proneOnMoveOver > 0 && _movedThisTurn > d.proneOnMoveOver)
                                 .OrderBy(d => d.proneOnMoveOver).FirstOrDefault();
@@ -2647,7 +2730,9 @@ namespace BlueCrystal.Combat
             };
 
             // "<Defense> Bonus" conditions (Fold Space: AD Bonus 2 until the end of your next turn)
-            baseVal += c.GetCondition($"{d} Bonus")?.Value ?? 0;
+            // (each source has its own name — "AD Bonus", "AD Bonus (Void Step)" — so they stack: VOL_RULES §12 Fold Space + Void Step)
+            baseVal += c.Conditions.Where(x => x.Name == $"{d} Bonus" || x.Name.StartsWith($"{d} Bonus (")).Sum(x => x.Value);
+            if (d == "AD") baseVal += c.Buffs.Sum(b => b.Ability.BuffAdBonus);
 
             if (attacker != null && c.HasCondition("Prone") && !_grid.IsInMeleeRange(attacker, c, 1))
                 baseVal += 2;

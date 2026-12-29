@@ -20,7 +20,7 @@
   <AbilityDef>
     <defName>Actolia_Claw</defName><label>Claw (Racial)</label>
     <!-- The free second Claw is one Claw: it does not make a third.
-         RULING NEEDED (left as it was): the GDD gives Claw no damage type; the sim keeps Slashing. -->
+         Slashing (VOL_RULES §12). -->
     <description>At Will. Standard, Melee 1. STA vs AD. Hit: 1d8 + POW + 1 dmg; if this attack hits, make a second Claw attack against the same target as a free action. Miss: no effect.</description>
     <tree>Actolia</tree><treeLevel>2</treeLevel><kind>AtWill</kind>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>
@@ -48,7 +48,7 @@
 
   <AbilityDef>
     <defName>Actolia_Frenzy</defName><label>Frenzy (Racial)</label>
-    <!-- RULING NEEDED (left as it was): the GDD gives Frenzy no damage type; the sim keeps Crushing. -->
+    <!-- Crushing (VOL_RULES §12). -->
     <description>Cooldown 3. Standard, Close Burst 1. STA vs AD. Hit: 2d8 + POW dmg to all enemies in the burst. Miss: no effect.</description>
     <tree>Actolia</tree><treeLevel>5</treeLevel><kind>Cooldown</kind><cooldown>CD3</cooldown>
     <attackStat>STA</attackStat><targetDefense>AD</targetDefense>

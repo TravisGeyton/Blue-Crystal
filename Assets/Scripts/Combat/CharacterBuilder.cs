@@ -88,6 +88,7 @@ namespace BlueCrystal.Combat
                         c.VulnerableOnMissToo = a.vulnerableOnMissToo; c.VulnerableEnds = a.vulnerableEnds;
                     }
                     c.RangeBonus += a.rangeBonus;
+                    if (a.moveDefenseBonus > 0) { c.MoveDefenseBonus = a.moveDefenseBonus; c.MoveDefenseSpaces = a.moveDefenseSpaces; }
                     if (a.chargeBonusDice != "" || a.chargeCondition != "") { c.ChargeBonusDice = a.chargeBonusDice; c.ChargeCondition = a.chargeCondition; }
                     if (a.pdBonus != 0)
                     {
@@ -112,7 +113,10 @@ namespace BlueCrystal.Combat
         /// </summary>
         public static CombatAbility FromDef(AbilityDef d) => new CombatAbility
         {
-            ConditionNeedsCS = d.conditionNeedsCS, RerollOn = d.rerollOn.Count > 0 ? d.rerollOn : null, RerollBonusDice = d.rerollBonusDice, ConditionCascade = d.conditionCascade.Count > 0 ? d.conditionCascade : null, SelfMove = d.selfMove, AlliesAttack = d.alliesAttack, AllyShift = d.allyShift, AllyAttackVs = d.allyAttackVs,
+            ConditionNeedsCS = d.conditionNeedsCS, OngoingWeaponType = d.ongoingWeaponType,
+            SelfGainDice = d.selfGainDice, SelfGainStat = d.selfGainStat, DamageEqualsGain = d.damageEqualsGain,
+            BuffTurns = d.buffTurns, BuffAdBonus = d.buffAdBonus, BuffSaveBonus = d.buffSaveBonus, BuffRegenStat = d.buffRegenStat,
+            BuffAdjacentStartDamage = d.buffAdjacentStartDamage, BuffAdjacentStartCondition = d.buffAdjacentStartCondition, RerollOn = d.rerollOn.Count > 0 ? d.rerollOn : null, RerollBonusDice = d.rerollBonusDice, ConditionCascade = d.conditionCascade.Count > 0 ? d.conditionCascade : null, SelfMove = d.selfMove, AlliesAttack = d.alliesAttack, AllyShift = d.allyShift, AllyAttackVs = d.allyAttackVs,
             HitBonusVsTarget = d.hitBonusVsTarget, OnHitRepeat = d.onHitRepeat, FlatDamageBonus = d.damageFlat,
             AttacksWith = d.attacksWith == "" ? null : FromDef(DefDatabase<AbilityDef>.GetNamedSilent(d.attacksWith)
                           ?? throw new System.InvalidOperationException($"AbilityDef '{d.defName}': no AbilityDef '{d.attacksWith}' (attacksWith)")),

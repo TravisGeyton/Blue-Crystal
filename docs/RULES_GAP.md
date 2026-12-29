@@ -58,6 +58,31 @@ Rows the sim runs only in part (`notInSim` in the XML): every Severe / Major row
 checks; the skill-check halves of rows 2, 16, 17, 28, 29; Running / Charging in 21, 27, 43; Internal bleeding's stabilisation (R42); Catatonic's and the dislocations' Anatomy checks;
 Blood in eyes' Simple action; Broken spine's retirement.
 
+## Pass 8c — the ten §12 rulings of 2026-12-28 (after pass 8b)
+
+One commit; each ruling is a separate change. Every RULING NEEDED note they resolve is gone from the XML.
+
+| ruling | what changed |
+|---|---|
+| Unavoidable Blow + Crushing passive stack | Miss damage adds each weapon passive's to the ability's own: 2 × POW on a miss (`[MISS DAMAGE] … 30`) |
+| Avalanche | `<burst>1</burst>` (the target and every enemy adjacent to Grukka; one roll). New timed buff (`<buffTurns>` + `<buffRegenStat>` / `<buffAdBonus>` / `<buffSaveBonus>` / `<buffAdjacentStartDamage>` / `<buffAdjacentStartCondition>`, `Combatant.Buffs`): starts on use, hit or miss, lasts five of the user's turns (not the one it starts in); Regeneration STA, +1 AD, +1 to all saves; an enemy starting its turn adjacent takes 1[W] + POW and is Slowed until the end of the user's next turn. The old Regeneration-while-on-cooldown is gone |
+| Natural-attack types | Snap Slashing → Piercing; Grasping Roots and Entangle Piercing → Crushing; Claw, Frenzy, Bite, Prey, Thorn already matched. Physician's Strike's ongoing takes the weapon's type (`<ongoingWeaponType>`) |
+| Alternate Dimensional Knowledge | The passive Vulnerable lands before the attack's own damage (every Void hit on a target that isn't already Vulnerable takes +5) |
+| Entropic Leach | `<selfGainDice>` / `<selfGainStat>` / `<damageEqualsGain>`: Skarrix spends a Rally and gains Rally value + 1d6 + INT; the target loses that total as Void (resist / Vulnerable apply). No damage line otherwise, so no crit |
+| Void Step | Passive `<moveDefenseBonus>2` / `<moveDefenseSpaces>3`: "AD Bonus (Void Step)" until the start of the next turn once the PC has moved 3+ spaces on its own turn. AD Bonus conditions from different sources now stack (Fold Space + Void Step). The AI doesn't seek it |
+| Stalk | Gains Concealment 2 (Partial) until the end of its next turn (`<selfCondition>`) |
+| Memory of the Extyn | Free-action trigger on any turn including your own (already so); the AI now uses it on the first miss or failed save each cooldown — no longer only when the die could turn it |
+| Battlefield Medicine | Resets Defiance's cooldown on self or an adjacent ally (already so; note updated) |
+
+Seen in the logs: seed 42 (2 encounters) — Void Step 4×, Entropic Leach (Skarrix gains 34, the Champion takes 34 Void),
+ADK's Vulnerable before each Void hit, Memory of the Extyn; slot-1 trees first (seeds 42, 7) — Unavoidable Blow misses
+for 30, Avalanche on a hit and a miss, its adjacent ticks (Slowed to the end of Grukka's next turn), Regeneration 14,
+ending after five of Grukka's turns. Not observed: Stalk (the AI reaches it rarely), Physician's Strike's ongoing.
+
+**Sim after pass 8c (not retuned):** seed 42, 10 encounters — wins 2 of 3, wiped in encounter 3, mean 10.7 rounds;
+12 injuries, PC deaths 0 Killing Blow + 4 Life Points exhausted; attacks on Downed PCs 19 %. Seed 7 — wins 3 of 4,
+wiped in encounter 4, mean 9.0; 12 injuries, deaths 0 + 4; 9 %.
+
 ## Pass 8b — every PC ability does what its sheet says (VOL_RULES §12, 2026-12-28)
 
 Sources: `Two_Handed_v05`, `Crushing_v04`, `Healing_v03_full`, `Void_v04`, the Racial GDD v0.3; §12 wins where
@@ -91,36 +116,13 @@ wins 3 of 4, wiped in encounter 4, mean 9.8; 12 injuries, deaths 0 + 4; 23 %.
 
 ### RULING NEEDED (each has a `<!-- RULING NEEDED -->` note on its AbilityDef)
 
-Left as it was:
-1. **Unavoidable Blow vs the Crushing base passive:** with a Crushing weapon every miss already deals POW, so its
-   Miss line adds nothing unless they stack (2 × POW). The sim takes the higher.
-2. **Avalanche:** (a) "all adjacent enemies" — adjacent to Grukka or to the target? (b) "for 5 turns" — Grukka's
-   turns or rounds? (c) the Special's "is slowed" — save ends, or a turn? (d) does the Special start on use or on a
-   hit? Still one target, Slowed (save ends), Regeneration STA while on cooldown.
-3. **Damage types the sheet doesn't give:** Physician's Strike's ongoing (Slashing; untyped or the weapon's?),
-   Actolia Claw (Slashing) and Frenzy (Crushing), Lycopex Bite and Prey (Piercing) and Snap (Slashing), Verdanthos
-   Grasping Roots, Thorn and Entangle (Piercing).
-4. **Alternate Dimensional Knowledge timing:** before the attack's damage (every Void attack +5) or after (the next
-   one)? The sim applies it after, as before.
-5. **Entropic Leach:** "the target loses PD equal to the amount you gained" — Rally value + (1d6 + INT), or just the
-   1d6 + INT? Capped by what Skarrix could actually gain? Still the old version.
+Pass 8b raised 11; the VOL_RULES §12 rulings of 2026-12-28 closed eight of them (pass 8c, below). Still open:
 
-Not implemented:
-6. **Void Step** has no text anywhere (Fold Space only names it). How much AD, for how long? Fold Space's stacking
-   clause waits on it.
-7. **Stalk's Concealment:** Partial (−2) or Total (−5)? Stalk moves 3 but gains no Concealment yet (the condition
-   exists: its value is the penalty).
-
-Implemented as read (say if the reading is wrong):
-8. **Black Hole's Slowed** ("no save", no duration): the Hit's lasts until the end of the target's next turn; the
-   zone's until the end of the turn it starts in. The zone (the Special) starts on a hit or a miss.
-9. **Crush:** its two Claws don't make Claw's own free second Claw.
-10. **Memory of the Extyn — "Free (Reaction)":** as a free triggered action (any turn, limited by its cooldown).
-    An Immediate Reaction (VoL §5) could never re-roll your own attack or your end-of-turn save.
-
-And one in the brief itself:
-11. **"Each tree's row-2 base ability"** vs **"NOT the Alone signatures":** on every tree sheet, row 2 *is* the
-    Alone signature (row 1 is the "– Alone" header). I took "NOT the Alone signatures" and added none.
+1. **Black Hole's Slowed** ("no save", no duration), implemented as read: the Hit's lasts until the end of the
+   target's next turn; the zone's until the end of the turn it starts in. The zone (the Special) starts on a hit or a miss.
+2. **Crush**, implemented as read: its two Claws don't make Claw's own free second Claw.
+3. **"Each tree's row-2 base ability"** vs **"NOT the Alone signatures"** (in the pass 8b brief): on every tree
+   sheet, row 2 *is* the Alone signature. None added.
 
 ### Out of scope (not added)
 
@@ -139,9 +141,10 @@ Secreted Resin's construction use (not designed).
   AI **never moves the centre** with a Standard.
 - Fold Space: only when adjacent to a standing enemy, to the free square farthest from the enemies.
 - Stalk: only when the nearest enemy is beyond a Move and a melee attack.
+- Void Step: never sought — it applies when the PC happens to move 3+ spaces.
 - Bloodthirsty Pack: only when an ally could attack; allies use their first melee at-will.
 - Charging: only a PC with a charge passive (Vorn) charges; no one else does yet.
-- Memory of the Extyn: on the first failed save or missed attack it could still turn (it does not save itself
+- Memory of the Extyn: on the first failed save or missed attack each cooldown (pass 8c; it does not save itself
   for death saves).
 - The sim's saves against conditions are untyped, so Darkness of the Void's Moxie Save Penalty reaches only
   typed Moxie saves (Injury Table rows, Easy Prey / Finish It). Nothing in the sim deals disease or dominates,
