@@ -182,7 +182,7 @@ namespace BlueCrystal.Combat
 
                 // Fresh map, grid and enemies each encounter
                 var map = MapFor(encounter);
-                _grid = new CombatGrid(map);
+                _grid = new CombatGrid(map) { DoorOpener = OpenDoor };
                 var enemies = BuildEncounter();
                 var all = new List<Combatant>();
                 all.AddRange(party.Where(c => c.IsAlive));
@@ -238,7 +238,7 @@ namespace BlueCrystal.Combat
         BattleMap MapFor(int encounter)
         {
             if (!string.IsNullOrEmpty(MapName))
-                return _fixedMap ??= BattleMap.Load(BattleMap.Resolve(MapName));
+                return (_fixedMap ??= BattleMap.Load(BattleMap.Resolve(MapName))).Clone();   // a copy: doors opened here stay shut next time
             if (!string.IsNullOrEmpty(BiomeSpec))
             {
                 var m = MapGenerator.Generate(unchecked(MapSeedBase * 1000 + encounter), BiomeSpec);
@@ -293,7 +293,8 @@ namespace BlueCrystal.Combat
         /// <summary>
         /// A map with spawn zones: each creature goes to the free spawn cell nearest the spot the open-field layout gives it,
         /// shifted to this map (the party's offsets from the left edge and the middle row, the enemies' from the right edge
-        /// and the middle row). Ties: lower y, then lower x. Only cells connected to the other side's zone are used.
+        /// and the middle row). A zone that is not a full-height strip (a dungeon room) gets the layout centred on it instead.
+        /// Ties: lower y, then lower x. Only cells connected to the other side's zone are used.
         /// </summary>
         void PlaceInZones(List<Combatant> party, List<Combatant> enemies)
         {
@@ -304,10 +305,14 @@ namespace BlueCrystal.Combat
             void Put(List<Combatant> who, string side, (int x, int y)[] at, int dx)
             {
                 var cells = m.SpawnCells(side);
+                var zone = m.SpawnZones.First(z => z.Side == side);
+                bool strip = zone.Y0 == 0 && zone.Y1 == m.Height - 1;
+                double cx = at.Average(a => a.x), cy = at.Average(a => a.y);
                 for (int i = 0; i < who.Count; i++)
                 {
                     var (ax, ay) = at[i % at.Length];
-                    var want = new GridPosition(ax + dx, ay + dy);
+                    var want = strip ? new GridPosition(ax + dx, ay + dy)
+                                     : new GridPosition((int)System.Math.Round((zone.X0 + zone.X1) / 2.0 + ax - cx), (int)System.Math.Round((zone.Y0 + zone.Y1) / 2.0 + ay - cy));
                     var best = cells.Where(c => !_grid.IsOccupied(c))
                                     .OrderBy(c => c.DistanceTo(want)).ThenBy(c => System.Math.Abs(c.X - want.X) + System.Math.Abs(c.Y - want.Y))
                                     .ThenBy(c => c.Y).ThenBy(c => c.X).Select(c => (GridPosition?)c).FirstOrDefault();
@@ -690,7 +695,7 @@ namespace BlueCrystal.Combat
                 var path  = stop < 0 ? null : line.Take(stop + 1).ToList();
                 // unobstructed: every square enterable (no creature, Wall, Obstacle, DeepWater) and the squares' cost within Speed
                 bool clear = path != null && path.Count > 0 &&
-                             path.Select((p, i) => _grid.CanStep(i == 0 ? from0 : path[i - 1], p)).All(ok => ok) &&
+                             path.Select((p, i) => _grid.CanStep(i == 0 ? from0 : path[i - 1], p) && _grid.TerrainAt(p) != Terrain.Door).All(ok => ok) &&
                              path.Sum(_grid.MoveCost) <= actor.EffectiveSpeed;
                 if (clear)
                 {
@@ -716,6 +721,7 @@ namespace BlueCrystal.Combat
                 }
             }
 
+            bool holding = false;
             if (mayMove && turn.CanUseMove)
             {
                 List<GridPosition> path = null;
@@ -733,6 +739,22 @@ namespace BlueCrystal.Combat
                             _log.LogStatus($"    {actor.Name} moves {path.Count} space(s) to a firing position {spot.Value.cell}" +
                                            (spot.Value.cover > 0 ? $" ({(spot.Value.cover >= 5 ? "Superior Cover" : "Cover")} from {target.Name})" : " (no Cover)"));
                         }
+                    }
+                }
+                else if (!ability.IsRanged && !InReach(actor, target, reach) && HoldSpot(actor, allies, foes) is GridPosition hold)
+                {
+                    // Outnumbered: hold a doorway / passage instead of walking into the open (terrain pass 2)
+                    if (hold != _grid.GetPosition(actor))
+                    {
+                        turn.SpendMove();
+                        path = _grid.MoveToward(actor, hold, actor.EffectiveSpeed, 0, OAHook(actor));
+                    }
+                    if (_grid.GetPosition(actor) == hold)
+                    {
+                        holding = true;
+                        Count($"Chokepoint: holds ({(actor.IsPlayerCharacter ? "by PCs" : "by monsters")})");
+                        _log.LogStatus($"    [HOLD] {actor.Name} holds the chokepoint at {hold} (outnumbered)" +
+                                       (path != null && path.Count > 0 ? $", {path.Count} space(s) to get there" : ""));
                     }
                 }
                 else if (actor.Role == "Artillery" && ability.IsRanged && InReach(actor, target, 1))
@@ -765,6 +787,13 @@ namespace BlueCrystal.Combat
             {
                 var alt = pickInReach(foes.Where(f => f.IsAlive && InReach(actor, f, reach)).ToList());   // Downed foes too (X.8)
                 if (alt != null) target = alt;
+                else if (holding)
+                {
+                    // Holding the chokepoint: no second move into the open; Defend if it would
+                    _log.LogStatus($"    {actor.Name} waits at the chokepoint");
+                    if (WouldDefend(actor)) { turn.SpendStandard(); UseDefend(actor); }
+                    yield break;
+                }
                 else if (mayMove && actor.CanMove)
                 {
                     // Standard Action spent as a second Move (VoL §5): close in, no attack this turn
@@ -793,6 +822,8 @@ namespace BlueCrystal.Combat
                 !ProvokeOpportunityAttacks(actor, _grid.GetPosition(actor), "attacks at range while adjacent"))
                 yield break;
             bool flanking = _grid.HasFlankingBonus(actor, target, allies);
+            if (!ability.IsRanged && _grid.Map.HasTerrain && _grid.IsChokepoint(_grid.GetPosition(actor)) && Outnumbered(actor, allies, foes))
+                Count($"Chokepoint: fights from it ({(actor.IsPlayerCharacter ? "by PCs" : "by monsters")})");
             Visual?.HighlightAttack(target);
             yield return Run(ResolveAttack(actor, target, ability, allies, flanking));
         }
@@ -1100,7 +1131,7 @@ namespace BlueCrystal.Combat
 
             // Always refresh live enemies at the moment of acting
             var liveEnemies = enemies.Where(e=>e.IsAlive&&!e.IsDowned).ToList();
-            var nearest = _grid.GetNearest(actor, liveEnemies);
+            var nearest = _grid.GetNearestReachable(actor, liveEnemies);   // one it can walk up to (terrain pass 2)
             if (nearest == null) yield break;
 
             // Self-utility powers need no target: use it (Standard), then close in with the Move
@@ -1110,7 +1141,7 @@ namespace BlueCrystal.Combat
                 turn.SpendStandard();
                 yield return Run(ResolveAttack(actor, nearest, ability, party, false));
                 if (actor.HasCondition("Prone")) StandUp(actor, turn);
-                if (turn.CanUseMove && actor.CanMove && turn.FearedOf == null && !InReach(actor, nearest, 1))
+                if (turn.CanUseMove && actor.CanMove && turn.FearedOf == null && _grid.IsOnGrid(nearest) && !InReach(actor, nearest, 1))
                 {
                     turn.SpendMove();
                     var path = _grid.MoveToward(actor, _grid.GetPosition(nearest), actor.EffectiveSpeed, 1, OAHook(actor));
@@ -1705,7 +1736,68 @@ namespace BlueCrystal.Combat
             if (moved > 0) _log.LogStatus($"    {t.Name} {(mt == "Slide" ? "slid" : mt.ToLower() + "ed")} {moved} space(s)" + (from != null ? $" toward {src}." : "."));
             else if (t.HasCondition("Restrained")) _log.LogStatus($"    {t.Name} is Restrained: can't be force-moved.");
             if (prevented > 0) Collision(t, blocker, prevented, attacker, wall);
+            if (wall == Terrain.Pit) PitFall(t, attacker);
         }
+
+        // ── Doors and pits (terrain pass 2) ───────────────────────────────────
+
+        /// <summary>
+        /// A walker steps into a closed Door: it opens it with its Simple Action (one per turn), if it is the creature whose
+        /// turn it is and still has one (a Dazed creature needs an action left too). Otherwise it stops in front of the door.
+        /// </summary>
+        bool OpenDoor(Combatant mover, GridPosition cell)
+        {
+            if (mover != _actor || _turn == null || !_turn.Simple || (_turn.Actions <= 0 && mover.HasCondition("Dazed"))) return false;
+            _turn.SpendSimple();
+            Count($"Door opened ({(mover.IsPlayerCharacter ? "by PCs" : "by monsters")})");
+            _log.LogStatus($"    [DOOR] {mover.Name} opens the door at {cell} (Simple Action)");
+            _grid.Map.Cells[cell.X, cell.Y] = Terrain.Open;   // CombatGrid does this too; done here so the visual sees it now
+            Visual?.RefreshTerrain();
+            return true;
+        }
+
+        /// <summary>Forced into a Pit: falls 1d6 Crushing, save for half (VOL_RULES §5 Falling), lands Prone in it; it can't
+        /// climb out this pass.</summary>
+        void PitFall(Combatant t, Combatant source)
+        {
+            int dmg = Dice.Roll("1d6");
+            Count("Pit fall");
+            bool saved = SaveRoll(t, t.SaveBonus, "vs falling", out int roll);
+            int taken = saved ? dmg / 2 : dmg;
+            _log.LogStatus($"    [PIT] {t.Name} falls into the pit at {_grid.GetPosition(t)}: 1d6 = {dmg}; save d20({roll}) -> " +
+                           $"{(saved ? $"half, {taken}" : "fails")}; lands Prone and can't climb out");
+            if (t.IsAlive && taken > 0) ApplyDamage(t, taken, CollisionType, false, source, "Fall", true);
+            if (t.IsAlive) ApplyCondition(t, "Prone", ConditionEnd.UntilStand, source);
+            Visual?.UpdateToken(t);
+        }
+
+        /// <summary>
+        /// Hold the chokepoint (terrain pass 2, sim tactics): a melee creature whose side is outnumbered (more standing foes
+        /// than standing allies, itself included) and that can't reach its target picks a doorway, 1-wide passage square or
+        /// passage mouth it can reach this move, no farther from the foes (by walking) than one square more than where it
+        /// stands, and not right next to one; the cheapest, then the nearest the foes. Null: no such square (advance as usual).
+        /// </summary>
+        GridPosition? HoldSpot(Combatant actor, List<Combatant> allies, List<Combatant> foes)
+        {
+            if (!_grid.Map.HasTerrain || !_grid.TryGetPosition(actor, out var here)) return null;
+            int mine   = allies.Where(a => a.IsAlive && !a.IsDowned).Append(actor).Distinct().Count();
+            var theirs = foes.Where(f => f.IsAlive && !f.IsDowned && _grid.IsOnGrid(f)).ToList();
+            if (theirs.Count <= mine) return null;
+            var dist = theirs.Select(f => _grid.WalkDistances(_grid.GetPosition(f))).ToList();
+            int D(GridPosition p) => dist.Min(d => d[p.X, p.Y]);
+            int dHere = D(here);
+            GridPosition? best = null; int bestCost = 0, bestD = 0;
+            foreach (var kv in _grid.ReachableWithin(actor, actor.EffectiveSpeed))
+            {
+                var c = kv.Key; int d = D(c);
+                if (!_grid.IsChokepoint(c) || d == int.MaxValue || d > dHere + 1 || d < 2) continue;
+                if (best == null || kv.Value < bestCost || (kv.Value == bestCost && d < bestD)) { best = c; bestCost = kv.Value; bestD = d; }
+            }
+            return best;
+        }
+
+        bool Outnumbered(Combatant actor, List<Combatant> allies, List<Combatant> foes) =>
+            foes.Count(f => f.IsAlive && !f.IsDowned && _grid.IsOnGrid(f)) > allies.Where(a => a.IsAlive && !a.IsDowned).Append(actor).Distinct().Count();
 
         /// <summary>
         /// PC AI (sim tactics): who an allyTarget ability should go to — the user or an ally within Range (+ Speed if the

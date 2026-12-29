@@ -34,6 +34,8 @@ namespace BlueCrystal.Combat
             Terrain.HeavyObscured => C("1F3A2A"),
             Terrain.ShallowWater  => C("2F6F9F"),
             Terrain.DeepWater     => C("163E7A"),
+            Terrain.Door          => C("8A5A2B"),
+            Terrain.Pit           => C("050505"),
             _                     => CELL_EMPTY,
         };
 
@@ -259,6 +261,9 @@ namespace BlueCrystal.Combat
             _highlightedPath = path ?? new List<GridPosition>();
             RefreshCellColours();
         }
+
+        /// <summary>Redraw the cell colours (a door opened: the square is Open now).</summary>
+        public void RefreshTerrain() => RefreshCellColours();
 
         public void HighlightAttack(Combatant target)
         {

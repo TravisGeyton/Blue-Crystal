@@ -39,8 +39,41 @@ namespace BlueCrystal.Combat
         public Terrain TerrainAt(GridPosition p) => Map.At(p.X, p.Y);
         /// <summary>Squares of movement it costs to enter: 2 for difficult terrain (VOL_RULES §5), else 1.</summary>
         public int MoveCost(GridPosition p) => TerrainRules.IsDifficult(TerrainAt(p)) ? 2 : 1;
-        /// <summary>A walking step from a to the adjacent b: b is free and enterable, and a diagonal doesn't cut a Wall/Obstacle corner.</summary>
-        public bool CanStep(GridPosition a, GridPosition b) => IsPassable(b) && Map.CanStep(a, b);
+        /// <summary>A walking step from a to the adjacent b: nobody in b, and Map.CanStep (terrain; a closed Door counts —
+        /// the walker opens it on the way, see DoorOpener).</summary>
+        public bool CanStep(GridPosition a, GridPosition b) => IsInBounds(b) && _occupants[b.X, b.Y] == null && Map.CanStep(a, b);
+
+        /// <summary>
+        /// Asked when a walker's next step is a closed Door (terrain pass 2): return true if it opens it (the runner spends its
+        /// Simple Action); the square becomes Open and the step goes ahead. Null or false: the walker stops in front of it.
+        /// </summary>
+        public System.Func<Combatant, GridPosition, bool> DoorOpener;
+
+        // ── Chokepoints (terrain pass 2) ──────────────────────────────────────
+
+        bool Shut(int x, int y) => Map.InBounds(x, y) && TerrainRules.BlocksMove(Map.At(x, y)) && Map.At(x, y) != Terrain.Door;
+
+        /// <summary>A doorway or a 1-wide passage square: walkable (a Door counts), with blocking terrain on both sides
+        /// along one axis (west and east, or north and south). The map edge is not a side.</summary>
+        public bool IsPassage(GridPosition p)
+        {
+            if (!IsInBounds(p)) return false;
+            var t = TerrainAt(p);
+            if (t != Terrain.Door && TerrainRules.BlocksMove(t)) return false;
+            return (Shut(p.X - 1, p.Y) && Shut(p.X + 1, p.Y)) || (Shut(p.X, p.Y - 1) && Shut(p.X, p.Y + 1));
+        }
+
+        /// <summary>A square to hold: a passage/doorway square, or its mouth (a walkable square orthogonally next to one that is not one itself).</summary>
+        public bool IsChokepoint(GridPosition p)
+        {
+            if (!IsInBounds(p) || TerrainRules.BlocksMove(TerrainAt(p))) return false;
+            if (IsPassage(p)) return true;
+            return new[] { new GridPosition(p.X + 1, p.Y), new GridPosition(p.X - 1, p.Y), new GridPosition(p.X, p.Y + 1), new GridPosition(p.X, p.Y - 1) }
+                   .Any(IsPassage);
+        }
+
+        /// <summary>Walking distance (terrain only, doors passable) from `from` to every square.</summary>
+        public int[,] WalkDistances(GridPosition from) => Costs(from, out _, creaturesBlock: false);
 
         // ── Placement ─────────────────────────────────────────────────────────
 
@@ -191,10 +224,45 @@ namespace BlueCrystal.Combat
                     if ((x == a.X && y == a.Y) || (x == t.X && y == t.Y) || !blocks(x, y)) continue;
                     blocked = SegmentCrossesSquare(from.x, from.y, to.x, to.y, x, y);
                 }
+                if (!blocked) blocked = Pinched(from, to, a, t, blocks);
                 if (blocked) n++;
             }
             return n;
         }
+
+        /// <summary>
+        /// A line that runs along an edge, or through a corner point, with a blocking square on both sides of it is blocked
+        /// (terrain pass 2: no seeing along the seam between a wall and a closed door). One blocking square on one side
+        /// still leaves it open, as the rule says.
+        /// </summary>
+        bool Pinched((double x, double y) from, (double x, double y) to, GridPosition a, GridPosition t, System.Func<int, int, bool> blocks)
+        {
+            int fx = (int)from.x, fy = (int)from.y, tx = (int)to.x, ty = (int)to.y;
+            bool B(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height && !(x == a.X && y == a.Y) && !(x == t.X && y == t.Y) && blocks(x, y);
+            int dx = tx - fx, dy = ty - fy;
+            if (dx == 0 && dy == 0) return false;
+            if (dy == 0)   // along a horizontal grid line: the squares above and below each unit of it
+            {
+                for (int x = System.Math.Min(fx, tx); x < System.Math.Max(fx, tx); x++) if (B(x, fy - 1) && B(x, fy)) return true;
+                return false;
+            }
+            if (dx == 0)
+            {
+                for (int y = System.Math.Min(fy, ty); y < System.Math.Max(fy, ty); y++) if (B(fx - 1, y) && B(fx, y)) return true;
+                return false;
+            }
+            int g = Gcd(System.Math.Abs(dx), System.Math.Abs(dy)), sx = System.Math.Sign(dx), sy = System.Math.Sign(dy);
+            for (int i = 1; i < g; i++)   // the lattice points strictly inside the segment
+            {
+                int px = fx + dx / g * i, py = fy + dy / g * i;
+                bool pinch = sx == sy ? B(px, py - 1) && B(px - 1, py)   // passing (px-1,py-1) → (px,py)
+                                      : B(px - 1, py - 1) && B(px, py);  // passing (px,py-1) → (px-1,py)
+                if (pinch) return true;
+            }
+            return false;
+        }
+
+        static int Gcd(int a, int b) { while (b != 0) (a, b) = (b, a % b); return a; }
 
         /// <summary>Does the segment pass through the inside of square (cx, cy)? Running along an edge or touching a corner does not.</summary>
         static bool SegmentCrossesSquare(double x0, double y0, double x1, double y1, int cx, int cy)
@@ -422,7 +490,7 @@ namespace BlueCrystal.Combat
                                               System.Func<GridPosition, bool> beforeLeave = null)
         {
             var path = new List<GridPosition>();
-            if (!TryGetPosition(mover, out var current)) return path;
+            if (!TryGetPosition(mover, out var current) || !IsInBounds(targetPos)) return path;   // (-1,-1): the target left the grid
             bool Goal(GridPosition c) => c.DistanceTo(targetPos) <= stopAtRange &&
                                          (c.DistanceTo(targetPos) <= 1 || HasLineOfSight(c, targetPos));
             if (Goal(current)) return path;
@@ -432,6 +500,11 @@ namespace BlueCrystal.Combat
             {
                 int cost = MoveCost(next);
                 if (cost > remaining || !CanStep(current, next)) break;
+                if (TerrainAt(next) == Terrain.Door)
+                {
+                    if (DoorOpener == null || !DoorOpener(mover, next)) break;   // no Simple Action left: stops at the door
+                    Map.Cells[next.X, next.Y] = Terrain.Open;
+                }
                 if (beforeLeave != null && !beforeLeave(current)) break;
                 if (!TryGetPosition(mover, out var now) || now != current) break;   // moved or removed while leaving
 
@@ -545,7 +618,7 @@ namespace BlueCrystal.Combat
                 int here = current.DistanceTo(threat);
                 var from = current;
                 var options = current.Neighbours()
-                    .Where(p => CanStep(from, p) && p.DistanceTo(threat) > here && MoveCost(p) <= remaining)
+                    .Where(p => CanStep(from, p) && TerrainAt(p) != Terrain.Door && p.DistanceTo(threat) > here && MoveCost(p) <= remaining)
                     .OrderByDescending(p => p.DistanceTo(threat))
                     .ThenBy(p => MoveCost(p))
                     .ThenBy(p => p.X).ThenBy(p => p.Y)
@@ -577,7 +650,8 @@ namespace BlueCrystal.Combat
         /// the way (`blocker`), or a Wall or Obstacle (`blocker` null, `wall` names it). The grid edge is
         /// not a wall: movement off it simply stops, no collision (RULED 2026-12-12); DeepWater stops it
         /// the same way. A Pull/Slide that reaches the square next to its source has simply arrived — not a
-        /// collision either. Forced movement ignores difficult terrain's cost.
+        /// collision either. Forced movement ignores difficult terrain's cost. Into a Pit: the creature ends in it, `wall` = Pit
+        /// (terrain pass 2: the runner rolls the fall); a Pit with someone in it is a collision with them.
         /// </summary>
         public int ForcedMove(Combatant target, GridPosition source,
                                string moveType, int spaces, out int prevented, out Combatant blocker, out Terrain? wall)
@@ -613,7 +687,16 @@ namespace BlueCrystal.Combat
 
                 if (!IsInBounds(next)) break;   // the edge stops it; no collision (VoL §5)
                 var ter = TerrainAt(next);
-                if (TerrainRules.Collides(ter)) { prevented = spaces - i; wall = ter; break; }   // into a Wall/Obstacle: collision
+                if (TerrainRules.Collides(ter)) { prevented = spaces - i; wall = ter; break; }   // into a Wall/Obstacle/Door: collision
+                if (ter == Terrain.Pit && GetOccupant(next) == null)
+                {
+                    // into a Pit: it falls in and stops there (the runner rolls the fall); wall = Pit, nothing prevented
+                    _occupants[current.X, current.Y] = null;
+                    _occupants[next.X, next.Y] = target;
+                    _positions[target] = next;
+                    moved++; wall = Terrain.Pit;
+                    break;
+                }
                 if (ter == Terrain.DeepWater) break;   // impassable, but nothing to hit: it just stops
                 if (!IsPassable(next))
                 {
@@ -647,6 +730,24 @@ namespace BlueCrystal.Combat
                 .Where(c => c.IsAlive && IsOnGrid(c))   // Downed creatures count (RULES_GAP X.8)
                 .OrderBy(c => fromPos.DistanceTo(GetPosition(c)))
                 .FirstOrDefault();
+        }
+
+        /// <summary>
+        /// The nearest candidate it can actually walk up to (terrain pass 2): by the cheapest route to a square next to it,
+        /// around terrain and creatures (doors count as passable). None reachable: the nearest as the crow flies (GetNearest).
+        /// </summary>
+        public Combatant GetNearestReachable(Combatant from, List<Combatant> candidates)
+        {
+            if (!TryGetPosition(from, out var fromPos)) return null;
+            var cost = Costs(fromPos, out _, creaturesBlock: true);
+            Combatant best = null; int bestCost = int.MaxValue;
+            foreach (var c in candidates.Where(c => c.IsAlive && IsOnGrid(c)))
+            {
+                var p = GetPosition(c);
+                int k = p.DistanceTo(fromPos) <= 1 ? 0 : p.Neighbours().Where(IsInBounds).Select(n => cost[n.X, n.Y]).DefaultIfEmpty(int.MaxValue).Min();
+                if (k < bestCost) { best = c; bestCost = k; }
+            }
+            return best ?? GetNearest(from, candidates);
         }
 
         /// <summary>

@@ -32,6 +32,12 @@ namespace BlueCrystal.Combat
         ShallowWater,
         /// <summary>Impassable; blocks nothing else (sight, attacks, forced movement stops at it with no collision).</summary>
         DeepWater,
+        /// <summary>A closed door (terrain pass 2): blocks movement and line of sight like a Wall until a creature opens it by
+        /// entering it (a Simple Action); then the square is Open. Forced movement into it is a collision.</summary>
+        Door,
+        /// <summary>A pit (terrain pass 2): nobody walks into or out of it; forced movement into it is a fall (1d6 Crushing,
+        /// save for half) and the creature lands Prone in the pit, where it stays this pass. Blocks nothing else.</summary>
+        Pit,
     }
 
     /// <summary>What each cell type does, and its one-character code in a map file and the log.</summary>
@@ -42,7 +48,7 @@ namespace BlueCrystal.Combat
         {
             (Terrain.Open, '.'), (Terrain.Wall, '#'), (Terrain.Obstacle, 'O'), (Terrain.LowCover, '='),
             (Terrain.Difficult, ':'), (Terrain.LightObscured, '%'), (Terrain.HeavyObscured, '@'),
-            (Terrain.ShallowWater, '~'), (Terrain.DeepWater, 'W'),
+            (Terrain.ShallowWater, '~'), (Terrain.DeepWater, 'W'), (Terrain.Door, '+'), (Terrain.Pit, 'v'),
         };
 
         public static char Code(Terrain t) => Codes.First(x => x.t == t).c;
@@ -53,15 +59,17 @@ namespace BlueCrystal.Combat
             t = Terrain.Open; return false;
         }
 
-        public const string Legend = ". Open  # Wall  O Obstacle  = Low cover  : Difficult  % Lightly obscured  @ Heavily obscured  ~ Shallow water  W Deep water";
+        public const string Legend = ". Open  # Wall  O Obstacle  = Low cover  : Difficult  % Lightly obscured  @ Heavily obscured  ~ Shallow water  W Deep water  + Door  v Pit";
+        /// <summary>Underground names for the same cells (terrain pass 2): Rubble = LowCover, Pool = ShallowWater, Chasm = DeepWater.</summary>
+        public const string Aliases = "Rubble = LowCover (=), Pool = ShallowWater (~), Chasm = DeepWater (W)";
 
-        /// <summary>No creature can enter it.</summary>
-        public static bool BlocksMove(Terrain t) => t == Terrain.Wall || t == Terrain.Obstacle || t == Terrain.DeepWater;
+        /// <summary>No creature can be placed in it or forced into it as a free square (a closed Door can be opened by walking in: Map.CanStep).</summary>
+        public static bool BlocksMove(Terrain t) => t == Terrain.Wall || t == Terrain.Obstacle || t == Terrain.DeepWater || t == Terrain.Door || t == Terrain.Pit;
         /// <summary>Blocks line of sight and line of effect, and gives Cover on every line it crosses.</summary>
-        public static bool BlocksSight(Terrain t) => t == Terrain.Wall || t == Terrain.Obstacle;
+        public static bool BlocksSight(Terrain t) => t == Terrain.Wall || t == Terrain.Obstacle || t == Terrain.Door;
         /// <summary>Entering it costs 2 squares of movement (VOL_RULES §5: one kind of difficult terrain).</summary>
         public static bool IsDifficult(Terrain t) => t == Terrain.LowCover || t == Terrain.Difficult || t == Terrain.ShallowWater;
-        /// <summary>Forced movement into it is a collision (Crushing, VOL_RULES §5). Deep water just stops it.</summary>
+        /// <summary>Forced movement into it is a collision (Crushing, VOL_RULES §5). Deep water just stops it; a Pit is a fall.</summary>
         public static bool Collides(Terrain t) => BlocksSight(t);
     }
 
@@ -127,6 +135,7 @@ namespace BlueCrystal.Combat
             var mine  = SpawnZones.Where(z => z.Side == side).ToList();
             var other = SpawnZones.Where(z => z.Side != side).ToList();
             var reach = Reachable(AllCells().Where(p => other.Any(z => z.Contains(p)) && !TerrainRules.BlocksMove(Cells[p.X, p.Y])));
+            reach.RemoveWhere(p => TerrainRules.BlocksMove(Cells[p.X, p.Y]));   // doors on the way count, but nobody spawns in one
             return AllCells().Where(p => mine.Any(z => z.Contains(p)) && reach.Contains(p)).ToList();
         }
 
@@ -151,14 +160,30 @@ namespace BlueCrystal.Combat
             return seen;
         }
 
-        /// <summary>A one-square step a walker may take, ignoring creatures: into a passable cell, and a diagonal step
-        /// may not squeeze past the corner of a Wall or Obstacle.</summary>
+        /// <summary>A one-square step a walker may take, ignoring creatures: into a passable cell or a closed Door (the walker
+        /// opens it), never into or out of a Pit; a diagonal step may not squeeze past the corner of a Wall, Obstacle or
+        /// Door, nor go through a doorway.</summary>
         public bool CanStep(GridPosition a, GridPosition b)
         {
-            if (!InBounds(b.X, b.Y) || TerrainRules.BlocksMove(Cells[b.X, b.Y])) return false;
+            if (!InBounds(b.X, b.Y)) return false;
+            var tb = Cells[b.X, b.Y];
+            if (tb != Terrain.Door && TerrainRules.BlocksMove(tb)) return false;
+            if (At(a.X, a.Y) == Terrain.Pit) return false;   // can't climb out (this pass)
             if (a.X != b.X && a.Y != b.Y)
+            {
+                if (tb == Terrain.Door || At(a.X, a.Y) == Terrain.Door) return false;
                 if (TerrainRules.BlocksSight(At(a.X, b.Y)) || TerrainRules.BlocksSight(At(b.X, a.Y))) return false;
+            }
             return true;
+        }
+
+        /// <summary>A copy (a door opened in one encounter stays shut in the next).</summary>
+        public BattleMap Clone()
+        {
+            var m = (BattleMap)MemberwiseClone();
+            m.Cells = (Terrain[,])Cells.Clone();
+            m.SpawnZones = new List<SpawnZone>(SpawnZones);
+            return m;
         }
 
         // ── ASCII ─────────────────────────────────────────────────────────────
