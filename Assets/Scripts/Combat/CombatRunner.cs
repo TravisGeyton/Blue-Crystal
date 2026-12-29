@@ -719,7 +719,23 @@ namespace BlueCrystal.Combat
             if (mayMove && turn.CanUseMove)
             {
                 List<GridPosition> path = null;
-                if (actor.Role == "Artillery" && ability.IsRanged && InReach(actor, target, 1))
+                var spot = actor.Role == "Artillery" && ability.IsRanged && reach > 1 ? FiringPosition(actor, target, reach, foes) : null;
+                if (spot != null)
+                {
+                    // Artillery (terrain pass 1): to a square with line of sight and, where it can, Cover — then fire
+                    if (spot.Value.cell != _grid.GetPosition(actor))
+                    {
+                        turn.SpendMove();
+                        path = _grid.MoveToward(actor, spot.Value.cell, actor.EffectiveSpeed, 0, OAHook(actor));
+                        if (path.Count > 0)
+                        {
+                            Count("Artillery: moves to a firing position");
+                            _log.LogStatus($"    {actor.Name} moves {path.Count} space(s) to a firing position {spot.Value.cell}" +
+                                           (spot.Value.cover > 0 ? $" ({(spot.Value.cover >= 5 ? "Superior Cover" : "Cover")} from {target.Name})" : " (no Cover)"));
+                        }
+                    }
+                }
+                else if (actor.Role == "Artillery" && ability.IsRanged && InReach(actor, target, 1))
                 {
                     path = _grid.MoveAwayFrom(actor, _grid.GetPosition(target), actor.EffectiveSpeed, reach, OAHook(actor));
                     if (path.Count > 0)
@@ -779,6 +795,35 @@ namespace BlueCrystal.Combat
             bool flanking = _grid.HasFlankingBonus(actor, target, allies);
             Visual?.HighlightAttack(target);
             yield return Run(ResolveAttack(actor, target, ability, allies, flanking));
+        }
+
+        /// <summary>
+        /// Artillery's firing position (terrain pass 1, sim tactics): a square it can reach this move from which `target` is
+        /// within `reach` and in line of sight, not adjacent to a standing foe. Best: the highest Cover from the target shooting
+        /// back (the target's corner lines to the square, blocked by terrain and the Artillery's allies) minus the Cover the
+        /// target has against this shot — so it never trades an equal penalty on its own roll for protection; then the more
+        /// Cover; then staying put; then the cheapest move. Null when no square qualifies
+        /// (approach or back away as before).
+        /// </summary>
+        (GridPosition cell, int cover)? FiringPosition(Combatant actor, Combatant target, int reach, List<Combatant> foes)
+        {
+            if (!_grid.TryGetPosition(actor, out var here) || !_grid.TryGetPosition(target, out var tPos)) return null;
+            var threats = foes.Where(f => f.IsAlive && !f.IsDowned && _grid.IsOnGrid(f)).Select(f => _grid.GetPosition(f)).ToList();
+            (GridPosition cell, int cover, int exposed, int cost)? best = null;
+            foreach (var kv in _grid.ReachableWithin(actor, actor.EffectiveSpeed))
+            {
+                var cell = kv.Key;
+                int d = cell.DistanceTo(tPos);
+                if (d > reach || d <= 1 || threats.Any(t => t.DistanceTo(cell) <= 1) || !_grid.HasLineOfSight(cell, tPos)) continue;
+                int cover   = _grid.CoverPenalty(tPos, cell, c => c.IsAlive && c != actor && c != target && c.IsPlayerCharacter == actor.IsPlayerCharacter);
+                int exposed = _grid.CoverPenalty(cell, tPos, c => c.IsAlive && c != actor && c != target && c.IsPlayerCharacter != actor.IsPlayerCharacter);
+                int cost    = cell == here ? -1 : kv.Value;   // staying put wins a tie
+                int net = cover - exposed, bestNet = best == null ? 0 : best.Value.cover - best.Value.exposed;
+                if (best == null || net > bestNet ||
+                    (net == bestNet && (cover > best.Value.cover || (cover == best.Value.cover && cost < best.Value.cost))))
+                    best = (cell, cover, exposed, cost);
+            }
+            return best == null ? null : (best.Value.cell, best.Value.cover);
         }
 
         // ── Heroic Opportunities (VoL §9) ─────────────────────────────────────
