@@ -78,6 +78,7 @@ Each run writes to its own folder: `<outDir>\run_<yyyy-MM-dd_HH-mm-ss>_seed<seed
       "round": 2, "attacker": "...", "target": "...", "ability": "...", "damageType": "Slashing",
       "raw": 1, "resisted": 0, "absorbedByShielding": 0, "dealt": 1, "onHit": true }]
   }],
+  "abilitiesNeverUsed": [{ "pc": "...", "ability": "..." }],   // PC at-wills and cooldowns never used this run (target: empty)
   "injuries": [{                // every Injury Table roll this run, in order (VoL §8)
     "encounter": 3, "round": 6, "pc": "...", "row": 31, "name": "Fractured foot", "tier": "Major",
     "simImplemented": true }],  // false = the row's effect is not represented in the sim (RULES_GAP)

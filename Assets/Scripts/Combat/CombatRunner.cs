@@ -961,10 +961,14 @@ namespace BlueCrystal.Combat
                 }
             }
 
-            // Pick best ability: a CD ability that's off cooldown, else an at-will
-            // (allyTarget abilities are not attacks: only the step above uses them)
-            var ability = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && a.Action == "Standard" && !a.AllyTarget && AIWouldUse(actor, a, party))
-                       ?? actor.AtWills.FirstOrDefault(a => a.Action == "Standard" && !a.AllyTarget && AIWouldUse(actor, a, party));
+            // Pick an ability — for coverage, not tactics (sim AI): among the usable Standard abilities (ready cooldowns and
+            // at-wills) the one this PC has used least so far this run; a ready cooldown wins a tie with an at-will; remaining
+            // ties at random (the seeded dice). A strict "ready cooldown first" starved every at-will but the first
+            // (docs/reports/2026-12-29_coverage.md). allyTarget abilities are not attacks: only the step above uses them.
+            var readyCds = actor.CooldownAbilities.Where(a => !a.IsOnCooldown && a.Action == "Standard" && !a.AllyTarget && AIWouldUse(actor, a, party)).ToList();
+            var usable = readyCds.Concat(actor.AtWills.Where(a => a.Action == "Standard" && !a.AllyTarget && AIWouldUse(actor, a, party))).ToList();
+            var fewest = FewestUses(actor, usable);
+            var ability = LeastUsed(actor, fewest.Any(readyCds.Contains) ? fewest.Where(readyCds.Contains).ToList() : fewest);
             if (ability == null) yield break;
 
             // Always refresh live enemies at the moment of acting
@@ -2115,10 +2119,42 @@ namespace BlueCrystal.Combat
             return s;
         }
 
+        /// <summary>
+        /// Uses per PC and ability over the whole run (by name, so a rebuilt party in reset mode keeps its counts): the PC
+        /// picker's least-used rule and summary.json "abilitiesNeverUsed".
+        /// </summary>
+        public Dictionary<(string Pc, string Ability), int> RunUses { get; } = new Dictionary<(string, string), int>();
+
+        /// <summary>The candidates this PC has used fewest times this run (all of them tied).</summary>
+        List<CombatAbility> FewestUses(Combatant c, List<CombatAbility> candidates)
+        {
+            if (candidates.Count == 0) return candidates;
+            int Uses(CombatAbility a) => RunUses.TryGetValue((c.Name, a.Name), out int n) ? n : 0;
+            int min = candidates.Min(Uses);
+            return candidates.Where(a => Uses(a) == min).ToList();
+        }
+
+        /// <summary>The candidate this PC has used least this run; ties at random (UnityEngine.Random, so the seed decides). Null if none.</summary>
+        CombatAbility LeastUsed(Combatant c, List<CombatAbility> candidates)
+        {
+            var tied = FewestUses(c, candidates);
+            if (tied.Count == 0) return null;
+            return tied.Count == 1 ? tied[0] : tied[Random.Range(0, tied.Count)];
+        }
+
+        /// <summary>
+        /// Every active ability (at-will or cooldown) of a PC built this run that it never used — summary.json "abilitiesNeverUsed".
+        /// </summary>
+        public List<(string Pc, string Ability)> NeverUsed()
+            => _runAbilities.Where(k => !RunUses.ContainsKey(k)).ToList();
+        private readonly List<(string, string)> _runAbilities = new List<(string, string)>();
+
         /// <summary>One use of an ability (an attack, OA, self or ally utility, re-roll; not a Crush sub-attack or Claw repeat).</summary>
         void RecordUse(Combatant c, CombatAbility ab)
         {
-            if (_cur == null || ab == null) return;
+            if (ab == null) return;
+            if (c.IsPlayerCharacter) { RunUses.TryGetValue((c.Name, ab.Name), out int r); RunUses[(c.Name, ab.Name)] = r + 1; }
+            if (_cur == null) return;
             var u = StatsOf(c).AbilityUses;
             u.TryGetValue(ab.Name, out int n);
             u[ab.Name] = n + 1;
@@ -2880,6 +2916,9 @@ namespace BlueCrystal.Combat
                 CharacterBuilder.Build("Pc_Mosskin"),
                 CharacterBuilder.Build("Pc_Skarrix")
             };
+            foreach (var c in party)
+                foreach (var ab in c.AtWills.Concat(c.CooldownAbilities))
+                    if (!_runAbilities.Contains((c.Name, ab.Name))) _runAbilities.Add((c.Name, ab.Name));
             // Heroic Opportunities: 1 per Expedition for a PC (VoL §9) — the sim's run is the Expedition
             foreach (var c in party) c.HeroicOpportunities = 1;
             // AbilityDef checks the damage types at load; checked again on the built PCs ("" = deals no typed damage)

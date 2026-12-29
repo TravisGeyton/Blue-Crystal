@@ -191,6 +191,14 @@ namespace BlueCrystal.Sim
             }
             j.Close(']');
 
+            // Every PC active ability (at-will or cooldown) never used this run (the coverage gap; target: empty)
+            j.Key("abilitiesNeverUsed"); j.Open('[');
+            foreach (var (pc, ab) in runner.NeverUsed())
+            {
+                j.Open('{'); j.Prop("pc", pc); j.Prop("ability", ab); j.Close('}');
+            }
+            j.Close(']');
+
             // Injury Table (VoL §8): every roll this run, in order
             j.Key("injuries"); j.Open('[');
             foreach (var i in runner.Injuries)
