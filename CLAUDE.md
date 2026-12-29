@@ -87,3 +87,4 @@ The authoritative rules are in the design docs, not in this file. If they disagr
 - Confirm before generating large outputs. Show the change and the reason together.
 - Flag a disagreement between the docs and the code; don't silently pick one.
 - Don't drop or rename a rule, ability, or def without asking. Propose; he rules.
+- **Every pass ends with a written report:** the final report (the same text you print) goes to `docs/reports/YYYY-MM-DD_<pass>.md`, committed with the pass.
