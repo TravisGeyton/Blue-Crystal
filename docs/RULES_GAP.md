@@ -58,6 +58,52 @@ Rows the sim runs only in part (`notInSim` in the XML): every Severe / Major row
 checks; the skill-check halves of rows 2, 16, 17, 28, 29; Running / Charging in 21, 27, 43; Internal bleeding's stabilisation (R42); Catatonic's and the dislocations' Anatomy checks;
 Blood in eyes' Simple action; Broken spine's retirement.
 
+## Pass 8a — PC ability structure (VOL_RULES §7 Engaged, §12 2026-12-28 rulings)
+
+| commit | closed | what changed |
+|---|---|---|
+| `4964661` | [W] ruling | `<keywords>` on AbilityDef; a `Weapon` ability states only `<weaponDice>N` — die and type from the equipped WeaponDef at resolve time (`CombatAbility.UsesWeapon`). `<weaponDie>`/`<damageType>` on one, or one on a PC with no `<weapon>`, is a load error. New `Weapons_Crushing.xml` Maul (d10); Grukka equips it. Punch is 1[W] in the GDD, so it uses the Maul |
+| `1d87bf2` | G10.2 | `<blast>N` (N×N square adjacent to the user; the AI picks the placement with the most enemies, ties to its target), `<line>N` (Bresenham through an enemy, stops at the edge), `<targets>N`. Blasts: Exothermic Reaction, Incessant Buzzing, Vicious Howl, Fragrance. Line 10: Secreted Resin. 2 targets: Grasping Roots, Spore Cloud |
+| `7bb0a77` | name hacks | Cleave → `<targets>2`; Unavoidable → `<missDamageStat>POW`; Triage → `<healRallyValue>`; Mosskin's ally heal → PcDef `<healsAllies>`; the monster AI key → `Combatant.AIBehaviour` from the EnemyDef. Log labels `[CLEAVE]` → `[2 TARGETS]`, `[CRUSHING PASSIVE]` → `[MISS DAMAGE]` |
+| `de5c1c7` | slots ruling | `<slot>` → `<treeLevel>` (sheet row); PcDef groups are `<li>` lists. Combat Reflexes → `TwoHanded_CombatReflexes` (level 4). Jailbreak added (CD3, 2[W] + POW + 1 per enemy within STA: `<bonusPerEnemyWithin>`) |
+| `37f7207` | §7 Engaged | `<engages>` / `<opportunityWhenEngagedMoves>`; Engaged = −2 to hit on attacks that don't include the engager. Prey carries both |
+| `0e57a8e` | descriptions | `<description>` = sheet text; 38 `<!-- Code vs sheet (pass 8b) -->` notes replace the old comment-vs-code ones |
+
+Seed-42 log per step (2 encounters): step 1 — two Grukka hits bigger (d6 → d10); step 2 — 981 lines
+differ, area attacks catch fewer enemies, encounter 2 lost in round 16 (was won in 12); step 3 —
+identical (also seed 7; with the slot-1 trees listed first, only the `[CLEAVE]` label differs);
+step 4 — identical (the AI never reaches Jailbreak); step 5 — Prey Engages the Champion, two of its
+attacks take −2; step 6 — identical.
+
+**Sim after pass 8a (not retuned):** seed 42 — wins 1 of 2, wiped in encounter 2 (16 rounds), mean
+12.5 rounds; 12 injuries, PC deaths 0 Killing Blow + 4 Life Points exhausted. Seed 7 — wins 1 of 2,
+wiped in encounter 2 (13 rounds), mean 11.0; 12 injuries, deaths 0 + 4. Attacks on Downed PCs 30 % /
+25 % of monster attacks.
+
+**For Travis to rule (pass 8a):**
+- **Maul die:** the brief said d10; `BlueCrystal_Weapons_v40.xlsx` has the Maul at **d12** (2H, Heavy,
+  Armour Piercing 2, Brutal 1). The def follows the brief.
+- **Punch** is `1[W] + 1d6 + POW + 1` in the GDD, so it rolls Grukka's Maul. If Punch is meant to be
+  unarmed, it needs its own die.
+- **Area attacks keep one attack roll** against the target (or the first enemy in the area), shared by
+  every creature in it — the bursts already worked this way. 4E rolls per target.
+- **Blast side:** the AI places a blast where it catches the most enemies, preferring one that holds its
+  chosen target; a placement may run off the grid edge.
+- **Prey:** the Standard use attacks *and* Engages (the GDD's Special may mean Engage only); the
+  Opportunity use needs Prey off cooldown and puts it on cooldown; the Engagement has no stated end
+  (here: until Vorn Engages another, or the encounter ends; no effect while he is Downed).
+- **Opportunity Attacks use the first melee at-will**, so Mosskin's OA is Grasping Roots and now hits two
+  targets.
+- **Void Step** has no row on the Void sheet (Fold Space names it as the "base bonus"): `treeLevel` 0.
+- **Defs the sheets list that the PCs don't have:** Unyielding (Actolia passive, +10 PD), Predator's
+  Charge (Lycopex passive), the Healing passive (+2 saves vs poison/disease), and each tree's row-2
+  base ability (Executioner's Focus, Menace / Menacing Fury, Healing Burst, Collapsing Star).
+- **The Void sheet's attacks use STA** (Voidblast, Darkness, Black Hole: STA vs Reflex; Entropic Leach:
+  STA vs Moxie); the sim uses INT (Skarrix: INT 15, STA 2). Pass 8b's call.
+- The pass 7 rulings asked for are answered: Combat Reflexes is Two-Handed, slots are `treeLevel`,
+  weapons are read.
+- `GridVisual` still picks token labels by name (cosmetic, on screen only).
+
 ## Pass 7 — PC abilities and builds into XML (refactor, no behaviour change)
 
 | commit | closed | what changed |
@@ -417,7 +463,7 @@ state and no three-strikes. NPCs and monsters at 0 PD are simply out of the figh
 | id | code | now | rule | sev |
 |---|---|---|---|---|
 | G10.1 | `CombatAbility.Reach` | **Monsters fixed in pass 1** (stated "Range N", else melee 1; Crushing Charge is now melee, not range 10). **PCs unchanged:** range is guessed: any power that attacks with PER or INT, or mentions "spaces", gets range 10. Vorn's melee Bite / Prey / Vicious Howl (PER) and Mosskin's Melee 3 powers hit from 10 squares. **Pass 2 (`6e7ee00`):** PC powers with a stated Melee/Close/Range use it (`CharacterBuilder.Kind`; since pass 7 `<attackKind>`/`<range>` in the AbilityDef); Thorn, Darkness of the Void and Black Hole state none and keep range 10 (assumed) | Small/Medium reach **1**; powers use their stated range | LOW (residual) |
-| G10.2 | `CombatGrid.cs:167-197`; `AbilityDefs/*.xml` (`<burst>`) | Close Blast N and Line N are modelled as a Close **Burst** N around the attacker (Vicious Howl, Exothermic Reaction, Fragrance: blasts; Secreted Resin: a line → single target) | blast/burst/line shapes per their keyword | MEDIUM |
+| G10.2 | `CombatGrid.BestBlast` / `BestLine` | **Closed in pass 8a (`1d87bf2`):** `<blast>` and `<line>` are their own shapes (Vicious Howl, Exothermic Reaction, Incessant Buzzing, Fragrance: blasts; Secreted Resin: Line 10); one attack roll per area remains | blast/burst/line shapes per their keyword | closed |
 | G10.3 | — | No size; every creature is 1×1, reach 1 | size → space and reach table | LOW (all sim creatures are Medium) |
 | G10.4 | `AbilityDefs/Racial_Lycopex.xml` (Stalk) | Stalk names a "Concealed" condition, but a self utility applies no condition (pass 7 note), so nothing happens; no cover or concealment | Total Concealment: attacker −5 (no miss chance) | LOW |
 
