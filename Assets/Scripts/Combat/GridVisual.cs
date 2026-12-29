@@ -22,6 +22,22 @@ namespace BlueCrystal.Combat
         static readonly Color CELL_MOVE     = C("1A3A6A");
         static readonly Color CELL_ATTACK   = C("3A1A1A");
         static readonly Color CELL_ACTOR    = C("2A2A0A");
+
+        /// <summary>Flat colour per cell type (terrain pass 1); Open is the old empty-cell colour.</summary>
+        static Color TerrainColour(Terrain t) => t switch
+        {
+            Terrain.Wall          => C("6B6B6B"),
+            Terrain.Obstacle      => C("3E5A2E"),
+            Terrain.LowCover      => C("6E5A3A"),
+            Terrain.Difficult     => C("4A3F2A"),
+            Terrain.LightObscured => C("2E4A3E"),
+            Terrain.HeavyObscured => C("1F3A2A"),
+            Terrain.ShallowWater  => C("2F6F9F"),
+            Terrain.DeepWater     => C("163E7A"),
+            _                     => CELL_EMPTY,
+        };
+
+        Color BaseColour(int x, int y) => _grid != null ? TerrainColour(_grid.TerrainAt(new GridPosition(x, y))) : CELL_EMPTY;
         static readonly Color TOKEN_PLAYER  = C("44DDCC");
         static readonly Color TOKEN_ENEMY   = C("FF4422");
         static readonly Color TOKEN_MINION  = C("882211");
@@ -100,7 +116,7 @@ namespace BlueCrystal.Combat
                     _offsetY + y * _cellSize);
 
                 var img = cellGO.AddComponent<Image>();
-                img.color = CELL_EMPTY;
+                img.color = BaseColour(x, y);
 
                 _cells[x, y]     = rt;
                 _cellImages[x, y] = img;
@@ -294,7 +310,7 @@ namespace BlueCrystal.Combat
                     continue;
                 }
 
-                img.color = CELL_EMPTY;
+                img.color = BaseColour(x, y);
             }
         }
 

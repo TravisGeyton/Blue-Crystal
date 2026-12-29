@@ -17,6 +17,10 @@ namespace BlueCrystal.Combat
         public int   GridHeight     = 10;
         [Tooltip("How many consecutive encounters to run. Party HP and Rallies carry over between encounters.")]
         public int   SimulationCount = 1;
+        [Tooltip("A generated battlemap per encounter: Forest, Marsh, Highland, Grassland, Barrens; 'Forest+Marsh' or 'Forest+Marsh:20' blends one in. Empty = no generation.")]
+        public string Biome   = "";
+        [Tooltip("A map file every encounter: Core/Maps/<name>.xml or a path. Wins over Biome. Both empty = the open GridWidth x GridHeight field.")]
+        public string MapName = "";
 
         private CombatRunner _runner;
 
@@ -25,7 +29,10 @@ namespace BlueCrystal.Combat
             if (RandomSeed != 0) Random.InitState(RandomSeed);
             var ui = CombatUI.Instance;
             AIBehaviourRegistry.RegisterDefaults();
-            _runner = new CombatRunner(ui, animate: true, host: this);
+            _runner = new CombatRunner(ui, animate: true, host: this)
+            {
+                MapSeedBase = RandomSeed != 0 ? RandomSeed : System.Environment.TickCount,   // map seed = this × 1000 + encounter
+            };
             SyncSettings();
             StartCoroutine(_runner.Run());
         }
@@ -42,6 +49,8 @@ namespace BlueCrystal.Combat
             _runner.GridWidth       = GridWidth;
             _runner.GridHeight      = GridHeight;
             _runner.SimulationCount = SimulationCount;
+            _runner.BiomeSpec       = Biome;
+            _runner.MapName         = MapName;
         }
     }
 }
