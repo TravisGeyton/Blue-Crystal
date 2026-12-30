@@ -57,7 +57,26 @@ Unity.exe -batchmode -nographics -quit -projectPath "<project root>"
           [-biome spec]         a generated map per encounter (Forest, Forest+Marsh, Forest+Marsh:20)
           [-map name-or-path]   one map file every encounter
           [-outDir path]        default Documents\BlueCrystal\CombatLogs\headless
+          [-humanbot]           test only (sim.ps1 -HumanBot): a scripted player drives the PCs through the
+                                player-control command path (HumanPlayer / HumanBot); summary.json "pcControl": "humanbot"
 ```
+
+Headless runs are always AI vs AI unless `-humanbot` is given: player control (pass 1) is the Unity scene's.
+
+### Player-control tests
+
+- `.\sim.ps1 5 42 reset -HumanBot` — the PCs' turns go through `CombatRunner.HumanTurn` with `HumanBot` posting
+  commands (move, Combat Maneuver, stand, abilities with their targets / areas, Defend, Defiance, Heroic Opportunity,
+  doors, Rallies between encounters). HumanBot also writes each attack's preview to `sim.log`
+  (`[HumanBot] PREVIEW actor|ability|target|attack|bonus|defense|value|text`) to compare with the roll in the log.
+- The UI itself, in batch mode (no window; nothing drawn, no coroutines — it tests the panel's logic):
+  ```
+  Unity.exe -batchmode -nographics -projectPath "<project root>" -executeMethod BlueCrystal.Sim.UiSmoke.Main
+            -logFile uismoke.log [-seed N] [-encounterCount N] [-biome spec]
+  ```
+  It builds the real canvas, presses PLAY on the Play screen, and plays the run by pressing the panel's buttons and
+  raising the grid's hover / click events; every command the UI posts is checked against HumanBot's. The log line
+  `UISMOKE_RESULT=driven=… matched=… previewsShown=… problems=…` sums it up (problems listed under it).
 
 ## Output
 

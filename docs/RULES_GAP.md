@@ -58,6 +58,20 @@ Rows the sim runs only in part (`notInSim` in the XML): every Severe / Major row
 checks; the skill-check halves of rows 2, 16, 17, 28, 29; Running / Charging in 21, 27, 43; Internal bleeding's stabilisation (R42); Catatonic's and the dislocations' Anatomy checks;
 Blood in eyes' Simple action; Broken spine's retirement.
 
+## Player control 1 — a human plays the PCs, 2026-12-29
+
+No rule changed: every command goes through the runner's own code. Where the UI had to decide something the rules
+leave open, it did this (report: `docs/reports/2026-12-29_player-control-1.md`):
+
+| id | the UI does | why |
+|---|---|---|
+| P1 | Opportunity Attacks by PCs are a standing choice (the panel's "OAs: take / decline" toggle, default take), not a prompt per attack | an OA happens mid-move inside the runner, which can't stop there to wait for input; declining is a legal choice |
+| P2 | A Heroic Opportunity is spent once the turn's Standard Action is used, and gives one more; not while Stunned or Dazed (as the AI's) | VoL §9 says "an extra Standard Action"; spending it earlier would buy nothing |
+| P3 | "Open door" = moving into the adjacent door (Move Action + the Simple Action that opens it) — there is no open-without-entering | terrain pass 2: a door is "opened by entering it — a Simple action" |
+| P4 | A Combat Maneuver is one adjacent square the PC could step into with its Speed (difficult terrain needs Speed 2); not into a door or pit; Feared: not closer to its source | VoL §5 "a 1-space Combat Maneuver"; the cost of difficult terrain for a 1-space move isn't stated |
+| P5 | Between encounters of a carry-over run a human may spend any number of Rallies (no action); the AI never does | VOL_RULES §5: "Never automatic — always the player's choice" — the AI runs were already this way |
+| P6 | Not yet the player's choice: teleport squares (Fold Space), the extra targets of a "one or two creatures" power, Charging, free re-rolls (Memory of the Extyn), death saves, a failed Paranoia/Berserk turn — the runner decides as for the AI | pass 1 scope |
+
 ## Terrain pass 2 — underground layouts (Cave / Dungeon), 2026-12-29
 
 Door and Pit cells, the Cave and Dungeon generators (`BiomeDefs/Underground.xml`), doors in routing, hold-the-chokepoint
