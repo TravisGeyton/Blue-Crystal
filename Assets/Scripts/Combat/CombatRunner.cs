@@ -227,6 +227,7 @@ namespace BlueCrystal.Combat
                 if (encounter < SimulationCount)
                 {
                     _log.AddLogLine($"  -- Party rests briefly between encounters --", Color.gray);
+                    if (Human != null && party.Any(p => p.IsAlive) && !ResetBetweenEncounters) yield return Run(HumanRest(party));
                     yield return Wait(RoundDelay * 2);
                 }
             }
@@ -1281,6 +1282,26 @@ namespace BlueCrystal.Combat
                     break;
                 }
 
+                case CommandKind.Defend:
+                    if (!StandardLeft) { _log.LogStatus($"    ({actor.Name} has no Standard Action left to Defend)"); break; }
+                    turn.SpendStandard();
+                    UseDefend(actor);
+                    break;
+
+                case CommandKind.Defiance:
+                    if (!StandardLeft || !actor.CanUseDefiance) { _log.LogStatus($"    ({actor.Name} can't use Defiance now{(actor.Rallies <= 0 ? ": no Rallies" : actor.Defiance.IsOnCooldown ? $": CD {actor.Defiance.CurrentCooldown}" : "")})"); break; }
+                    turn.SpendStandard();
+                    UseDefiance(actor);
+                    break;
+
+                case CommandKind.HeroicOpportunity:
+                    if (!CanHeroic(actor)) { _log.LogStatus($"    ({actor.Name} can't spend a Heroic Opportunity now)"); break; }
+                    actor.HeroicOpportunities--;
+                    turn.Standard = true; turn.Actions++;   // an extra Standard Action this turn (VoL §9)
+                    Count($"Heroic Opportunity: {actor.Name}");
+                    _log.LogStatus($"  [HEROIC OPPORTUNITY] {actor.Name} takes an extra Standard Action ({actor.HeroicOpportunities} left)");
+                    break;
+
                 default:
                     _log.LogStatus($"    ({actor.Name}: '{cmd.Kind}' isn't available yet)");
                     break;
@@ -1288,7 +1309,55 @@ namespace BlueCrystal.Combat
             yield break;
         }
 
+        /// <summary>Between encounters (VOL_RULES §5): each character may spend any number of Rallies at base value, no
+        /// action — never automatic, so a human chooses; the AI's carry-over runs never spend them.</summary>
+        IEnumerator HumanRest(List<Combatant> party)
+        {
+            Resting = party.Where(p => p.IsAlive).ToList();
+            Human.BeginRest(Resting);
+            for (int guard = 0; guard < 200; guard++)
+            {
+                Human.Waiting = true;
+                Human.NotifyChanged();
+                PlayerCommand cmd;
+                while ((cmd = Human.Next(this, null)) == null) yield return null;
+                Human.Waiting = false;
+                if (cmd.Kind == CommandKind.EndRest) break;
+                var c = cmd.Target;
+                if (cmd.Kind != CommandKind.Rally || c == null || !Resting.Contains(c) || c.Rallies <= 0 || c.CurrentPD >= c.MaxPD)
+                { _log.LogStatus($"    ({c?.Name ?? "nobody"} can't spend a Rally now)"); continue; }
+                bool wasDowned = c.IsDowned;
+                SpendRally(c);
+                int healed = Mathf.Min(c.RallyValue, c.MaxPD - c.CurrentPD);
+                c.CurrentPD += healed;
+                _log.LogRally(c.Name, healed);
+                _log.LogStatus($"    ({c.Name}: {c.Rallies} Rallies left; between encounters, no action)");
+                if (wasDowned && !c.IsDowned) ClearUntilConscious(c);
+                _log.UpdateCombatant(c);
+            }
+            Resting = null;
+            Human.EndRest();
+        }
+
         // ── What the player-control UI may ask (read-only) ──
+
+        /// <summary>The party while it may spend Rallies between encounters (null otherwise).</summary>
+        public List<Combatant> Resting { get; private set; }
+
+        /// <summary>A Heroic Opportunity (VoL §9) buys an extra Standard Action: once the turn's Standard is spent, and not
+        /// while Stunned or Dazed (as the AI's use).</summary>
+        public bool CanHeroic(Combatant a) => _turn != null && a.HeroicOpportunities > 0 && !_turn.Standard &&
+                                              !a.HasCondition("Stunned") && !a.HasCondition("Dazed") && a.IsAlive && !a.IsDowned;
+
+        /// <summary>Closed doors the actor can open by stepping in (terrain pass 2: entering it with the Simple Action, here
+        /// with the Move Action too): orthogonally adjacent, not Prone, both actions left.</summary>
+        public List<GridPosition> DoorOptions(Combatant actor)
+        {
+            var none = new List<GridPosition>();
+            if (_grid == null || !MoveLeft || !SimpleLeft || !actor.CanMove || actor.EffectiveSpeed < 1 || actor.HasCondition("Prone") ||
+                !_grid.TryGetPosition(actor, out var here) || _turn.FearedOf != null) return none;
+            return here.Neighbours().Where(n => _grid.IsInBounds(n) && _grid.TerrainAt(n) == Terrain.Door && _grid.Map.CanStep(here, n)).ToList();
+        }
 
         /// <summary>Squares the actor can walk to with its Move Action, with the cost (VoL §5: difficult terrain 2; through
         /// allies, never ending on one; a closed door only with the Simple Action to open it). Feared: none closer to the

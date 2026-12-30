@@ -28,7 +28,7 @@ namespace BlueCrystal.Combat
         readonly Dictionary<string, Button> _buttons = new Dictionary<string, Button>();
 
         /// <summary>What a click on the grid means right now.</summary>
-        enum Mode { None, Move, Maneuver, Ability }
+        enum Mode { None, Move, Maneuver, Ability, Door }
         Mode _mode;
         CombatAbility _ability;            // Mode.Ability: the ability being aimed
         List<GridPosition> _area;          // Blast / Line: the squares under the pointer
@@ -44,6 +44,8 @@ namespace BlueCrystal.Combat
             _human.TurnStarted += _ => Refresh();
             _human.TurnEnded   += _ => Refresh();
             _human.Changed     += Refresh;
+            _human.RestStarted += _ => Refresh();
+            _human.RestEnded   += Refresh;
             Refresh();
         }
 
@@ -66,6 +68,10 @@ namespace BlueCrystal.Combat
             AddButton("Move", () => Enter(Mode.Move), 80);
             AddButton("Combat Maneuver", () => Enter(Mode.Maneuver), 140);
             AddButton("Stand", () => Post(CommandKind.Stand), 70);
+            AddButton("Open Door", () => Enter(Mode.Door), 100);
+            AddButton("Defend", () => Post(CommandKind.Defend), 80);
+            AddButton("Defiance", () => Post(CommandKind.Defiance), 90);
+            AddButton("Heroic Opp.", () => Post(CommandKind.HeroicOpportunity), 110);
             AddButton("Confirm", Confirm, 80);
             AddButton("Cancel", Cancel, 70);
             AddButton("End Turn", () => Post(CommandKind.EndTurn), 110);
@@ -157,9 +163,10 @@ namespace BlueCrystal.Combat
             if (a == null) return;
             _mode = m;
             var cells = Options(a);
-            if (cells.Count == 0) { _hint.text = m == Mode.Move ? "Nowhere to move." : "No square for a Combat Maneuver."; _mode = Mode.None; return; }
+            if (cells.Count == 0) { _hint.text = m == Mode.Move ? "Nowhere to move." : m == Mode.Door ? "No closed door next to you." : "No square for a Combat Maneuver."; _mode = Mode.None; return; }
             _gv?.Mark(cells, MARK_MOVE);
             _hint.text = m == Mode.Move ? "Move: click a highlighted square (difficult terrain costs 2; you pass through allies)."
+                       : m == Mode.Door ? "Open Door: click the door — you step into it (Move Action + Simple Action) and it opens."
                                         : "Combat Maneuver: click an adjacent square — 1 space, no opportunity attacks.";
             RefreshButtons(a);
         }
@@ -168,6 +175,7 @@ namespace BlueCrystal.Combat
         {
             Mode.Move     => _runner.MoveOptions(a).Keys.ToList(),
             Mode.Maneuver => _runner.ManeuverOptions(a),
+            Mode.Door     => _runner.DoorOptions(a),
             _             => new List<GridPosition>(),
         };
 
@@ -311,7 +319,7 @@ namespace BlueCrystal.Combat
                 return;
             }
             var cell = _pending.Value;
-            var kind = _mode == Mode.Move ? CommandKind.Move : CommandKind.Maneuver;
+            var kind = _mode == Mode.Maneuver ? CommandKind.Maneuver : CommandKind.Move;   // a door is opened by moving into it
             Post(new PlayerCommand { Kind = kind, Cell = cell });
         }
 
@@ -321,6 +329,11 @@ namespace BlueCrystal.Combat
             SetButton("Move", _runner.MoveOptions(a).Count > 0);
             SetButton("Combat Maneuver", _runner.ManeuverOptions(a).Count > 0);
             SetButton("Stand", prone && _runner.MoveLeft);
+            SetButton("Open Door", _runner.DoorOptions(a).Count > 0);
+            SetButton("Defend", _runner.StandardLeft);
+            SetButton("Defiance", _runner.StandardLeft && a.CanUseDefiance,
+                      a.Defiance.IsOnCooldown ? $"Defiance (CD {a.Defiance.CurrentCooldown})" : $"Defiance (+{a.RallyValue})");
+            SetButton("Heroic Opp.", _runner.CanHeroic(a), $"Heroic Opp. ({a.HeroicOpportunities})");
             SetButton("Confirm", _pending != null);
             SetButton("Cancel", _mode != Mode.None);
             SetButton("End Turn", true);
@@ -331,6 +344,7 @@ namespace BlueCrystal.Combat
         {
             if (_who == null) return;
             var a = _runner.HumanActor;
+            if (a == null && _runner.Resting != null && _human.Waiting) { ShowRest(); return; }
             if (a == null)
             {
                 ExitMode();
@@ -350,6 +364,32 @@ namespace BlueCrystal.Combat
             BuildAbilities(a);
             if (_mode == Mode.None)
                 _hint.text = a.HasCondition("Prone") ? "You are Prone: Stand (Move Action) before moving." : "Your turn: Move, use an ability, or End Turn.";
+        }
+
+        /// <summary>Between encounters: each PC may spend Rallies at base value, no action (VOL_RULES §5); Continue starts
+        /// the next encounter.</summary>
+        void ShowRest()
+        {
+            ExitMode();
+            foreach (var b in _buttons.Values) b.interactable = false;
+            _who.text = "Between encounters";
+            _budget.text = "";
+            _conds.text = "Spend Rallies now if you want them: each heals the Rally value (max PD ÷ 4). Never automatic.";
+            _hint.text = "Click a PC to spend one of their Rallies; Continue when ready.";
+            ClearAbilities();
+            foreach (var c in _runner.Resting)
+            {
+                var pc = c;
+                bool can = c.Rallies > 0 && c.CurrentPD < c.MaxPD;
+                var b = MakeButton(_abilityGrid, $"{c.Name}: PD {c.CurrentPD}/{c.MaxPD} · Rallies {c.Rallies} · +{System.Math.Min(c.RallyValue, c.MaxPD - c.CurrentPD)}",
+                                   () => _human.Post(new PlayerCommand { Kind = CommandKind.Rally, Target = pc }), 0);
+                b.interactable = can;
+                ((Image)b.targetGraphic).color = can ? BTN_ON : BTN_OFF;
+                _abilityButtons.Add(b.gameObject);
+            }
+            var go = MakeButton(_abilityGrid, "Continue to the next encounter", () => _human.Post(PlayerCommand.Of(CommandKind.EndRest)), 0);
+            ((Image)go.targetGraphic).color = C("3F8F5A");
+            _abilityButtons.Add(go.gameObject);
         }
 
         static string Chip(string name, bool left) => left ? $"[{name}]" : $" {name.ToLowerInvariant()} ";

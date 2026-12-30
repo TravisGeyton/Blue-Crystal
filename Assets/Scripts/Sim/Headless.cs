@@ -347,8 +347,16 @@ namespace BlueCrystal.Sim
 
         public static PlayerCommand Next(CombatRunner r, Combatant actor)
         {
+            if (actor == null)   // between encounters: a Rally for anyone at half PD or less, then on
+            {
+                var low = r.Resting?.FirstOrDefault(c => c.Rallies > 0 && c.CurrentPD * 2 <= c.MaxPD);
+                return low != null ? new PlayerCommand { Kind = CommandKind.Rally, Target = low } : PlayerCommand.Of(CommandKind.EndRest);
+            }
             if (actor != _actor) { _actor = actor; _issued = 0; }
             if (++_issued > 12) return PlayerCommand.Of(CommandKind.EndTurn);   // never loop on a refused command
+            if (actor.IsBloodied && r.StandardLeft && actor.CanUseDefiance) return PlayerCommand.Of(CommandKind.Defiance);
+            if (r.CanHeroic(actor) && r.AbilitiesOf(actor).Any(a => a.Action == "Standard" && !a.IsOnCooldown && !a.IsSelfUtility && r.ValidTargets(actor, a).Count > 0))
+                return PlayerCommand.Of(CommandKind.HeroicOpportunity);
             var g = r.Grid; var here = g.GetPosition(actor);
             var foes = r.Everyone.Where(c => c.IsAlive && !c.IsDowned && c.IsPlayerCharacter != actor.IsPlayerCharacter && g.IsOnGrid(c)).ToList();
             if (foes.Count == 0) return PlayerCommand.Of(CommandKind.EndTurn);
@@ -381,12 +389,15 @@ namespace BlueCrystal.Sim
                 // every third PC turn a Combat Maneuver instead, to exercise it
                 if ((r.Round + actor.Name.Length) % 3 == 0 && r.ManeuverOptions(actor).Count > 0)
                     return new PlayerCommand { Kind = CommandKind.Maneuver, Cell = r.ManeuverOptions(actor).OrderBy(Near).First() };
+                var door = r.DoorOptions(actor).FirstOrDefault(d => Near(d) < Near(here));
+                if (r.DoorOptions(actor).Any(d => Near(d) < Near(here))) return new PlayerCommand { Kind = CommandKind.Move, Cell = door };
                 if (opts.Count > 0)
                 {
                     var best = opts.Keys.OrderBy(Near).ThenBy(c => opts[c]).First();
                     if (Near(best) < Near(here)) return new PlayerCommand { Kind = CommandKind.Move, Cell = best };
                 }
             }
+            if (r.StandardLeft && actor.IsBloodied) return PlayerCommand.Of(CommandKind.Defend);
             return PlayerCommand.Of(CommandKind.EndTurn);
         }
     }
