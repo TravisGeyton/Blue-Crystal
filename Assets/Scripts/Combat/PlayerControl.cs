@@ -75,8 +75,19 @@ namespace BlueCrystal.Combat
 
         internal PlayerCommand Next(CombatRunner runner, Combatant actor)
         {
-            if (Bot != null) return Bot(runner, actor);
+            if (Bot != null && Bot(runner, actor) is PlayerCommand c) return c;   // null: the bot acted through the UI (queue)
             return _queue.Count > 0 ? _queue.Dequeue() : null;
+        }
+
+        /// <summary>Commands posted and not yet taken.</summary>
+        public int Pending => _queue.Count;
+        public PlayerCommand PeekPending() => _queue.Count > 0 ? _queue.Peek() : null;
+
+        /// <summary>Destroy a UI object; DestroyImmediate outside Play mode (the batch-mode UI test).</summary>
+        public static void Kill(UnityEngine.Object o)
+        {
+            if (o == null) return;
+            if (UnityEngine.Application.isPlaying) UnityEngine.Object.Destroy(o); else UnityEngine.Object.DestroyImmediate(o);
         }
 
         internal void BeginTurn(Combatant a) { _queue.Clear(); TurnStarted?.Invoke(a); }

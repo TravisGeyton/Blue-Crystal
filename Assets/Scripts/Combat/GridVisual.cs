@@ -187,9 +187,9 @@ namespace BlueCrystal.Combat
         {
             if (_cells != null)
                 foreach (var cell in _cells)
-                    if (cell != null) Destroy(cell.gameObject);
+                    if (cell != null) HumanPlayer.Kill(cell.gameObject);
             foreach (var token in _tokens.Values)
-                if (token != null) Destroy(token.gameObject);
+                if (token != null) HumanPlayer.Kill(token.gameObject);
 
             _tokens.Clear();
             _tokenLabels.Clear();

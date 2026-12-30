@@ -209,6 +209,90 @@ namespace BlueCrystal.Combat
             foreach (var c in all)
                 if (grid.IsOnGrid(c)) gv.AddToken(c, grid.GetPosition(c));
         }
+        // ── Play screen (player control pass 1) ───────────────────────────────
+
+        /// <summary>The eleven maps of the terrain reports: the open field, the five wilderness biomes, two caves, three dungeons.</summary>
+        public static readonly string[] PlayMaps =
+            { "", "Forest", "Marsh", "Highland", "Grassland", "Barrens", "Cave", "Cave:Flooded", "Dungeon", "Dungeon:Ruin", "Dungeon:Crypt" };
+
+        /// <summary>A full-screen start panel: pick a map, a seed and how many encounters, then Play (you control the PCs) or
+        /// Watch (the AI plays both sides). onStart(biome, seed (0 = random), encounters, human).</summary>
+        public void ShowPlayMenu(string biome, int seed, int encounters, System.Action<string, int, int, bool> onStart)
+        {
+            var overlay = Obj("PlayMenu", transform); Stretch(overlay); Img(overlay, new Color(0.03f, 0.07f, 0.11f, 0.97f));
+            overlay.SetAsLastSibling();
+            var box = Obj("Box", overlay);
+            box.anchorMin = box.anchorMax = new Vector2(0.5f, 0.5f); box.pivot = new Vector2(0.5f, 0.5f); box.sizeDelta = new Vector2(940, 600);
+            Img(box, PANEL); VL(box, 24, 14);
+            Txt(box, "T", "THE BLUE CRYSTAL  ·  Play", 28, GOLD, true, TextAnchor.MiddleCenter);
+            Txt(box, "S", "You play the four PCs; the monsters keep the AI. Or watch the AI play both sides.", 15, LGREY, false, TextAnchor.MiddleCenter);
+
+            string pick = System.Array.IndexOf(PlayMaps, biome ?? "") >= 0 ? biome ?? "" : "";
+            Txt(box, "ML", "Map", 16, TEAL, true);
+            var maps = Obj("Maps", box); SetH(maps, 120);
+            var gl = maps.gameObject.AddComponent<GridLayoutGroup>(); gl.cellSize = new Vector2(212, 34); gl.spacing = new Vector2(8, 8);
+            var mapButtons = new Dictionary<string, Image>();
+            void Mark() { foreach (var kv in mapButtons) kv.Value.color = kv.Key == pick ? C("3F6A8F") : C("2A3F55"); }
+            foreach (var m in PlayMaps)
+            {
+                string key = m;
+                mapButtons[m] = MenuButton(maps, m == "" ? "Open field" : m, () => { pick = key; Mark(); }, 0);
+            }
+            Mark();
+
+            var row = Obj("Row", box); SetH(row, 40); HL(row, 0, 12);
+            Txt(row, "SL", "Seed", 16, TEAL, true); SetW(LastText.rectTransform, 60);
+            var seedField = InputBox(row, seed != 0 ? seed.ToString() : new System.Random().Next(1, 100000).ToString(), 160);
+            MenuButton(row, "Random", () => seedField.text = new System.Random().Next(1, 100000).ToString(), 100);
+            Txt(row, "EL", "   Encounters", 16, TEAL, true); SetW(LastText.rectTransform, 120);
+            var encField = InputBox(row, encounters.ToString(), 70);
+            Txt(row, "EN", "(PD, Rallies and cooldowns carry over; spend Rallies between fights)", 13, DGREY, false); SetW(LastText.rectTransform, 330);
+
+            Txt(box, "Sp", "", 8, LGREY);
+            var go = Obj("Go", box); SetH(go, 56); HL(go, 120, 24);
+            void Start(bool human)
+            {
+                int.TryParse(seedField.text.Trim(), out int sd);
+                int.TryParse(encField.text.Trim(), out int n);
+                HumanPlayer.Kill(overlay.gameObject);
+                onStart(pick, sd, Mathf.Clamp(n, 1, 20), human);
+            }
+            MenuButton(go, "PLAY  (you control the party)", () => Start(true), 330).color = C("3F8F5A");
+            MenuButton(go, "WATCH  (AI vs AI)", () => Start(false), 250);
+            Txt(box, "H", "On your turn: Move / Combat Maneuver / abilities / Defend / Defiance / End Turn under the grid. " +
+                          "Hover a target for the odds. Wheel zooms, drag pans, Home resets, Esc cancels.", 13, DGREY, false, TextAnchor.MiddleCenter);
+        }
+
+        Text LastText;
+
+        Image MenuButton(RectTransform parent, string label, System.Action onClick, float width)
+        {
+            var b = Obj("Btn_" + label, parent);
+            var img = Img(b, C("2A3F55"));
+            var btn = b.gameObject.AddComponent<Button>(); btn.targetGraphic = img;
+            btn.onClick.AddListener(() => onClick());
+            if (width > 0) SetW(b, width);
+            var t = Txt(b, "T", label, 15, WHITE, true, TextAnchor.MiddleCenter);
+            Stretch(t.rectTransform);
+            t.GetComponent<LayoutElement>().ignoreLayout = true;
+            return img;
+        }
+
+        InputField InputBox(RectTransform parent, string value, float width)
+        {
+            var f = Obj("Input", parent); SetW(f, width);
+            Img(f, C("0F1E2C"));
+            var input = f.gameObject.AddComponent<InputField>();
+            var text = Txt(f, "Text", value, 16, WHITE, false, TextAnchor.MiddleLeft);
+            Stretch(text.rectTransform); text.rectTransform.offsetMin = new Vector2(8, 0); text.rectTransform.offsetMax = new Vector2(-8, 0);
+            text.GetComponent<LayoutElement>().ignoreLayout = true;
+            text.supportRichText = false;
+            input.textComponent = text;
+            input.text = value;
+            input.contentType = InputField.ContentType.IntegerNumber;
+            return input;
+        }
+
         // ── Log file ──────────────────────────────────────────────────────────
         private System.IO.StreamWriter _logFile;
         private int  _currentRound  = 0;
@@ -425,11 +509,11 @@ namespace BlueCrystal.Combat
 
         Text Txt(Transform parent,string name,string text,int size,Color col,
                  bool bold=false,TextAnchor anchor=TextAnchor.MiddleLeft)
-            => T(parent,name,text,size,col,bold,anchor,_font);
+            => LastText = T(parent,name,text,size,col,bold,anchor,_font);
 
         Text Txt(RectTransform parent,string name,string text,int size,Color col,
                  bool bold=false,TextAnchor anchor=TextAnchor.MiddleLeft)
-            => T(parent.transform,name,text,size,col,bold,anchor,_font);
+            => LastText = T(parent.transform,name,text,size,col,bold,anchor,_font);
 
         static void Stretch(RectTransform rt) { rt.anchorMin=Vector2.zero; rt.anchorMax=Vector2.one; rt.offsetMin=rt.offsetMax=Vector2.zero; }
         static void Stretch(Transform t) { Stretch((RectTransform)t); }

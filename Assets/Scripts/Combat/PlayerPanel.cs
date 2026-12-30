@@ -343,6 +343,7 @@ namespace BlueCrystal.Combat
         void Refresh()
         {
             if (_who == null) return;
+            HookGrid();
             var a = _runner.HumanActor;
             if (a == null && _runner.Resting != null && _human.Waiting) { ShowRest(); return; }
             if (a == null)
@@ -396,7 +397,7 @@ namespace BlueCrystal.Combat
 
         void ClearAbilities()
         {
-            foreach (var g in _abilityButtons) Destroy(g);
+            foreach (var g in _abilityButtons) HumanPlayer.Kill(g);
             _abilityButtons.Clear();
         }
 

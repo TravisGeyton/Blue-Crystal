@@ -401,4 +401,147 @@ namespace BlueCrystal.Sim
             return PlayerCommand.Of(CommandKind.EndTurn);
         }
     }
+
+    /// <summary>
+    /// Batch-mode test of the player-control UI (-executeMethod BlueCrystal.Sim.UiSmoke.Main [-biome X] [-seed N]
+    /// [-encounterCount N]): builds the real canvas (CombatUI, the Play screen, GridVisual, PlayerPanel), presses PLAY,
+    /// then plays every PC turn by pressing the panel's buttons and raising the grid's hover / click events — what a
+    /// mouse would do — with HumanBot deciding what to do. Each command the UI posts is checked against HumanBot's.
+    /// Edit mode: nothing is drawn and no coroutine runs; it tests the panel's logic, not the look.
+    /// </summary>
+    public static class UiSmoke
+    {
+        static int _driven, _matched, _previews;
+        static readonly List<string> Problems = new List<string>();
+        static CombatGrid _builtFor;
+        static string _lastState = "";
+
+        public static void Main()
+        {
+            int exit = 0;
+            try { Debug.Log("UISMOKE_RESULT=" + Run(Environment.GetCommandLineArgs())); }
+            catch (Exception ex) { Debug.LogError("[UiSmoke] failed: " + ex); exit = 1; }
+#if UNITY_EDITOR
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(exit);
+#endif
+        }
+
+        static string Arg(string[] a, string n, string d) { for (int i = 0; i < a.Length - 1; i++) if (string.Equals(a[i], n, StringComparison.OrdinalIgnoreCase)) return a[i + 1]; return d; }
+
+        static string Run(string[] args)
+        {
+            int seed = int.Parse(Arg(args, "-seed", "42"));
+            int n = int.Parse(Arg(args, "-encounterCount", "3"));
+            string biome = Arg(args, "-biome", "");
+            UnityEngine.Random.InitState(seed);
+            AIBehaviourRegistry.RegisterDefaults();
+            DefLoader.LoadAll();
+
+            var canvasGO = new GameObject("Canvas", typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
+            var ui = canvasGO.AddComponent<CombatUI>();
+            Call(ui, "Awake");
+            bool started = false;
+            ui.ShowPlayMenu(biome, seed, n, (b, s, k, h) => started = h && b == biome && s == seed && k == n);
+            Press(canvasGO, "Btn_PLAY  (you control the party)");
+            if (!started) Problems.Add("Play screen: PLAY did not start with the chosen map / seed / encounters");
+
+            var runner = new CombatRunner(ui, animate: false) { SimulationCount = n, LoadDefs = false, BiomeSpec = biome, MapSeedBase = seed };
+            var human = new HumanPlayer();
+            runner.Human = human;
+            ui.ActionArea.gameObject.SetActive(true);
+            var panel = ui.ActionArea.gameObject.AddComponent<PlayerPanel>();
+            panel.Init(runner, human, ui.UIFont);
+            human.Bot = (r, a) => Drive(r, a, human, canvasGO);
+            runner.RunSync();
+
+            string results = string.Join(" ", runner.Results.Select(e => $"{e.Rounds}r:{e.Winner}"));
+            return $"driven={_driven} matched={_matched} previewsShown={_previews} problems={Problems.Count} results=[{results}]" +
+                   (Problems.Count > 0 ? "\n  " + string.Join("\n  ", Problems.Distinct().Take(25)) : "");
+        }
+
+        static void Call(object o, string method) =>
+            o.GetType().GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public).Invoke(o, null);
+
+        /// <summary>GridVisual's cells, built by hand here (its one-frame-later coroutine never runs in edit mode).</summary>
+        static GridVisual EnsureGrid(CombatRunner r, GameObject canvas)
+        {
+            var gv = canvas.GetComponentInChildren<GridVisual>(true);
+            if (gv == null || r.Grid == null) return gv;
+            if (_builtFor != r.Grid)
+            {
+                if (GridVisual.Instance != gv) Call(gv, "Awake");
+                gv.Clear();
+                gv.Initialise(r.Grid, (RectTransform)gv.transform);
+                foreach (var c in r.Everyone) if (r.Grid.IsOnGrid(c)) gv.AddToken(c, r.Grid.GetPosition(c));
+                _builtFor = r.Grid;
+                Call(canvas.GetComponentInChildren<PlayerPanel>(), "HookGrid");   // in Play mode its Update does this every frame
+            }
+            return gv;
+        }
+
+        static UnityEngine.UI.Button Find(GameObject canvas, Func<string, bool> name) =>
+            canvas.GetComponentsInChildren<UnityEngine.UI.Button>(false).FirstOrDefault(b => name(b.gameObject.name));
+
+        static bool Press(GameObject canvas, string name, bool prefix = false)
+        {
+            var b = Find(canvas, n => prefix ? n.StartsWith(name, StringComparison.Ordinal) : n == name);
+            if (b == null) { Problems.Add($"no button '{name}'"); return false; }
+            if (!b.interactable) { Problems.Add($"button '{b.gameObject.name}' is disabled"); return false; }
+            b.onClick.Invoke();
+            return true;
+        }
+
+        static string Hint(GameObject canvas) =>
+            canvas.GetComponentsInChildren<UnityEngine.UI.Text>(false).FirstOrDefault(t => t.gameObject.name == "H" && t.transform.parent.name == "Hint")?.text ?? "";
+
+        static PlayerCommand Drive(CombatRunner r, Combatant actor, HumanPlayer human, GameObject canvas)
+        {
+            var gv = EnsureGrid(r, canvas);
+            var want = HumanBot.Next(r, actor);
+            _driven++;
+            switch (want.Kind)
+            {
+                case CommandKind.EndTurn:  Press(canvas, "Btn_End Turn"); break;
+                case CommandKind.EndRest:  Press(canvas, "Btn_Continue to the next encounter"); break;
+                case CommandKind.Rally:    Press(canvas, $"Btn_{want.Target.Name}: ", true); break;
+                case CommandKind.Stand:    Press(canvas, "Btn_Stand"); break;
+                case CommandKind.Defend:   Press(canvas, "Btn_Defend"); break;
+                case CommandKind.Defiance: Press(canvas, "Btn_Defiance", true); break;
+                case CommandKind.HeroicOpportunity: Press(canvas, "Btn_Heroic Opp.", true); break;
+                case CommandKind.Move:
+                    bool door = r.Grid.TerrainAt(want.Cell) == BlueCrystal.Combat.Terrain.Door && r.DoorOptions(actor).Contains(want.Cell);
+                    if (Press(canvas, door ? "Btn_Open Door" : "Btn_Move")) { gv.RaiseHover(want.Cell); gv.RaiseClick(want.Cell, false); Press(canvas, "Btn_Confirm"); }
+                    break;
+                case CommandKind.Maneuver:
+                    if (Press(canvas, "Btn_Combat Maneuver")) { gv.RaiseHover(want.Cell); gv.RaiseClick(want.Cell, false); gv.RaiseClick(want.Cell, false); }
+                    break;
+                case CommandKind.Ability:
+                    var ab = want.Ability;
+                    if (!Press(canvas, $"Btn_{ab.Name} ·", true)) break;
+                    if (ab.IsSelfUtility) { Press(canvas, "Btn_Confirm"); break; }
+                    var cell = want.Target != null ? r.Grid.GetPosition(want.Target)
+                             : want.Area.First(c => r.Grid.GetOccupant(c) is Combatant o && o.IsAlive && o.IsPlayerCharacter != actor.IsPlayerCharacter);
+                    var pp = canvas.GetComponentInChildren<PlayerPanel>();
+                    string F(string f) => pp.GetType().GetField(f, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(pp)?.ToString() ?? "null";
+                    _lastState = $"mode={F("_mode")} pending={F("_pending")} ability={F("_ability")} gvSame={(object)pp.GetType().GetField("_gv", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(pp) == gv} cell={cell}";
+                    gv.RaiseHover(cell);
+                    if (!ab.AllyTarget && Hint(canvas).Contains("needs")) _previews++;
+                    gv.RaiseClick(cell, false);
+                    break;
+            }
+            var got = human.PeekPending();
+            if (got == null)
+            {
+                var a = r.HumanActor;
+                Problems.Add($"the UI posted nothing for {want} — {_lastState} — hint '{Hint(canvas)}'" +
+                             (want.Target != null && a != null ? $"; {a.Name} at {r.Grid.GetPosition(a)}, target at {r.Grid.GetPosition(want.Target)}, valid: {string.Join("/", want.Ability == null ? new string[0] : r.ValidTargets(a, want.Ability).Select(t => t.Name))}" : ""));
+                return want;
+            }
+            bool same = got.Kind == want.Kind && got.Ability == want.Ability &&
+                        (want.Kind is CommandKind.Move or CommandKind.Maneuver ? got.Cell == want.Cell : true) &&
+                        (want.Area == null && !(want.Kind is CommandKind.Move or CommandKind.Maneuver) ? got.Target == want.Target || (want.Ability != null && want.Ability.IsSelfUtility) : true);
+            if (same) _matched++; else Problems.Add($"UI posted {got} (cell {got.Cell}) for {want} (cell {want.Cell})");
+            return null;   // take the UI's command from the queue
+        }
+    }
 }
