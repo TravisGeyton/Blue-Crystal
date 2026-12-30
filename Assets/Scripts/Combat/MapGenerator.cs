@@ -443,7 +443,7 @@ namespace BlueCrystal.Combat
         /// minimum spanning tree of L-shaped corridors, 1 or 2 wide (`wideCorridors`), plus one loop half the time. A 1-wide
         /// room entrance gets a Door with `doorChance`; `collapse` of the corridor squares become Difficult or rubble in
         /// short runs; rubble / loose ground / pillars scatter in the rooms; `floodedRooms` rooms fill with ShallowWater;
-        /// `pits` (expected count) Pits in the middle of rooms; `breaches` broken walls (rubble) with LightObscured around
+        /// `pits` (expected count) Pits in the middle of rooms; `breaches` broken walls (rubble)
         /// them (Ruin). Spawn zones are two rooms at least two rooms apart by the corridor graph: the party's is the
         /// left-most room, the enemies' the farthest from it. A layout that can't give that is redrawn (another seed step).
         /// </summary>
@@ -571,15 +571,13 @@ namespace BlueCrystal.Combat
                 i++;
             }
 
-            // Breaches (Ruin): a broken stretch of room wall becomes rubble; light leaks in around it (LightObscured)
+            // Breaches (Ruin): a broken stretch of room wall becomes rubble. Underground is always lit (VOL_RULES §5,
+            // RULED 2026-12-29), so the light leaking in obscures nothing
             for (int i = 0, tries = 0; i < b.breaches && tries < 300; tries++)
             {
                 int x = rng.Next(1, W - 1), y = rng.Next(1, H - 1);
                 if (m.Cells[x, y] != Terrain.Wall || !Orth.Any(o => RoomAt(x + o.dx, y + o.dy) >= 0)) continue;
                 m.Cells[x, y] = Terrain.LowCover;
-                for (int dx = -2; dx <= 2; dx++) for (int dy = -2; dy <= 2; dy++)
-                    if (m.InBounds(x + dx, y + dy) && m.Cells[x + dx, y + dy] == Terrain.Open && !Spawn(x + dx, y + dy))
-                        m.Cells[x + dx, y + dy] = Terrain.LightObscured;
                 i++;
             }
 

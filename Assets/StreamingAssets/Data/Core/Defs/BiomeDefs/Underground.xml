@@ -5,7 +5,7 @@
      difficult = loose ground, shallowWater = pools, chasms = DeepWater cracks.
      Dungeon: rooms roomMin..roomMax a side, up to `rooms`; doorChance per 1-wide room entrance; wideCorridors = share of
      corridors 2 wide; collapse = share of corridor squares turned Difficult / rubble; pits = expected Pits; floodedRooms;
-     breaches = broken walls (rubble) with LightObscured around them. obstacle / lowCover / difficult scatter in rooms.
+     breaches = broken walls (rubble); underground is always lit, so no obscurement. obstacle / lowCover / difficult scatter in rooms.
      First-pass numbers (Claude, 2026-12-29), not ruled. -->
 <Defs>
   <BiomeDef>

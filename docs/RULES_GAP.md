@@ -63,21 +63,16 @@ Blood in eyes' Simple action; Broken spine's retirement.
 Door and Pit cells, the Cave and Dungeon generators (`BiomeDefs/Underground.xml`), doors in routing, hold-the-chokepoint
 AI. Report: `docs/reports/2026-12-29_terrain-2.md`.
 
-**OPEN — underground light (not implemented).** Do caves and dungeons count as Lightly Obscured by default? What do
-torches, light sources and dark-vision do? Today every underground square is lit: no Concealment unless a cell says so.
-If the answer is "dark by default", the cells that change are every floor cell of a Cave/Dungeon map — Open, Difficult,
-LowCover (rubble), ShallowWater (pool), and doorways once opened — which would become LightObscured (Partial, −2), or
-Totally Obscured (darkness, −5; VoL_Conditions' table) away from a light; Walls, Doors, Obstacles, Pits and DeepWater are
-unaffected (they are not stood in, or block sight already). Dungeon:Ruin's breaches would invert: today they *add*
-LightObscured around a breach (per the brief: "exterior light leaking as LightObscured"); in a dark dungeon the squares
-near a breach would instead be the lit ones. The map format would need a light layer (or light-source cells) and the
-PcDefs a dark-vision trait.
+**RULED 2026-12-29 — underground light** (VOL_RULES §5): caves and dungeons are always lit enough to fight — no default
+obscurement, no torches, no dark-vision, no time of day in this build. Terrain pass 2b removed the LightObscured that
+Dungeon:Ruin put around its breaches (light leaking in doesn't obscure); a breach is now just a broken wall (rubble).
+Underground maps carry no obscured cells at all.
 
-**OPEN — moving through allies.** The sim never lets a creature move through any occupied square (since pass 1, not a
-terrain rule). 4E lets you pass through allies (not end there); VoL states no general rule, though monster abilities that
-"may move through enemies' spaces" suggest allies are passable. Underground it decides fights: in 1-wide passages the PCs
-queue and the ones behind do nothing ("couldn't reach … (blocked)": 35–357 times per 10 fights; a Crypt draw is
-three PCs lined up behind a door for 20+ rounds). Ruling wanted before tuning anything underground.
+**RULED 2026-12-29 — moving through allies** (VOL_RULES §5): a creature may move through an ally's space but may not end
+its movement there; never through an enemy's. Terrain pass 2b: routing passes allies' squares at the cell's cost and never
+picks one as a destination; a run of allies' squares plus the free square after it is one hop (all affordable this move,
+or the walker stays put); Opportunity Attacks are checked for every square left. Before it, PCs queued in 1-wide passages
+(35–357 "couldn't reach (blocked)" per 10 fights; the 2b report has the after).
 
 **Interpretations the code makes:**
 
@@ -88,6 +83,7 @@ three PCs lined up behind a door for 20+ rounds). Ruling wanted before tuning an
 | T11 | A line that runs along an edge, or through a corner point, with a blocking square on **both** sides is blocked (one side still leaves it open, as the corner rule says). Pass 1 let sight through the seam between two wall squares | geometry: VoL_Conditions only says "a line along the edge of an obstacle is not blocked" |
 | T12 | Hold the chokepoint: a melee creature whose side is outnumbered (standing foes > standing allies incl. itself) and that can't reach its target goes to a doorway / 1-wide passage square / passage mouth reachable this move (no farther from the foes, by walking, than one square more) and waits there; it fights normally once a foe is in reach | sim tactics |
 | T13 | PCs target the nearest enemy they can walk up to (cheapest route), not the nearest as the crow flies | sim tactics; the old choice stalled them behind walls |
+| T14 | Passing through allies applies to walking only: forced movement into an ally is still a collision, Charging's straight line still needs empty squares, and backing away (MoveAwayFrom) steps only into empty squares. A walker downed by an Opportunity Attack while passing through allies stays in the last free square it stood in | the ruling covers a creature's own movement; a creature can't be left sharing a square |
 
 ## Terrain pass 1 — generated battlemaps (VOL_RULES §5; VoL_Conditions Cover & Concealment), 2026-12-29
 

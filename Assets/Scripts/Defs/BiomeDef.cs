@@ -33,7 +33,7 @@ namespace BlueCrystal.Defs
         public int   chasms;
         // Dungeon: room side range, how many rooms to try for, the chance a 1-wide room entrance gets a door, the share of
         // corridors 2 wide, the share of corridor squares collapsed (Difficult / rubble), expected pits, flooded rooms, and
-        // breaches (broken walls with LightObscured around them; Ruin). obstacle/lowCover/difficult scatter inside rooms.
+        // breaches (broken walls, rubble; Ruin). obstacle/lowCover/difficult scatter inside rooms.
         public int   roomMin = 4, roomMax = 8, rooms = 6;
         public float doorChance = 0.6f, wideCorridors = 0.3f, collapse = 0.1f, pits;
         public int   floodedRooms, breaches;
