@@ -147,6 +147,10 @@ Move. Simple = 4E minor, **once per round.**
 - **Running:** per GDD §8.6. **Charging:** per GDD §8.7.
 - **DEFEND** — universal Standard Action: +4 to all four defenses until the start of your next turn;
   ends immediately if you attack.
+- **Moving through allies** (RULED 2026-12-29): a creature may move through an ally's space but may
+  not end its movement there. Never through an enemy's.
+- **Underground light** (RULED 2026-12-29): caves and dungeons are always lit enough to fight — no
+  default obscurement, no torches, no dark-vision, no time of day in this build.
 - **Difficult terrain is undifferentiated** — there is one kind, and "ignores difficult terrain" is one
   trait however it is named on a block.
 

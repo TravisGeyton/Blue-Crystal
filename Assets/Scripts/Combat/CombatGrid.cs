@@ -43,6 +43,19 @@ namespace BlueCrystal.Combat
         /// the walker opens it on the way, see DoorOpener).</summary>
         public bool CanStep(GridPosition a, GridPosition b) => IsInBounds(b) && _occupants[b.X, b.Y] == null && Map.CanStep(a, b);
 
+        /// <summary>A walking step for `mover` (VOL_RULES §5, RULED 2026-12-29): an ally's square may be passed through, an
+        /// enemy's never. Passing is not ending: see CanEnd. mover null = every creature blocks (CanStep).</summary>
+        public bool CanPass(Combatant mover, GridPosition a, GridPosition b)
+        {
+            if (!IsInBounds(b) || !Map.CanStep(a, b)) return false;
+            var o = _occupants[b.X, b.Y];
+            return o == null || o == mover || (mover != null && o.IsPlayerCharacter == mover.IsPlayerCharacter);
+        }
+
+        /// <summary>`mover` may end its movement in p: nobody else is there.</summary>
+        public bool CanEnd(Combatant mover, GridPosition p)
+            => IsInBounds(p) && (_occupants[p.X, p.Y] == null || _occupants[p.X, p.Y] == mover);
+
         /// <summary>
         /// Asked when a walker's next step is a closed Door (terrain pass 2): return true if it opens it (the runner spends its
         /// Simple Action); the square becomes Open and the step goes ahead. Null or false: the walker stops in front of it.
@@ -496,8 +509,38 @@ namespace BlueCrystal.Combat
             if (Goal(current)) return path;
 
             int remaining = speed;
-            foreach (var next in Route(current, Goal, targetPos))
+            var route = Route(current, Goal, targetPos, mover);
+            for (int i = 0; i < route.Count; i++)
             {
+                var next = route[i];
+                if (!CanEnd(mover, next))
+                {
+                    // An ally's square (RULED 2026-12-29): pass through it, never stop in it. The run of allies' squares and
+                    // the free square after it is one hop: all of it affordable now, or the mover stays where it is.
+                    int j = i, run = 0;
+                    while (j < route.Count && !CanEnd(mover, route[j])) j++;
+                    if (j >= route.Count || TerrainAt(route[j]) == Terrain.Door) break;
+                    var prevCell = current; bool ok = true;
+                    for (int k = i; k <= j && ok; k++) { ok = CanPass(mover, prevCell, route[k]); run += MoveCost(route[k]); prevCell = route[k]; }
+                    if (!ok || run > remaining) break;
+                    var at = current; bool stopped = false;
+                    for (int k = i; k <= j; k++)
+                    {
+                        // Opportunity Attacks for every square left; the mover's recorded square stays `current` until it
+                        // lands, so a mover downed mid-run is left in the last free square it stood in
+                        if (beforeLeave != null && !beforeLeave(at)) { stopped = true; break; }
+                        if (!TryGetPosition(mover, out var still) || still != current) { stopped = true; break; }
+                        at = route[k];
+                    }
+                    if (stopped) break;
+                    var land = route[j];
+                    _occupants[current.X, current.Y] = null;
+                    _occupants[land.X, land.Y] = mover;
+                    _positions[mover] = land;
+                    for (int k = i; k <= j; k++) path.Add(route[k]);
+                    current = land; remaining -= run; i = j;
+                    continue;
+                }
                 int cost = MoveCost(next);
                 if (cost > remaining || !CanStep(current, next)) break;
                 if (TerrainAt(next) == Terrain.Door)
@@ -520,15 +563,15 @@ namespace BlueCrystal.Combat
 
         /// <summary>The squares (start excluded) of the cheapest route from `from` to the cheapest goal square, or toward
         /// the target when no goal square can be reached (see MoveToward). Empty = stay.</summary>
-        List<GridPosition> Route(GridPosition from, System.Func<GridPosition, bool> goal, GridPosition target)
+        List<GridPosition> Route(GridPosition from, System.Func<GridPosition, bool> goal, GridPosition target, Combatant mover)
         {
-            var cost = Costs(from, out var prev, creaturesBlock: true);
+            var cost = Costs(from, out var prev, creaturesBlock: true, mover);
             GridPosition? best = null;
             for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
             {
                 var p = new GridPosition(x, y);
-                if (cost[x, y] == int.MaxValue || !goal(p)) continue;
+                if (cost[x, y] == int.MaxValue || !goal(p) || !CanEnd(mover, p)) continue;
                 if (best == null || cost[x, y] < cost[best.Value.X, best.Value.Y] ||
                     (cost[x, y] == cost[best.Value.X, best.Value.Y] && p.DistanceTo(target) < best.Value.DistanceTo(target)))
                     best = p;
@@ -543,7 +586,7 @@ namespace BlueCrystal.Combat
                 for (int x = 0; x < Width; x++)
                 {
                     var p = new GridPosition(x, y);
-                    if (cost[x, y] == int.MaxValue) continue;
+                    if (cost[x, y] == int.MaxValue || !CanEnd(mover, p)) continue;
                     long n = Near(p);
                     if (n < here && (best == null || n < Near(best.Value) || (n == Near(best.Value) && cost[x, y] < cost[best.Value.X, best.Value.Y])))
                         best = p;
@@ -558,7 +601,7 @@ namespace BlueCrystal.Combat
 
         /// <summary>Cheapest movement cost from `from` to every square (int.MaxValue = unreachable); `creaturesBlock` false =
         /// terrain only. Bucket-queue Dijkstra: costs are small integers.</summary>
-        int[,] Costs(GridPosition from, out GridPosition[,] prev, bool creaturesBlock)
+        int[,] Costs(GridPosition from, out GridPosition[,] prev, bool creaturesBlock, Combatant mover = null)
         {
             var cost = new int[Width, Height];
             prev = new GridPosition[Width, Height];
@@ -574,7 +617,7 @@ namespace BlueCrystal.Combat
                     if (cost[p.X, p.Y] != c) continue;
                     foreach (var n in p.Neighbours())
                     {
-                        if (creaturesBlock ? !CanStep(p, n) : !Map.CanStep(p, n)) continue;
+                        if (creaturesBlock ? !CanPass(mover, p, n) : !Map.CanStep(p, n)) continue;
                         int nc = c + MoveCost(n);
                         if (nc >= cost[n.X, n.Y]) continue;
                         cost[n.X, n.Y] = nc; prev[n.X, n.Y] = p;
@@ -591,10 +634,10 @@ namespace BlueCrystal.Combat
         {
             var result = new Dictionary<GridPosition, int>();
             if (!TryGetPosition(mover, out var from)) return result;
-            var cost = Costs(from, out _, creaturesBlock: true);
+            var cost = Costs(from, out _, creaturesBlock: true, mover);
             for (int x = 0; x < Width; x++)
             for (int y = 0; y < Height; y++)
-                if (cost[x, y] <= speed) result[new GridPosition(x, y)] = cost[x, y];
+                if (cost[x, y] <= speed && CanEnd(mover, new GridPosition(x, y))) result[new GridPosition(x, y)] = cost[x, y];
             return result;
         }
 
@@ -739,12 +782,12 @@ namespace BlueCrystal.Combat
         public Combatant GetNearestReachable(Combatant from, List<Combatant> candidates)
         {
             if (!TryGetPosition(from, out var fromPos)) return null;
-            var cost = Costs(fromPos, out _, creaturesBlock: true);
+            var cost = Costs(fromPos, out _, creaturesBlock: true, from);
             Combatant best = null; int bestCost = int.MaxValue;
             foreach (var c in candidates.Where(c => c.IsAlive && IsOnGrid(c)))
             {
                 var p = GetPosition(c);
-                int k = p.DistanceTo(fromPos) <= 1 ? 0 : p.Neighbours().Where(IsInBounds).Select(n => cost[n.X, n.Y]).DefaultIfEmpty(int.MaxValue).Min();
+                int k = p.DistanceTo(fromPos) <= 1 ? 0 : p.Neighbours().Where(n => CanEnd(from, n)).Select(n => cost[n.X, n.Y]).DefaultIfEmpty(int.MaxValue).Min();
                 if (k < bestCost) { best = c; bestCost = k; }
             }
             return best ?? GetNearest(from, candidates);
