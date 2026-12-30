@@ -396,6 +396,23 @@ namespace BlueCrystal.Combat
             return best ?? new List<GridPosition>();
         }
 
+        /// <summary>Every Close Blast N placement BestBlast considers (the player chooses among them).</summary>
+        public List<List<GridPosition>> BlastPlacements(Combatant origin, int n)
+        {
+            var all = new List<List<GridPosition>>();
+            if (!TryGetPosition(origin, out var o)) return all;
+            for (int x0 = o.X - n; x0 <= o.X + 1; x0++)
+            for (int y0 = o.Y - n; y0 <= o.Y + 1; y0++)
+            {
+                var cells = new List<GridPosition>();
+                int near = int.MaxValue;
+                for (int x = x0; x < x0 + n; x++)
+                for (int y = y0; y < y0 + n; y++) { var p = new GridPosition(x, y); near = Mathf.Min(near, p.DistanceTo(o)); cells.Add(p); }
+                if (near == 1) all.Add(cells);
+            }
+            return all;
+        }
+
         /// <summary>
         /// Line N (pass 8a): N squares in a straight line from the origin (not including it). Candidate
         /// lines run from the origin through each creature within N for which `counts` is true, extended to

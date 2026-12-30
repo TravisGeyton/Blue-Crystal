@@ -354,6 +354,27 @@ namespace BlueCrystal.Sim
             if (foes.Count == 0) return PlayerCommand.Of(CommandKind.EndTurn);
             int Near(GridPosition p) => foes.Min(f => g.GetPosition(f).DistanceTo(p));
             if (actor.HasCondition("Prone") && r.MoveLeft) return PlayerCommand.Of(CommandKind.Stand);
+            // an ability: rotate through the usable ones (to exercise them), then the target with the lowest PD
+            var usable = r.AbilitiesOf(actor).Where(a => r.WhyNot(actor, a) == null && a.Action != "Move").ToList();
+            if (usable.Count > 0 && (Near(here) <= 1 || !r.MoveLeft || usable.Any(a => a.IsRanged || a.AllyTarget)))
+            {
+                var ab = usable[(r.Round + _issued) % usable.Count];
+                var cmd = new PlayerCommand { Kind = CommandKind.Ability, Ability = ab };
+                var targets = r.ValidTargets(actor, ab);
+                if (ab.IsSelfUtility) cmd.Target = actor;
+                else if (ab.BlastSize > 0)
+                    cmd.Area = g.BlastPlacements(actor, ab.BlastSize).OrderByDescending(cs => cs.Count(c => foes.Contains(g.GetOccupant(c)))).First();
+                else if (ab.LineLength > 0)
+                    cmd.Area = g.LineCells(here, g.GetPosition(targets.OrderBy(t => t.CurrentPD).First()), ab.LineLength);
+                else cmd.Target = targets.OrderBy(t => t.CurrentPD).First();
+                var t0 = cmd.Target ?? cmd.Area?.Select(g.GetOccupant).FirstOrDefault(c => c != null && foes.Contains(c));
+                if (t0 != null && !ab.IsSelfUtility && !ab.AllyTarget)
+                {
+                    var p = r.PreviewAttack(actor, t0, ab, cmd.Area);
+                    Debug.Log($"[HumanBot] PREVIEW {actor.Name}|{ab.Name}|{t0.Name}|{p.Attack}|{p.Bonus}|{p.DefName}|{p.Defense}|{p}");
+                }
+                return cmd;
+            }
             if (r.MoveLeft && Near(here) > 1)
             {
                 var opts = r.MoveOptions(actor);

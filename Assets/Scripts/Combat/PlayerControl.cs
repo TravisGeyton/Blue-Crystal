@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace BlueCrystal.Combat
 {
@@ -28,6 +29,20 @@ namespace BlueCrystal.Combat
 
         public static PlayerCommand Of(CommandKind k) => new PlayerCommand { Kind = k };
         public override string ToString() => $"{Kind}{(Ability != null ? " " + Ability.Name : "")}{(Target != null ? " -> " + Target.Name : "")}";
+    }
+
+    /// <summary>An attack roll before it is made (CombatRunner.PreviewAttack): d20 + Attack + Bonus vs Defense.</summary>
+    public class AttackPreview
+    {
+        public string Stat, DefName;
+        public int    Attack, Defense, Bonus, Need, ChancePct;
+        public List<(string label, int value)> Mods = new List<(string label, int value)>();
+
+        public override string ToString()
+        {
+            string mods = string.Concat(Mods.Select(m => $" {m.value:+0;-0} ({m.label})"));
+            return $"d20 + {Attack} {Stat}{mods}  vs  {DefName} {Defense}  ->  needs {System.Math.Max(Need, 1)}+ ({ChancePct}%)";
+        }
     }
 
     /// <summary>

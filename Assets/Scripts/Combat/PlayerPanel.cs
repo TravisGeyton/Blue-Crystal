@@ -28,8 +28,11 @@ namespace BlueCrystal.Combat
         readonly Dictionary<string, Button> _buttons = new Dictionary<string, Button>();
 
         /// <summary>What a click on the grid means right now.</summary>
-        enum Mode { None, Move, Maneuver }
+        enum Mode { None, Move, Maneuver, Ability }
         Mode _mode;
+        CombatAbility _ability;            // Mode.Ability: the ability being aimed
+        List<GridPosition> _area;          // Blast / Line: the squares under the pointer
+        static readonly Color MARK_FOE = C("B03A2E"), MARK_ALLY = C("2EB06B"), MARK_AREA = C("FF7043");
         GridPosition? _pending;            // the square chosen, waiting for Confirm
         GridVisual _gv;
         static readonly Color MARK_MOVE = C("2E6BB0"), MARK_SEL = C("FFD700");
@@ -66,6 +69,7 @@ namespace BlueCrystal.Combat
             AddButton("Confirm", Confirm, 80);
             AddButton("Cancel", Cancel, 70);
             AddButton("End Turn", () => Post(CommandKind.EndTurn), 110);
+            AddButton("OAs: take", ToggleOAs, 110);
 
             _abilityGrid = new GameObject("Abilities", typeof(RectTransform)).GetComponent<RectTransform>();
             _abilityGrid.SetParent(root, false);
@@ -169,11 +173,103 @@ namespace BlueCrystal.Combat
 
         void ExitMode()
         {
-            _mode = Mode.None; _pending = null;
+            _mode = Mode.None; _pending = null; _ability = null; _area = null;
             _gv?.ClearMarks();
         }
 
         void Cancel() { ExitMode(); Refresh(); }
+
+        void ToggleOAs()
+        {
+            _human.TakeOpportunityAttacks = !_human.TakeOpportunityAttacks;
+            SetButton("OAs: take", true, _human.TakeOpportunityAttacks ? "OAs: take" : "OAs: decline");
+        }
+
+        // ── Abilities: aim, preview, resolve ──────────────────────────────────
+
+        bool AreaShape(CombatAbility ab) => ab.BlastSize > 0 || ab.LineLength > 0;
+
+        void EnterAbility(CombatAbility ab)
+        {
+            ExitMode();
+            var a = _runner.HumanActor;
+            if (a == null || _runner.WhyNot(a, ab) != null) return;
+            _mode = Mode.Ability; _ability = ab;
+            if (ab.IsSelfUtility)
+            {
+                _pending = _runner.Grid.GetPosition(a);
+                _hint.text = $"{ab.Name} ({ab.Action} Action, on yourself): Confirm. Esc cancels.";
+            }
+            else
+            {
+                var targets = _runner.ValidTargets(a, ab);
+                if (ab.BurstRadius > 0) _gv?.Mark(CellsWithin(_runner.Grid.GetPosition(a), ab.BurstRadius), MARK_AREA);
+                _gv?.Mark(targets.Select(t => _runner.Grid.GetPosition(t)), ab.AllyTarget ? MARK_ALLY : MARK_FOE);
+                _hint.text = AreaShape(ab) ? $"{ab.Name}: point at the squares to fill ({(ab.BlastSize > 0 ? $"Blast {ab.BlastSize}" : $"Line {ab.LineLength}")}), click to attack."
+                           : ab.AllyTarget ? $"{ab.Name}: click yourself or an ally in reach."
+                           : ab.AreaBurst > 0 ? $"{ab.Name}: click the enemy to centre Area Burst {ab.AreaBurst} on."
+                           : ab.BurstRadius > 0 ? $"{ab.Name}: Close Burst {ab.BurstRadius} — click any enemy in it to attack."
+                           : $"{ab.Name}: hover a target for the odds, click to attack." + (ab.MaxTargets > 1 ? $" (up to {ab.MaxTargets} targets: the rest are picked for you)" : "");
+            }
+            RefreshButtons(a);
+        }
+
+        List<GridPosition> CellsWithin(GridPosition c, int r)
+        {
+            var g = _runner.Grid; var cells = new List<GridPosition>();
+            for (int x = c.X - r; x <= c.X + r; x++) for (int y = c.Y - r; y <= c.Y + r; y++)
+            { var p = new GridPosition(x, y); if (g.IsInBounds(p) && p != c) cells.Add(p); }
+            return cells;
+        }
+
+        /// <summary>Blast: the placement holding the hovered square whose middle is nearest it. Line: toward the square.</summary>
+        List<GridPosition> AreaFor(Combatant a, GridPosition p)
+        {
+            var g = _runner.Grid; var o = g.GetPosition(a);
+            if (_ability.LineLength > 0) return p == o ? null : g.LineCells(o, p, _ability.LineLength);
+            int n = _ability.BlastSize;
+            return g.BlastPlacements(a, n).Where(cells => cells.Contains(p))
+                    .OrderBy(cells => System.Math.Abs(cells.Average(c => c.X) - p.X) + System.Math.Abs(cells.Average(c => c.Y) - p.Y))
+                    .FirstOrDefault();
+        }
+
+        void HoverAbility(Combatant a, GridPosition? p)
+        {
+            var g = _runner.Grid;
+            if (p == null) { _gv?.Preview(null); return; }
+            if (_ability.IsSelfUtility) return;
+            if (AreaShape(_ability))
+            {
+                _area = AreaFor(a, p.Value);
+                _gv?.Preview(_area, MARK_AREA);
+                var hit = _area?.Select(g.GetOccupant).Where(c => c != null && c.IsAlive && c.IsPlayerCharacter != a.IsPlayerCharacter &&
+                                                                  g.HasLineOfSight(g.GetPosition(a), g.GetPosition(c))).ToList();
+                _hint.text = hit == null || hit.Count == 0 ? $"{_ability.Name}: no enemy in these squares."
+                           : $"{_ability.Name} on {string.Join(", ", hit.Select(h => h.Name))}:  {_runner.PreviewAttack(a, hit[0], _ability, _area)}";
+                return;
+            }
+            var t = g.GetOccupant(p.Value);
+            if (t == null || !_runner.ValidTargets(a, _ability).Contains(t)) { _gv?.Preview(null); return; }
+            if (_ability.AreaBurst > 0) _gv?.Preview(CellsWithin(p.Value, _ability.AreaBurst).Append(p.Value).ToList(), MARK_AREA);
+            _hint.text = _ability.AllyTarget ? $"{_ability.Name} on {(t == a ? "yourself" : t.Name)} (PD {t.CurrentPD}/{t.MaxPD}, Rallies {t.Rallies}). Click to use."
+                                             : $"{_ability.Name} vs {t.Name} (PD {t.CurrentPD}/{t.MaxPD}):  {_runner.PreviewAttack(a, t, _ability)}";
+        }
+
+        void ClickAbility(Combatant a, GridPosition p)
+        {
+            var g = _runner.Grid;
+            if (_ability.IsSelfUtility) return;
+            if (AreaShape(_ability))
+            {
+                var area = AreaFor(a, p);
+                if (area == null) return;
+                Post(new PlayerCommand { Kind = CommandKind.Ability, Ability = _ability, Area = area, Target = g.GetOccupant(p) });
+                return;
+            }
+            var t = g.GetOccupant(p);
+            if (t == null || !_runner.ValidTargets(a, _ability).Contains(t)) return;
+            Post(new PlayerCommand { Kind = CommandKind.Ability, Ability = _ability, Target = t });
+        }
 
         void OnRightClick(GridPosition p) => Cancel();
 
@@ -181,6 +277,7 @@ namespace BlueCrystal.Combat
         {
             var a = _runner.HumanActor;
             if (a == null || _mode == Mode.None || _pending != null) return;
+            if (_mode == Mode.Ability) { HoverAbility(a, p); return; }
             if (p == null || !Options(a).Contains(p.Value)) { _gv?.Preview(null); return; }
             if (_mode == Mode.Move)
             {
@@ -195,6 +292,7 @@ namespace BlueCrystal.Combat
         {
             var a = _runner.HumanActor;
             if (a == null || _mode == Mode.None) return;
+            if (_mode == Mode.Ability) { ClickAbility(a, p); return; }
             if (!Options(a).Contains(p)) return;
             if (_pending == p) { Confirm(); return; }
             _pending = p;
@@ -206,6 +304,12 @@ namespace BlueCrystal.Combat
         void Confirm()
         {
             if (_pending == null) return;
+            if (_mode == Mode.Ability)   // a self utility
+            {
+                var me = _runner.HumanActor;
+                Post(new PlayerCommand { Kind = CommandKind.Ability, Ability = _ability, Target = me });
+                return;
+            }
             var cell = _pending.Value;
             var kind = _mode == Mode.Move ? CommandKind.Move : CommandKind.Maneuver;
             Post(new PlayerCommand { Kind = kind, Cell = cell });
@@ -220,6 +324,7 @@ namespace BlueCrystal.Combat
             SetButton("Confirm", _pending != null);
             SetButton("Cancel", _mode != Mode.None);
             SetButton("End Turn", true);
+            SetButton("OAs: take", true);
         }
 
         void Refresh()
@@ -263,9 +368,10 @@ namespace BlueCrystal.Combat
                 string why = _runner.WhyNot(a, ab);
                 string act = ab.Action == "Standard" ? "Std" : ab.Action;
                 string label = $"{ab.Name} · {act}{(ab.CooldownType != "AtWill" ? $" · {ab.CooldownType}" : "")}" + (why != null ? $"  ({why})" : "");
-                var b = MakeButton(_abilityGrid, label, () => { }, 0);
-                b.interactable = false;   // step 1: shown, not yet usable
-                ((Image)b.targetGraphic).color = why == null ? BTN_ON : BTN_OFF;
+                var ability = ab;
+                var b = MakeButton(_abilityGrid, label, () => EnterAbility(ability), 0);
+                b.interactable = why == null;
+                ((Image)b.targetGraphic).color = why == null ? (_ability == ab ? GOLD * 0.7f : BTN_ON) : BTN_OFF;
                 _abilityButtons.Add(b.gameObject);
             }
         }

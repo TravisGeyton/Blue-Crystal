@@ -48,6 +48,9 @@ namespace BlueCrystal.Combat
         /// <summary>A human plays the PCs (player control pass 1): their turns wait for HumanPlayer commands. Null = the AI
         /// plays both sides (headless, and the on-screen "watch" mode).</summary>
         public HumanPlayer Human;
+        /// <summary>A human's choices for the next ResolveAttack (read and cleared at its start).</summary>
+        List<GridPosition> _playerArea;
+        bool _playerCentre;
 
         public List<EncounterResult> Results { get; } = new List<EncounterResult>();
         public List<Combatant>       Party   { get; private set; } = new List<Combatant>();
@@ -1007,6 +1010,11 @@ namespace BlueCrystal.Combat
                     : null;
                 if (engagedTrigger != null) basic = engagedTrigger;
                 if (basic == null) continue;   // e.g. Spitters: no melee attack, no OA
+                if (opp.IsPlayerCharacter && Human != null && !Human.TakeOpportunityAttacks)
+                {
+                    _log.LogStatus($"    [OA] {mover.Name} {why} — {opp.Name} lets it go (the player declines opportunity attacks)");
+                    continue;
+                }
                 _oaUsedThisTurn.Add(opp);
                 _log.LogStatus($"    [OA] {mover.Name} {why} — {opp.Name} makes an opportunity attack ({basic.Name})" +
                                (engagedTrigger != null ? " — its Engaged target moves away" : ""));
@@ -1236,6 +1244,43 @@ namespace BlueCrystal.Combat
                     break;
                 }
 
+                case CommandKind.Ability:
+                {
+                    var ab = cmd.Ability;
+                    string why = ab == null ? "no ability" : WhyNot(actor, ab);
+                    var target = cmd.Target;
+                    bool areaShape = ab != null && (ab.BlastSize > 0 || ab.LineLength > 0);
+                    if (why == null && areaShape)
+                    {
+                        // the player's squares: the roll is against the chosen target if the area holds it, else its first enemy
+                        var inArea = (cmd.Area ?? new List<GridPosition>()).Select(_grid.GetOccupant)
+                                     .Where(c => c != null && c.IsAlive && c.IsPlayerCharacter != actor.IsPlayerCharacter && _grid.HasLineOfSight(here, _grid.GetPosition(c))).ToList();
+                        if (inArea.Count == 0) why = "no enemy in that area";
+                        else if (target == null || !inArea.Contains(target)) target = inArea[0];
+                    }
+                    else if (why == null && !ab.IsSelfUtility && (target == null || !ValidTargets(actor, ab).Contains(target))) why = "not a valid target";
+                    if (why != null) { _log.LogStatus($"    ({actor.Name} can't use {ab?.Name}: {why})"); break; }
+
+                    if (ab.Action == "Standard") turn.SpendStandard();
+                    else if (ab.Action == "Move") turn.SpendMove();
+                    else { turn.SpendSimple(); if (actor.HasCondition("Dazed") && turn.Actions > 0) turn.Actions--; }   // Dazed: the Simple is its one action
+                    _log.LogStatus($"    [{ab.Action.ToUpperInvariant()}] {actor.Name}: {ab.Name}{(target != null && target != actor ? $" -> {target.Name}" : "")}");
+
+                    if (ab.AllyTarget) { UseAllyUtility(actor, ab, target); break; }
+                    if (ab.IsSelfUtility) { yield return Run(ResolveAttack(actor, target ?? actor, ab, party, false)); break; }
+                    // as Engage's attack: a ranged attack made while adjacent to an enemy provokes (VoL §5)
+                    if (ab.ProvokesWhenAdjacent && !ProvokeOpportunityAttacks(actor, here, "attacks at range while adjacent")) break;
+                    bool flanking = _grid.HasFlankingBonus(actor, target, party);
+                    if (!ab.IsRanged && _grid.Map.HasTerrain && _grid.IsChokepoint(here) && Outnumbered(actor, party, enemies))
+                        Count("Chokepoint: fights from it (by PCs)");
+                    if (areaShape) _playerArea = cmd.Area;
+                    if (ab.AreaBurst > 0) _playerCentre = true;
+                    Visual?.HighlightAttack(target);
+                    yield return Run(ResolveAttack(actor, target, ab, party, flanking));
+                    yield return Wait(ActionDelay * 0.5f);
+                    break;
+                }
+
                 default:
                     _log.LogStatus($"    ({actor.Name}: '{cmd.Kind}' isn't available yet)");
                     break;
@@ -1271,6 +1316,47 @@ namespace BlueCrystal.Combat
             return here.Neighbours().Where(n => _grid.CanStep(here, n) && _grid.TerrainAt(n) != Terrain.Door &&
                                                 _grid.MoveCost(n) <= actor.EffectiveSpeed &&
                                                 (fp == null || n.DistanceTo(fp.Value) >= here.DistanceTo(fp.Value))).ToList();
+        }
+
+        /// <summary>The attack roll a human would make (hover preview): the stat and defense the roll would use, and every
+        /// modifier ResolveAttack applies — Combat Superiority, conditions, injuries (not used up by looking), Engaged, a To-Hit
+        /// Bonus, Concealment, Cover. Before any re-roll. Keep in step with ResolveAttack.</summary>
+        public AttackPreview PreviewAttack(Combatant attacker, Combatant target, CombatAbility ability, List<GridPosition> areaCells = null)
+        {
+            var p = new AttackPreview();
+            if (_grid == null || !_grid.IsOnGrid(attacker) || !_grid.IsOnGrid(target)) return p;
+            var allies = _all.Where(c => c.IsAlive && c.IsPlayerCharacter == attacker.IsPlayerCharacter).ToList();
+            var area = areaCells?.Select(_grid.GetOccupant).Where(c => c != null).ToList();
+            p.Stat = ability.AttackStat;
+            if (!string.IsNullOrEmpty(ability.AttackStat2))
+                p.Stat = GetStat(attacker, ability.AttackStat) >= GetStat(attacker, ability.AttackStat2) ? ability.AttackStat : ability.AttackStat2;
+            p.DefName = ability.TargetDefense;
+            if (!string.IsNullOrEmpty(ability.TargetDefense2))
+                p.DefName = GetDefense(target, ability.TargetDefense, attacker) <= GetDefense(target, ability.TargetDefense2, attacker) ? ability.TargetDefense : ability.TargetDefense2;
+            p.Attack  = attacker.IsPlayerCharacter ? GetStat(attacker, p.Stat)
+                                                   : MonsterMath.AttackBonus(attacker.Level, attacker.Role, p.DefName, ability.IsRanged, ability.MultiTarget);
+            p.Defense = GetDefense(target, p.DefName, attacker);
+            void Mod(string label, int v) { if (v != 0) p.Mods.Add((label, v)); }
+            string cs = _grid.HasFlankingBonus(attacker, target, allies) ? "flanking" : target.CombatSuperiorityReason;
+            if (cs != null) Mod($"CS: {cs}", 2);
+            Mod("conditions", attacker.AttackPenalty);
+            var why = new List<string>();
+            Mod("injury", InjuryAttackMod(attacker, target, ability, p.Stat, why, consume: false));
+            var engagedBy = EngagedBy(attacker);
+            if (engagedBy != null && !AttackIncludes(attacker, target, ability, area, engagedBy)) Mod($"Engaged by {engagedBy.Name}", -2);
+            var focus = attacker.GetCondition("To-Hit Bonus");
+            if (focus != null && focus.Source == target) Mod("To-Hit Bonus", focus.Value);
+            bool areaAtk = ability.BurstRadius > 0 || ability.BlastSize > 0 || ability.LineLength > 0 || ability.AreaBurst > 0 || ability.Kind == AttackKind.Close;
+            var aPos = _grid.GetPosition(attacker); var tPos = _grid.GetPosition(target);
+            int conceal = areaAtk ? 0 : -Mathf.Max(target.GetCondition("Concealment")?.Value ?? 0, _grid.TerrainConcealment(aPos, tPos));
+            Mod("Concealment", conceal);
+            int cover = ability.AreaBurst > 0 ? 0
+                : -_grid.CoverPenalty(aPos, tPos, c => c.IsAlive && c != target && c != attacker && c.IsPlayerCharacter != attacker.IsPlayerCharacter);
+            Mod(cover <= -5 ? "Superior Cover" : "Cover", cover);
+            p.Bonus = p.Mods.Sum(m => m.value);
+            p.Need  = p.Defense - p.Attack - p.Bonus;                 // the d20 must show this or more
+            p.ChancePct = Mathf.Clamp((21 - p.Need) * 5, 0, 100);   // a natural 20 is not special (VoL §3)
+            return p;
         }
 
         /// <summary>The route a Move to `cell` would walk (path preview).</summary>
@@ -1464,6 +1550,8 @@ namespace BlueCrystal.Combat
         {
             _lastHit = false;
             bool charging = _charging; _charging = false;   // only this attack, not an OA or trigger it sets off
+            var chosenArea = _playerArea; _playerArea = null;           // a human chose the Blast / Line squares
+            bool chosenCentre = _playerCentre; _playerCentre = false;   // a human chose the Area Burst's centre (the target)
             if (!ability.IsSelfUtility && !_noRepeat) RecordUse(attacker, ability);
             // Self-utility abilities (Unstoppable, Fold Space, etc.) — no attack roll
             if (ability.IsSelfUtility)
@@ -1505,8 +1593,8 @@ namespace BlueCrystal.Combat
             if (ability.BlastSize > 0 || ability.LineLength > 0)
             {
                 bool Foe(Combatant c) => c.IsAlive && c != attacker && (ability.HitsAllies || c.IsPlayerCharacter != attacker.IsPlayerCharacter) && !Ignores(attacker, c);
-                var cells = ability.BlastSize > 0 ? _grid.BestBlast(attacker, ability.BlastSize, Foe, target)
-                                                  : _grid.BestLine (attacker, ability.LineLength, Foe, target);
+                var cells = chosenArea ?? (ability.BlastSize > 0 ? _grid.BestBlast(attacker, ability.BlastSize, Foe, target)
+                                                                 : _grid.BestLine (attacker, ability.LineLength, Foe, target));
                 var o0 = _grid.GetPosition(attacker);
                 area = cells.Select(_grid.GetOccupant).Where(c => c != null && Foe(c) && _grid.HasLineOfSight(o0, _grid.GetPosition(c))).ToList();
                 if (area.Count > 0 && !area.Contains(target)) target = area[0];
@@ -1524,7 +1612,8 @@ namespace BlueCrystal.Combat
             {
                 bool Foe(Combatant c) => c.IsAlive && c.IsPlayerCharacter != attacker.IsPlayerCharacter && !Ignores(attacker, c);
                 int reach = ReachOf(attacker, ability);
-                var best = _all.Where(c => Foe(c) && _grid.IsOnGrid(c) && InReach(attacker, c, reach))
+                var best = chosenCentre ? target
+                         : _all.Where(c => Foe(c) && _grid.IsOnGrid(c) && InReach(attacker, c, reach))
                                .OrderByDescending(c => _grid.GetBurst(_grid.GetPosition(c), ability.AreaBurst).Count(Foe))
                                .ThenBy(c => c == target ? 0 : 1).FirstOrDefault() ?? target;
                 target = best;
@@ -3119,7 +3208,7 @@ namespace BlueCrystal.Combat
         /// Attack-roll modifiers from injuries and boons: the attacker's penalties (all / ranged / weapon / POW /
         /// AGI) and "next attack" boons; the target's boons against its next attacker. One-shot boons are used here.
         /// </summary>
-        int InjuryAttackMod(Combatant attacker, Combatant target, CombatAbility ability, string atkStat, List<string> why)
+        int InjuryAttackMod(Combatant attacker, Combatant target, CombatAbility ability, string atkStat, List<string> why, bool consume = true)
         {
             int mod = 0;
             void Add(int n, string w) { if (n == 0) return; mod += n; why.Add($"{w} {n:+0;-0}"); }
@@ -3132,11 +3221,11 @@ namespace BlueCrystal.Combat
                 if (atkStat == "POW") Add(d.powAttackMod, d.label);
                 if (atkStat == "AGI") Add(d.agiAttackMod, d.label);
                 if (d.special == "BoonNextAttack" || (d.special == "BoonVsDowner" && i.DownedBy == target))
-                { Add(2, d.label); attacker.Injuries.Remove(i); }
+                { Add(2, d.label); if (consume) attacker.Injuries.Remove(i); }
             }
             foreach (var i in target.Injuries.ToList())
                 if (i.Def.special == "BoonNextAttackAgainst" || (i.Def.special == "BoonDownerPenalty" && i.DownedBy == attacker))
-                { Add(-2, $"{target.Name}'s {i.Def.label}"); target.Injuries.Remove(i); }
+                { Add(-2, $"{target.Name}'s {i.Def.label}"); if (consume) target.Injuries.Remove(i); }
             return mod;
         }
 
