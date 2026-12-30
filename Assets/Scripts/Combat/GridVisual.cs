@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace BlueCrystal.Combat
@@ -115,8 +116,10 @@ namespace BlueCrystal.Combat
         /// Build the visual grid. Call once after CombatGrid is created.
         /// `container` should be a RectTransform sized to hold the grid.
         /// </summary>
-        public void Initialise(CombatGrid grid, RectTransform container)
+        public void Initialise(CombatGrid grid, RectTransform window)
         {
+            // The cells and tokens live on a map layer inside the (masked) window: GridCamera pans and zooms it
+            var container = MapLayer(window);
             _grid      = grid;
             _container = container;
             _cells     = new RectTransform[grid.Width, grid.Height];
@@ -156,6 +159,24 @@ namespace BlueCrystal.Combat
                 _cells[x, y]     = rt;
                 _cellImages[x, y] = img;
             }
+        }
+
+        /// <summary>The pannable / zoomable layer inside `window` (made once, view reset each encounter).</summary>
+        RectTransform MapLayer(RectTransform window)
+        {
+            var t = window.Find("Map") as RectTransform;
+            if (t == null)
+            {
+                t = new GameObject("Map", typeof(RectTransform)).GetComponent<RectTransform>();
+                t.SetParent(window, false);
+                t.anchorMin = Vector2.zero; t.anchorMax = Vector2.one; t.offsetMin = t.offsetMax = Vector2.zero;
+                t.pivot = new Vector2(0.5f, 0.5f);
+                var cam = window.gameObject.GetComponent<GridCamera>();
+                if (cam == null) cam = window.gameObject.AddComponent<GridCamera>();
+                cam.Map = t;
+            }
+            t.localScale = Vector3.one; t.anchoredPosition = Vector2.zero;
+            return t;
         }
 
         /// <summary>
@@ -384,5 +405,42 @@ namespace BlueCrystal.Combat
         }
         public void OnPointerEnter(PointerEventData e) => Visual.RaiseHover(Pos);
         public void OnPointerExit(PointerEventData e)  => Visual.RaiseHover(null);
+    }
+
+    /// <summary>
+    /// Pan and zoom the map (player control pass 1): the mouse wheel zooms around the pointer (×0.5–×4), dragging with
+    /// any button pans, Home resets. On the grid window; cell clicks still go to the cells (a drag is not a click).
+    /// </summary>
+    public class GridCamera : MonoBehaviour, IBeginDragHandler, IDragHandler, IScrollHandler
+    {
+        public RectTransform Map;
+        const float MinZoom = 0.5f, MaxZoom = 4f;
+
+        public void OnBeginDrag(PointerEventData e) { }
+        public void OnDrag(PointerEventData e)
+        {
+            if (Map == null) return;
+            var canvas = GetComponentInParent<Canvas>();
+            float k = canvas != null ? canvas.scaleFactor : 1f;
+            Map.anchoredPosition += e.delta / k;
+        }
+
+        public void OnScroll(PointerEventData e)
+        {
+            if (Map == null || Mathf.Approximately(e.scrollDelta.y, 0)) return;
+            float s0 = Map.localScale.x;
+            float s1 = Mathf.Clamp(s0 * (e.scrollDelta.y > 0 ? 1.15f : 1f / 1.15f), MinZoom, MaxZoom);
+            if (Mathf.Approximately(s0, s1)) return;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(Map, e.position, e.pressEventCamera, out var before);
+            Map.localScale = new Vector3(s1, s1, 1);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(Map, e.position, e.pressEventCamera, out var after);
+            Map.anchoredPosition += (after - before) * s1;   // keep the point under the pointer where it was
+        }
+
+        void Update()
+        {
+            if (Map != null && Keyboard.current != null && Keyboard.current.homeKey.wasPressedThisFrame)
+            { Map.localScale = Vector3.one; Map.anchoredPosition = Vector2.zero; }
+        }
     }
 }

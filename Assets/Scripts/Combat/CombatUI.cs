@@ -189,6 +189,7 @@ namespace BlueCrystal.Combat
         public void InitialiseGrid(CombatGrid grid, List<Combatant> all)
         {
             if (_gridContainer == null) return;
+            SetGridTitle($"COMBAT GRID  ·  {grid.Map.Describe()}    (wheel: zoom · drag: pan · Home: reset view)");
             Canvas.ForceUpdateCanvases();
             // Reuse the grid visual between encounters; adding a new one each time stacked grids.
             // Explicit == null, not ??, because of Unity's fake-null objects.
