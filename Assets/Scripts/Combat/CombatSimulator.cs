@@ -21,8 +21,11 @@ namespace BlueCrystal.Combat
         public string Biome   = "";
         [Tooltip("A map file every encounter: Core/Maps/<name>.xml or a path. Wins over Biome. Both empty = the open GridWidth x GridHeight field.")]
         public string MapName = "";
+        [Tooltip("A human plays the PCs (player control pass 1); the monsters keep the AI. Off = the AI plays both sides.")]
+        public bool HumanPlaysParty = true;
 
         private CombatRunner _runner;
+        private HumanPlayer  _human;
 
         void Start()
         {
@@ -34,7 +37,18 @@ namespace BlueCrystal.Combat
                 MapSeedBase = RandomSeed != 0 ? RandomSeed : System.Environment.TickCount,   // map seed = this × 1000 + encounter
             };
             SyncSettings();
+            if (HumanPlaysParty) AttachHuman(ui);
             StartCoroutine(_runner.Run());
+        }
+
+        /// <summary>The PCs' turns wait for the player-control panel (under the grid).</summary>
+        void AttachHuman(CombatUI ui)
+        {
+            _human = new HumanPlayer();
+            _runner.Human = _human;
+            ui.ActionArea.gameObject.SetActive(true);
+            var panel = ui.ActionArea.gameObject.AddComponent<PlayerPanel>();
+            panel.Init(_runner, _human, ui.UIFont);
         }
 
         // The runner used to read these fields directly, so inspector edits during

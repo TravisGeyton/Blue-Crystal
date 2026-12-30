@@ -45,6 +45,9 @@ namespace BlueCrystal.Combat
         /// <summary>When set, each generated map is written here as map_encNN.xml (replay it with MapName).</summary>
         public string MapOutDir;
         BattleMap _fixedMap;
+        /// <summary>A human plays the PCs (player control pass 1): their turns wait for HumanPlayer commands. Null = the AI
+        /// plays both sides (headless, and the on-screen "watch" mode).</summary>
+        public HumanPlayer Human;
 
         public List<EncounterResult> Results { get; } = new List<EncounterResult>();
         public List<Combatant>       Party   { get; private set; } = new List<Combatant>();
@@ -398,12 +401,13 @@ namespace BlueCrystal.Combat
                         combatant.IsPlayerCharacter ? Color.cyan : new Color(1f,0.4f,0.2f));
 
                     if (combatant.IsPlayerCharacter)
-                        yield return Run(PlayerTurn(combatant, enemies, party));
+                        yield return Run(Human != null ? HumanTurn(combatant, enemies, party) : PlayerTurn(combatant, enemies, party));
                     else
                         yield return Run(EnemyTurn(combatant, party, enemies));
 
-                    // Heroic Opportunity: an extra Standard Action at the end of the turn (VoL §9)
-                    if (combatant.IsPlayerCharacter) yield return Run(HeroicOpportunity(combatant, enemies, party));
+                    // Heroic Opportunity: an extra Standard Action at the end of the turn (VoL §9); a human spends theirs
+                    // during the turn instead (CommandKind.HeroicOpportunity)
+                    if (combatant.IsPlayerCharacter) { if (Human == null) yield return Run(HeroicOpportunity(combatant, enemies, party)); }
                     else                             yield return Run(HeroicOpportunity(combatant, party, enemies));
                     // Busted kidney: a save after each Standard Action taken this turn
                     if (combatant.IsPlayerCharacter && _turn != null) InjuryAfterStandards(combatant, _turn.StandardsUsed);
@@ -1038,22 +1042,10 @@ namespace BlueCrystal.Combat
             }
 
             // Paranoia / Berserk failed: attack the nearest creature, ally or not (Injury Table rows 56, 58)
-            if (turn.AttackNearest)
+            if (turn.AttackNearest && LashOut(actor, party, turn) is IEnumerator lash)
             {
-                var others = _all.Where(o => o != actor && o.IsAlive && _grid.IsOnGrid(o)).ToList();
-                var nearestAny = others.OrderBy(o => o.IsDowned)
-                                       .ThenBy(o => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(o))).FirstOrDefault();
-                var atk = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && !a.IsSelfUtility && !a.AllyTarget && a.Action == "Standard")
-                       ?? actor.AtWills.FirstOrDefault(a => !a.IsSelfUtility && !a.AllyTarget && a.Action == "Standard");
-                if (nearestAny != null && atk != null)
-                {
-                    Count("Injury: attacks the nearest creature");
-                    _log.LogStatus($"    {actor.Name} lashes out at the nearest creature: {nearestAny.Name}");
-                    var mates = party.Where(p => p != nearestAny).ToList();
-                    yield return Run(Engage(actor, atk, nearestAny, mates, others, turn,
-                        inReach => inReach.OrderBy(o => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(o))).FirstOrDefault()));
-                    yield break;
-                }
+                yield return Run(lash);
+                yield break;
             }
 
             // Simple Action (VoL §5, once per round): the first off-cooldown Simple ability, if it isn't the
@@ -1156,6 +1148,129 @@ namespace BlueCrystal.Combat
             // Move toward the nearest, then hit whoever in reach has the lowest PD
             yield return Run(Engage(actor, ability, nearest, party, enemies, turn,
                 inReach => inReach.OrderBy(e => e.CurrentPD).FirstOrDefault()));
+        }
+
+        /// <summary>Paranoia / Berserk failed (Injury Table rows 56, 58): the turn's attack goes at the nearest creature, ally
+        /// or not — the injury's choice, not the player's. Null when there is nobody or nothing to attack with.</summary>
+        IEnumerator LashOut(Combatant actor, List<Combatant> party, TurnBudget turn)
+        {
+            var others = _all.Where(o => o != actor && o.IsAlive && _grid.IsOnGrid(o)).ToList();
+            var nearestAny = others.OrderBy(o => o.IsDowned)
+                                   .ThenBy(o => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(o))).FirstOrDefault();
+            var atk = actor.CooldownAbilities.FirstOrDefault(a => !a.IsOnCooldown && !a.IsSelfUtility && !a.AllyTarget && a.Action == "Standard")
+                   ?? actor.AtWills.FirstOrDefault(a => !a.IsSelfUtility && !a.AllyTarget && a.Action == "Standard");
+            if (nearestAny == null || atk == null) return null;
+            Count("Injury: attacks the nearest creature");
+            _log.LogStatus($"    {actor.Name} lashes out at the nearest creature: {nearestAny.Name}");
+            var mates = party.Where(p => p != nearestAny).ToList();
+            return Engage(actor, atk, nearestAny, mates, others, turn,
+                inReach => inReach.OrderBy(o => _grid.GetPosition(actor).DistanceTo(_grid.GetPosition(o))).FirstOrDefault());
+        }
+
+        // ── Human turn (player control pass 1): input and display only — every rule is the code above ──
+
+        /// <summary>
+        /// A PC's turn played by a human: the same start as PlayerTurn (injury saves, Stunned, Feared, zones to sustain),
+        /// then the runner waits for HumanPlayer commands and carries each out until End Turn, the PC goes down or the
+        /// encounter is decided.
+        /// </summary>
+        IEnumerator HumanTurn(Combatant actor, List<Combatant> enemies, List<Combatant> party)
+        {
+            var turn = NewTurn(actor);
+            if (!InjuryTurnStart(actor, turn)) yield break;
+            if (!TurnPrelude(actor, turn)) { foreach (var z in _zones.Where(z => z.Owner == actor).ToList()) EndZone(z, $"{actor.Name} can't take a Move Action"); yield break; }
+            SustainZones(actor, turn);
+            if (turn.AttackNearest && LashOut(actor, party, turn) is IEnumerator lash)
+            {
+                _log.LogStatus($"    ({actor.Name}'s injury takes the turn)");
+                yield return Run(lash);
+                yield break;
+            }
+
+            Human.BeginTurn(actor);
+            int guard = 0;
+            while (actor.IsAlive && !actor.IsDowned && party.Any(c => c.IsAlive) && enemies.Any(c => c.IsAlive) && guard++ < 200)
+            {
+                Human.Waiting = true;
+                Human.NotifyChanged();
+                PlayerCommand cmd;
+                while ((cmd = Human.Next(this, actor)) == null) yield return null;   // the player is thinking
+                Human.Waiting = false;
+                if (cmd.Kind == CommandKind.EndTurn) break;
+                yield return Run(HumanCommand(actor, cmd, enemies, party, turn));
+                foreach (var c in _all) { _log.UpdateCombatant(c); Visual?.UpdateToken(c); }
+            }
+            Human.EndTurn(actor);
+        }
+
+        /// <summary>Carry out one command. Anything not allowed right now is logged and spends nothing.</summary>
+        IEnumerator HumanCommand(Combatant actor, PlayerCommand cmd, List<Combatant> enemies, List<Combatant> party, TurnBudget turn)
+        {
+            switch (cmd.Kind)
+            {
+                default:
+                    _log.LogStatus($"    ({actor.Name}: '{cmd.Kind}' isn't available yet)");
+                    break;
+            }
+            yield break;
+        }
+
+        // ── What the player-control UI may ask (read-only) ──
+
+        /// <summary>The grid of the encounter being fought (null between encounters).</summary>
+        public CombatGrid Grid => _grid;
+        /// <summary>Everyone in the current encounter.</summary>
+        public IReadOnlyList<Combatant> Everyone => _all;
+        /// <summary>The PC whose turn the human is playing, or null.</summary>
+        public Combatant HumanActor => Human != null && Human.Waiting && _actor != null && _actor.IsPlayerCharacter ? _actor : null;
+        public int Round => _round;
+
+        /// <summary>What is left of the acting creature's turn (VoL §5). Simple: once per round; a Dazed creature's one action
+        /// may be the Simple (as OpenDoor reads it).</summary>
+        public bool StandardLeft => _turn != null && _turn.CanUseStandard;
+        public bool MoveLeft     => _turn != null && _turn.CanUseMove;
+        public bool SimpleLeft   => _turn != null && _actor != null && _turn.Simple && !(_turn.Actions <= 0 && _actor.HasCondition("Dazed"));
+        public int  ActionsLeft  => _turn?.Actions ?? 0;
+
+        /// <summary>The PC's abilities in sheet order (at-wills, then cooldown powers).</summary>
+        public List<CombatAbility> AbilitiesOf(Combatant c) => c.AtWills.Concat(c.CooldownAbilities).Distinct().ToList();
+
+        /// <summary>Why `ab` can't be used now (null = it can): cooldown, the action it needs is spent, nobody to use it on.</summary>
+        public string WhyNot(Combatant actor, CombatAbility ab)
+        {
+            if (ab.Sustaining) return "sustaining";
+            if (ab.IsOnCooldown) return $"CD {ab.CurrentCooldown}";
+            switch (ab.Action)
+            {
+                case "Standard": if (!StandardLeft) return "Standard spent"; break;
+                case "Move":     if (!MoveLeft) return "Move spent"; break;
+                case "Simple":   if (!SimpleLeft) return "Simple spent"; break;
+                default:         return "automatic";
+            }
+            if (!ab.IsSelfUtility && ValidTargets(actor, ab).Count == 0) return "no target in reach";
+            return null;
+        }
+
+        /// <summary>Who `ab` may be used on from where the actor stands: in reach and line of sight (InReach) for attacks,
+        /// Downed foes included; allies within reach for an ally ability; the user for a self utility. Blast / Line: foes
+        /// close enough for some placement to hold them (the squares are chosen in the UI).</summary>
+        public List<Combatant> ValidTargets(Combatant actor, CombatAbility ab)
+        {
+            var none = new List<Combatant>();
+            if (_grid == null || !_grid.TryGetPosition(actor, out var at)) return none;
+            if (ab.IsSelfUtility) return new List<Combatant> { actor };
+            var live = _all.Where(c => c.IsAlive && _grid.IsOnGrid(c)).ToList();
+            if (ab.AllyTarget)
+                return live.Where(p => p.IsPlayerCharacter == actor.IsPlayerCharacter && (p == actor || InReach(actor, p, ab.Reach))).ToList();
+            var foes = live.Where(c => c.IsPlayerCharacter != actor.IsPlayerCharacter).ToList();
+            if (ab.BurstRadius > 0) return _grid.GetCloseBurst(actor, ab.BurstRadius).Where(foes.Contains).ToList();
+            if (ab.BlastSize > 0 || ab.LineLength > 0)
+            {
+                int n = ab.BlastSize > 0 ? ab.BlastSize : ab.LineLength;
+                return foes.Where(f => _grid.GetPosition(f).DistanceTo(at) <= n && _grid.HasLineOfSight(at, _grid.GetPosition(f))).ToList();
+            }
+            int reach = ReachOf(actor, ab);
+            return foes.Where(f => InReach(actor, f, reach)).ToList();
         }
 
         // ── Enemy Turn ────────────────────────────────────────────────────────

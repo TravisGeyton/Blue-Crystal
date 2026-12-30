@@ -52,6 +52,8 @@ namespace BlueCrystal.Sim
             bool reset         = args.Any(a => string.Equals(a, "-resetBetweenEncounters", StringComparison.OrdinalIgnoreCase));
             string biome       = StringArg(args, "-biome", "");
             string map         = StringArg(args, "-map", "");
+            // Test only: a scripted "human" plays the PCs through the player-control command path (HumanBot)
+            bool humanBot      = args.Any(a => string.Equals(a, "-humanbot", StringComparison.OrdinalIgnoreCase));
             if (!string.IsNullOrEmpty(biome) && !string.IsNullOrEmpty(map))
                 throw new ArgumentException("Give -biome (generate a map per encounter) or -map (one map file), not both");
             string outRoot     = StringArg(args, "-outDir",
@@ -88,6 +90,7 @@ namespace BlueCrystal.Sim
                     MapSeedBase     = seedUsed,   // map seed = seed × 1000 + encounter
                     MapOutDir       = runDir,     // generated maps saved as map_encNN.xml
                 };
+                if (humanBot) runner.Human = new HumanPlayer { Bot = HumanBot.Next };
                 runner.RunSync();
             }
 
@@ -135,6 +138,7 @@ namespace BlueCrystal.Sim
             j.Prop("encountersRequested", requested);
             j.Prop("encountersRun", runner.Results.Count);
             j.Prop("mode", runner.ResetBetweenEncounters ? "resetBetweenEncounters" : "carryOver");
+            if (runner.Human != null) j.Prop("pcControl", "humanbot");
             j.Prop("biome", runner.BiomeSpec);
             j.Prop("map", runner.MapName);
             j.Prop("logFile", logPath);
@@ -330,6 +334,22 @@ namespace BlueCrystal.Sim
             }
 
             public override string ToString() => _sb.ToString() + "\n";
+        }
+    }
+
+    /// <summary>
+    /// A scripted player for the headless -humanbot test: it drives the PCs only through HumanPlayer commands and the
+    /// runner's read-only player API, so a run exercises the same path as the on-screen panel. Not tactics.
+    /// </summary>
+    public static class HumanBot
+    {
+        static Combatant _actor; static int _issued;
+
+        public static PlayerCommand Next(CombatRunner r, Combatant actor)
+        {
+            if (actor != _actor) { _actor = actor; _issued = 0; }
+            if (++_issued > 12) return PlayerCommand.Of(CommandKind.EndTurn);   // never loop on a refused command
+            return PlayerCommand.Of(CommandKind.EndTurn);
         }
     }
 }

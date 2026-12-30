@@ -29,7 +29,7 @@ namespace BlueCrystal.Combat
         private ScrollRect    _scroll;
         private RectTransform _logContent;
         private int           _lineCount;
-        private const int     MAX_LINES = 40;
+        private const int     MAX_LINES = 150;   // one uGUI Text: ~16k characters before it cuts off (the file keeps everything)
         private Text          _logText;
 
         private RectTransform _partyPanel;
@@ -37,6 +37,8 @@ namespace BlueCrystal.Combat
         private RectTransform _gridContainer;
         private Text _roundText;
         private Text _statusText;
+        private Text _titleText;
+        public void SetTitle(string t) { if (_titleText) _titleText.text = t; }
 
         readonly Dictionary<string, CombatCard> _cards = new Dictionary<string, CombatCard>();
 
@@ -67,7 +69,7 @@ namespace BlueCrystal.Combat
             // ── Title bar ─────────────────────────────────────────────────────
             var title = Obj("Title", root); SetH(title, 44); HL(title, 16, 8);
             Img(title, HEADER);
-            Txt(title, "T", "THE BLUE CRYSTAL  ·  Combat Simulator", 20, GOLD, true, TextAnchor.MiddleLeft);
+            _titleText = Txt(title, "T", "THE BLUE CRYSTAL  ·  Combat Simulator", 20, GOLD, true, TextAnchor.MiddleLeft);
             _roundText = Txt(title, "R", "Round 0", 16, LGREY, false, TextAnchor.MiddleRight);
             if (_roundText != null) SetW(_roundText.rectTransform, 120);
 
@@ -85,62 +87,91 @@ namespace BlueCrystal.Combat
             ColorSwatch(legend, GREEN,  "Heal/Victory");
             ColorSwatch(legend, TEAL,   "Condition");
 
-            // ── Combat area ───────────────────────────────────────────────────
-            var combat = Obj("Combat", root); SetH(combat, 360); HL(combat, 0, 8);
-            Img(combat, Color.clear);
+            // ── Main row: cards (left) · grid + action panel (centre) · log (right) ──
+            var main = Obj("Main", root); Flex(main, 1); HL(main, 0, 8);
+            Img(main, Color.clear);
 
-            // Party
-            var partyBox = Obj("PartyBox", combat); Flex(partyBox, 1); VL(partyBox, 12, 6);
+            var left = Obj("Cards", main); SetW(left, 300); VL(left, 0, 8);
+            left.gameObject.GetComponent<LayoutElement>().flexibleHeight = 1;
+            var partyBox = Obj("PartyBox", left); Flex(partyBox, 1); VL(partyBox, 8, 6);
             Img(partyBox, PANEL);
-            var ph = Obj("PH", partyBox); SetH(ph, 28); Img(ph, HEADER);
+            var ph = Obj("PH", partyBox); SetH(ph, 26); Img(ph, HEADER);
             Txt(ph, "L", "PARTY", 15, GOLD, true, TextAnchor.MiddleCenter);
             _partyPanel = partyBox;
-
-            // Enemy
-            var enemyBox = Obj("EnemyBox", combat); Flex(enemyBox, 1); VL(enemyBox, 12, 6);
+            var enemyBox = Obj("EnemyBox", left); Flex(enemyBox, 1); VL(enemyBox, 8, 6);
             Img(enemyBox, PANEL);
-            var eh = Obj("EH", enemyBox); SetH(eh, 28); Img(eh, HEADER);
+            var eh = Obj("EH", enemyBox); SetH(eh, 26); Img(eh, HEADER);
             Txt(eh, "L", "ENEMIES", 15, ENEMY_ACC, true, TextAnchor.MiddleCenter);
             _enemyPanel = enemyBox;
 
-            // ── Grid panel ────────────────────────────────────────────────────
-            var gridPanel = Obj("GridPanel", root); SetH(gridPanel, 220); Img(gridPanel, C("0A1520"));
-            var gridHdr = Obj("GridHdr", gridPanel); SetH(gridHdr, 22); Img(gridHdr, HEADER);
+            var centre = Obj("Centre", main); Flex(centre, 1); VL(centre, 0, 8);
+            Img(centre, Color.clear);
+            var gridPanel = Obj("GridPanel", centre); Flex(gridPanel, 1); Img(gridPanel, C("0A1520"));
+            var gridHdr = Obj("GridHdr", gridPanel); Img(gridHdr, HEADER);
             gridHdr.anchorMin=new Vector2(0,1); gridHdr.anchorMax=new Vector2(1,1);
             gridHdr.pivot=new Vector2(0.5f,1f);
             gridHdr.offsetMin=new Vector2(0,-22); gridHdr.offsetMax=Vector2.zero;
-            Txt(gridHdr,"L","COMBAT GRID",13,GOLD,true,TextAnchor.MiddleCenter);
+            _gridHeader = Txt(gridHdr,"L","COMBAT GRID",13,GOLD,true,TextAnchor.MiddleCenter);
             var gridArea = Obj("GridArea", gridPanel);
             gridArea.anchorMin=Vector2.zero; gridArea.anchorMax=Vector2.one;
             gridArea.offsetMin=new Vector2(0,0); gridArea.offsetMax=new Vector2(0,-22);
             Img(gridArea, C("0A1520"));
+            gridArea.gameObject.AddComponent<RectMask2D>();   // the map is panned and zoomed inside this window
             _gridContainer = gridArea;
 
-            // ── Status bar ────────────────────────────────────────────────────
-            var status = Obj("Status", root); SetH(status, 30); HL(status, 14, 0);
-            Img(status, HEADER);
-            _statusText = Txt(status, "S", "Initialising...", 14, LGREY, false, TextAnchor.MiddleLeft);
+            _actionArea = Obj("ActionPanel", centre); SetH(_actionArea, 250); Img(_actionArea, PANEL);
+            _actionArea.gameObject.SetActive(false);   // shown when a human plays the PCs
 
-            // ── Log ───────────────────────────────────────────────────────────
-            var logOuter = Obj("LogOuter", root); Flex(logOuter, 1); VL(logOuter, 0, 0);
+            // ── Log (right): scrollable, newest at the bottom ──
+            var logOuter = Obj("LogOuter", main); SetW(logOuter, 470); VL(logOuter, 0, 0);
+            logOuter.gameObject.GetComponent<LayoutElement>().flexibleHeight = 1;
             Img(logOuter, PANEL);
-
             var logHdr = Obj("LogHdr", logOuter); SetH(logHdr, 26); Img(logHdr, HEADER);
             Txt(logHdr, "L", "COMBAT LOG", 14, GOLD, true, TextAnchor.MiddleCenter);
 
-            // Simple scrolling text — single Text component, lines appended
-            var logTextGO = Obj("LogText", logOuter);
-            var logLE = logTextGO.gameObject.AddComponent<LayoutElement>();
-            logLE.flexibleHeight = 1; logLE.minHeight = 80;
-            _logText = logTextGO.gameObject.AddComponent<Text>();
+            var view = Obj("LogView", logOuter); Flex(view, 1); Img(view, C("0F1E2C"));
+            view.gameObject.AddComponent<RectMask2D>();
+            _scroll = view.gameObject.AddComponent<ScrollRect>();
+            _scroll.horizontal = false; _scroll.movementType = ScrollRect.MovementType.Clamped; _scroll.scrollSensitivity = 30;
+            var content = Obj("LogContent", view);
+            content.anchorMin = new Vector2(0, 1); content.anchorMax = new Vector2(1, 1); content.pivot = new Vector2(0.5f, 1);
+            content.offsetMin = new Vector2(8, 0); content.offsetMax = new Vector2(-8, 0);
+            _logText = content.gameObject.AddComponent<Text>();
             _logText.font = _font;
             _logText.fontSize = 13;
             _logText.color = LGREY;
             _logText.supportRichText = false;
             _logText.verticalOverflow = VerticalWrapMode.Overflow;
             _logText.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _logText.alignment = TextAnchor.LowerLeft;
+            _logText.alignment = TextAnchor.UpperLeft;
             _logText.text = "";
+            var fit = content.gameObject.AddComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            _scroll.content = content; _scroll.viewport = view;
+            _logContent = content;
+
+            // ── Status bar ────────────────────────────────────────────────────
+            var status = Obj("Status", root); SetH(status, 30); HL(status, 14, 0);
+            Img(status, HEADER);
+            _statusText = Txt(status, "S", "Initialising...", 14, LGREY, false, TextAnchor.MiddleLeft);
+        }
+
+        /// <summary>The empty box under the grid where the player-control panel is built (PlayerPanel).</summary>
+        public RectTransform ActionArea => _actionArea;
+        public Font UIFont => _font;
+        /// <summary>The grid's title bar text (the map and seed go here).</summary>
+        public void SetGridTitle(string t) { if (_gridHeader) _gridHeader.text = t; }
+
+        RectTransform _actionArea;
+        Text _gridHeader;
+        bool _scrollToEnd;
+
+        void LateUpdate()
+        {
+            if (!_scrollToEnd || _scroll == null) return;
+            _scrollToEnd = false;
+            Canvas.ForceUpdateCanvases();
+            _scroll.verticalNormalizedPosition = 0f;
         }
 
         RectTransform _lastRT;
@@ -240,6 +271,7 @@ namespace BlueCrystal.Combat
             var newLines = new System.Collections.Generic.List<string>(lines) { text };
             while (newLines.Count > MAX_LINES) newLines.RemoveAt(0);
             _logText.text = string.Join("\n", newLines);
+            _scrollToEnd = true;
             // Write structured line to file
             WriteToFile(CombatLogFormat.FileLine(_currentRound, _currentActor, text));
         }

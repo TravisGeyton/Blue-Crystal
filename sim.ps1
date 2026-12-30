@@ -21,7 +21,8 @@ param(
     [int]$Seed = 0,
     [string]$ResetBetweenEncounters = '0',
     [string]$Biome = '',
-    [string]$Map = ''
+    [string]$Map = '',
+    [switch]$HumanBot   # test only: a scripted player drives the PCs through the player-control command path
 )
 
 $ErrorActionPreference = 'Stop'
@@ -69,6 +70,7 @@ $unityArgs = @(
 if ($reset) { $unityArgs += '-resetBetweenEncounters' }
 if ($Biome) { $unityArgs += @('-biome', "`"$Biome`"") }
 if ($Map)   { $unityArgs += @('-map', "`"$Map`"") }
+if ($HumanBot) { $unityArgs += '-humanbot' }
 # Unity.exe is a GUI-subsystem app: '&' would return immediately, so wait explicitly.
 $proc = Start-Process -FilePath $unity -ArgumentList $unityArgs -Wait -PassThru -NoNewWindow
 $elapsed = [int]((Get-Date) - $started).TotalSeconds
