@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace BlueCrystal.Combat
@@ -25,6 +26,13 @@ namespace BlueCrystal.Combat
         RectTransform _buttonRow, _abilityGrid;
         readonly List<GameObject> _abilityButtons = new List<GameObject>();
         readonly Dictionary<string, Button> _buttons = new Dictionary<string, Button>();
+
+        /// <summary>What a click on the grid means right now.</summary>
+        enum Mode { None, Move, Maneuver }
+        Mode _mode;
+        GridPosition? _pending;            // the square chosen, waiting for Confirm
+        GridVisual _gv;
+        static readonly Color MARK_MOVE = C("2E6BB0"), MARK_SEL = C("FFD700");
 
         public void Init(CombatRunner runner, HumanPlayer human, Font font)
         {
@@ -52,6 +60,11 @@ namespace BlueCrystal.Combat
 
             _buttonRow = Row(root, "Buttons", 32);
             var hl = _buttonRow.GetComponent<HorizontalLayoutGroup>(); hl.spacing = 6;
+            AddButton("Move", () => Enter(Mode.Move), 80);
+            AddButton("Combat Maneuver", () => Enter(Mode.Maneuver), 140);
+            AddButton("Stand", () => Post(CommandKind.Stand), 70);
+            AddButton("Confirm", Confirm, 80);
+            AddButton("Cancel", Cancel, 70);
             AddButton("End Turn", () => Post(CommandKind.EndTurn), 110);
 
             _abilityGrid = new GameObject("Abilities", typeof(RectTransform)).GetComponent<RectTransform>();
@@ -112,7 +125,102 @@ namespace BlueCrystal.Combat
 
         // ── State ─────────────────────────────────────────────────────────────
 
-        void Post(CommandKind k) => _human.Post(PlayerCommand.Of(k));
+        void Post(CommandKind k) => Post(PlayerCommand.Of(k));
+        void Post(PlayerCommand c) { ExitMode(); _human.Post(c); }
+
+        void Update()
+        {
+            HookGrid();
+            if (_mode != Mode.None && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Cancel();
+        }
+
+        /// <summary>Follow the grid's pointer events (the GridVisual is created with the first encounter).</summary>
+        void HookGrid()
+        {
+            var gv = GridVisual.Instance;
+            if (gv == null || gv == _gv) return;
+            if (_gv != null) { _gv.CellClicked -= OnClick; _gv.CellRightClicked -= OnRightClick; _gv.CellHovered -= OnHover; }
+            _gv = gv;
+            _gv.CellClicked += OnClick; _gv.CellRightClicked += OnRightClick; _gv.CellHovered += OnHover;
+        }
+
+        // ── Modes: what the grid is for ───────────────────────────────────────
+
+        void Enter(Mode m)
+        {
+            ExitMode();
+            var a = _runner.HumanActor;
+            if (a == null) return;
+            _mode = m;
+            var cells = Options(a);
+            if (cells.Count == 0) { _hint.text = m == Mode.Move ? "Nowhere to move." : "No square for a Combat Maneuver."; _mode = Mode.None; return; }
+            _gv?.Mark(cells, MARK_MOVE);
+            _hint.text = m == Mode.Move ? "Move: click a highlighted square (difficult terrain costs 2; you pass through allies)."
+                                        : "Combat Maneuver: click an adjacent square — 1 space, no opportunity attacks.";
+            RefreshButtons(a);
+        }
+
+        List<GridPosition> Options(Combatant a) => _mode switch
+        {
+            Mode.Move     => _runner.MoveOptions(a).Keys.ToList(),
+            Mode.Maneuver => _runner.ManeuverOptions(a),
+            _             => new List<GridPosition>(),
+        };
+
+        void ExitMode()
+        {
+            _mode = Mode.None; _pending = null;
+            _gv?.ClearMarks();
+        }
+
+        void Cancel() { ExitMode(); Refresh(); }
+
+        void OnRightClick(GridPosition p) => Cancel();
+
+        void OnHover(GridPosition? p)
+        {
+            var a = _runner.HumanActor;
+            if (a == null || _mode == Mode.None || _pending != null) return;
+            if (p == null || !Options(a).Contains(p.Value)) { _gv?.Preview(null); return; }
+            if (_mode == Mode.Move)
+            {
+                var route = _runner.RouteFor(a, p.Value);
+                _gv?.Preview(route);
+                _hint.text = $"Move to {p.Value}: {route.Count} space(s), costs {_runner.MoveOptions(a)[p.Value]} of Speed {a.EffectiveSpeed}. Click to choose.";
+            }
+            else { _gv?.Preview(new List<GridPosition> { p.Value }); _hint.text = $"Combat Maneuver to {p.Value}. Click to choose."; }
+        }
+
+        void OnClick(GridPosition p)
+        {
+            var a = _runner.HumanActor;
+            if (a == null || _mode == Mode.None) return;
+            if (!Options(a).Contains(p)) return;
+            if (_pending == p) { Confirm(); return; }
+            _pending = p;
+            _gv?.Preview(_mode == Mode.Move ? _runner.RouteFor(a, p) : new List<GridPosition> { p }, MARK_SEL);
+            _hint.text = $"{(_mode == Mode.Move ? "Move" : "Combat Maneuver")} to {p}: Confirm (or click it again). Esc / right-click cancels.";
+            RefreshButtons(a);
+        }
+
+        void Confirm()
+        {
+            if (_pending == null) return;
+            var cell = _pending.Value;
+            var kind = _mode == Mode.Move ? CommandKind.Move : CommandKind.Maneuver;
+            Post(new PlayerCommand { Kind = kind, Cell = cell });
+        }
+
+        void RefreshButtons(Combatant a)
+        {
+            bool prone = a.HasCondition("Prone");
+            SetButton("Move", _runner.MoveOptions(a).Count > 0);
+            SetButton("Combat Maneuver", _runner.ManeuverOptions(a).Count > 0);
+            SetButton("Stand", prone && _runner.MoveLeft);
+            SetButton("Confirm", _pending != null);
+            SetButton("Cancel", _mode != Mode.None);
+            SetButton("End Turn", true);
+        }
 
         void Refresh()
         {
@@ -120,6 +228,7 @@ namespace BlueCrystal.Combat
             var a = _runner.HumanActor;
             if (a == null)
             {
+                ExitMode();
                 _who.text = "Waiting…";
                 _budget.text = "";
                 _conds.text = "";
@@ -132,9 +241,10 @@ namespace BlueCrystal.Combat
                         $"    Heroic Opp. {a.HeroicOpportunities}    Speed {a.EffectiveSpeed}";
             _budget.text = $"{Chip("STANDARD", _runner.StandardLeft)}   {Chip("MOVE", _runner.MoveLeft)}   {Chip("SIMPLE", _runner.SimpleLeft)}";
             _conds.text = a.Conditions.Count > 0 ? "Conditions: " + string.Join(", ", a.Conditions.Select(c => c.ToString())) : "No conditions";
-            SetButton("End Turn", true);
+            RefreshButtons(a);
             BuildAbilities(a);
-            _hint.text = "Your turn. End Turn when done.";
+            if (_mode == Mode.None)
+                _hint.text = a.HasCondition("Prone") ? "You are Prone: Stand (Move Action) before moving." : "Your turn: Move, use an ability, or End Turn.";
         }
 
         static string Chip(string name, bool left) => left ? $"[{name}]" : $" {name.ToLowerInvariant()} ";

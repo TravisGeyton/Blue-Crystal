@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace BlueCrystal.Combat
@@ -63,6 +64,36 @@ namespace BlueCrystal.Combat
         private float _offsetY;
         private Font  _font;
 
+        // ── Player-control overlays (player control pass 1) ───────────────────
+        /// <summary>A cell was clicked (left button) / right-clicked / the pointer entered a cell (null: left the grid).</summary>
+        public event System.Action<GridPosition> CellClicked, CellRightClicked;
+        public event System.Action<GridPosition?> CellHovered;
+        private readonly Dictionary<GridPosition, Color> _marks = new Dictionary<GridPosition, Color>();
+        private List<GridPosition> _preview = new List<GridPosition>();
+        private Color _previewColour;
+        static readonly Color MARK_PATH = C("6FA8DC");
+
+        /// <summary>Tint these cells (move options, targets) until ClearMarks.</summary>
+        public void Mark(IEnumerable<GridPosition> cells, Color colour)
+        {
+            foreach (var c in cells) _marks[c] = colour;
+            RefreshCellColours();
+        }
+        /// <summary>Show a route or an area over the marks (null clears it).</summary>
+        public void Preview(List<GridPosition> cells, Color? colour = null)
+        {
+            _preview = cells ?? new List<GridPosition>();
+            _previewColour = colour ?? MARK_PATH;
+            RefreshCellColours();
+        }
+        public void ClearMarks() { _marks.Clear(); _preview = new List<GridPosition>(); RefreshCellColours(); }
+
+        internal void RaiseClick(GridPosition p, bool right) { if (right) CellRightClicked?.Invoke(p); else CellClicked?.Invoke(p); }
+        internal void RaiseHover(GridPosition? p) => CellHovered?.Invoke(p);
+
+        /// <summary>Row 0 is drawn at the top, as in the log's ASCII map.</summary>
+        float RowY(int y) => _offsetY + (_grid.Height - 1 - y) * _cellSize;
+
         // ── State ─────────────────────────────────────────────────────────────
         private Combatant           _currentActor;
         private List<GridPosition>  _highlightedPath = new List<GridPosition>();
@@ -115,10 +146,12 @@ namespace BlueCrystal.Combat
                 rt.sizeDelta = new Vector2(_cellSize - 1, _cellSize - 1);
                 rt.anchoredPosition = new Vector2(
                     _offsetX + x * _cellSize,
-                    _offsetY + y * _cellSize);
+                    RowY(y));
 
                 var img = cellGO.AddComponent<Image>();
                 img.color = BaseColour(x, y);
+                var handler = cellGO.AddComponent<GridCellInput>();
+                handler.Visual = this; handler.Pos = new GridPosition(x, y);
 
                 _cells[x, y]     = rt;
                 _cellImages[x, y] = img;
@@ -145,6 +178,8 @@ namespace BlueCrystal.Combat
             _currentActor    = null;
             _attackTarget    = null;
             _highlightedPath = new List<GridPosition>();
+            _marks.Clear();
+            _preview         = new List<GridPosition>();
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -166,6 +201,7 @@ namespace BlueCrystal.Combat
 
             var img = go.AddComponent<Image>();
             img.color = GetTokenColour(combatant);
+            img.raycastTarget = false;   // clicks go to the cell underneath
 
             // Initial text — first letter of name
             var textGO = new GameObject("Label");
@@ -184,6 +220,7 @@ namespace BlueCrystal.Combat
             txt.alignment = TextAnchor.MiddleCenter;
             txt.horizontalOverflow = HorizontalWrapMode.Overflow;
             txt.verticalOverflow   = VerticalWrapMode.Overflow;
+            txt.raycastTarget      = false;
 
             _tokens[combatant]      = rt;
             _tokenLabels[combatant] = txt;
@@ -224,7 +261,7 @@ namespace BlueCrystal.Combat
 
             rt.anchoredPosition = new Vector2(
                 _offsetX + pos.X * _cellSize + _cellSize / 2f,
-                _offsetY + pos.Y * _cellSize + _cellSize / 2f);
+                RowY(pos.Y) + _cellSize / 2f);
         }
 
         private Color GetTokenColour(Combatant c)
@@ -290,6 +327,9 @@ namespace BlueCrystal.Combat
 
                 var pos = new GridPosition(x, y);
 
+                // Player-control overlays: the previewed route / area, then the marked options
+                if (_preview.Contains(pos)) { img.color = Color.Lerp(BaseColour(x, y), _previewColour, 0.75f); continue; }
+
                 // Actor cell
                 if (_currentActor != null &&
                     _grid.TryGetPosition(_currentActor, out var actorPos) &&
@@ -315,7 +355,7 @@ namespace BlueCrystal.Combat
                     continue;
                 }
 
-                img.color = BaseColour(x, y);
+                img.color = _marks.TryGetValue(pos, out var mk) ? Color.Lerp(BaseColour(x, y), mk, 0.45f) : BaseColour(x, y);
             }
         }
 
@@ -329,5 +369,20 @@ namespace BlueCrystal.Combat
                 UpdateToken(c);
             RefreshCellColours();
         }
+    }
+
+    /// <summary>One grid cell's pointer events, passed to its GridVisual (player control pass 1).</summary>
+    public class GridCellInput : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
+    {
+        public GridVisual   Visual;
+        public GridPosition Pos;
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (e.dragging) return;   // the end of a pan, not a click
+            if (e.button == PointerEventData.InputButton.Left) Visual.RaiseClick(Pos, false);
+            else if (e.button == PointerEventData.InputButton.Right) Visual.RaiseClick(Pos, true);
+        }
+        public void OnPointerEnter(PointerEventData e) => Visual.RaiseHover(Pos);
+        public void OnPointerExit(PointerEventData e)  => Visual.RaiseHover(null);
     }
 }

@@ -1206,8 +1206,36 @@ namespace BlueCrystal.Combat
         /// <summary>Carry out one command. Anything not allowed right now is logged and spends nothing.</summary>
         IEnumerator HumanCommand(Combatant actor, PlayerCommand cmd, List<Combatant> enemies, List<Combatant> party, TurnBudget turn)
         {
+            var here = _grid.GetPosition(actor);
             switch (cmd.Kind)
             {
+                case CommandKind.Stand:
+                    if (!actor.HasCondition("Prone") || !StandUp(actor, turn)) _log.LogStatus($"    ({actor.Name} can't stand now)");
+                    break;
+
+                case CommandKind.Move:
+                {
+                    if (!MoveOptions(actor).ContainsKey(cmd.Cell)) { _log.LogStatus($"    ({actor.Name} can't move to {cmd.Cell})"); break; }
+                    turn.SpendMove();
+                    var path = _grid.MoveToward(actor, cmd.Cell, actor.EffectiveSpeed, 0, OAHook(actor), doors: SimpleLeft);
+                    _log.LogStatus(path.Count > 0 ? $"    {actor.Name} moves {path.Count} space(s) to {_grid.GetPosition(actor)}" +
+                                                    (actor.HasCondition("Slowed") ? " (Slowed)" : "")
+                                                  : $"    {actor.Name} doesn't get anywhere");
+                    ShowMove(actor, path);
+                    yield return Wait(ActionDelay * 0.5f);
+                    break;
+                }
+
+                case CommandKind.Maneuver:
+                {
+                    if (!ManeuverOptions(actor).Contains(cmd.Cell)) { _log.LogStatus($"    ({actor.Name} can't make a Combat Maneuver to {cmd.Cell})"); break; }
+                    turn.SpendMove();
+                    _grid.Place(actor, cmd.Cell);   // a Combat Maneuver does not provoke (VoL §5)
+                    _log.LogStatus($"    {actor.Name} makes a Combat Maneuver: 1 space to {cmd.Cell} (no opportunity attacks)");
+                    ShowMove(actor, new List<GridPosition> { cmd.Cell });
+                    break;
+                }
+
                 default:
                     _log.LogStatus($"    ({actor.Name}: '{cmd.Kind}' isn't available yet)");
                     break;
@@ -1216,6 +1244,37 @@ namespace BlueCrystal.Combat
         }
 
         // ── What the player-control UI may ask (read-only) ──
+
+        /// <summary>Squares the actor can walk to with its Move Action, with the cost (VoL §5: difficult terrain 2; through
+        /// allies, never ending on one; a closed door only with the Simple Action to open it). Feared: none closer to the
+        /// creature it fears. Prone: none (stand first).</summary>
+        public Dictionary<GridPosition, int> MoveOptions(Combatant actor)
+        {
+            var none = new Dictionary<GridPosition, int>();
+            if (_grid == null || _turn == null || !_turn.CanUseMove || !actor.CanMove || actor.HasCondition("Prone") || !_grid.TryGetPosition(actor, out var here))
+                return none;
+            var opts = _grid.ReachableWithin(actor, actor.EffectiveSpeed, doors: SimpleLeft);
+            opts.Remove(here);
+            if (_turn.FearedOf != null && _grid.TryGetPosition(_turn.FearedOf, out var fp))
+                foreach (var c in opts.Keys.ToList()) if (c.DistanceTo(fp) < here.DistanceTo(fp)) opts.Remove(c);
+            return opts;
+        }
+
+        /// <summary>Squares for a 1-space Combat Maneuver (VoL §5, a Move Action, no Opportunity Attacks): an adjacent empty
+        /// square the actor could step into this move (not a door or pit; difficult terrain needs Speed 2).</summary>
+        public List<GridPosition> ManeuverOptions(Combatant actor)
+        {
+            var none = new List<GridPosition>();
+            if (_grid == null || _turn == null || !_turn.CanUseMove || !actor.CanMove || actor.HasCondition("Prone") || !_grid.TryGetPosition(actor, out var here))
+                return none;
+            var fp = _turn.FearedOf != null && _grid.TryGetPosition(_turn.FearedOf, out var f) ? f : (GridPosition?)null;
+            return here.Neighbours().Where(n => _grid.CanStep(here, n) && _grid.TerrainAt(n) != Terrain.Door &&
+                                                _grid.MoveCost(n) <= actor.EffectiveSpeed &&
+                                                (fp == null || n.DistanceTo(fp.Value) >= here.DistanceTo(fp.Value))).ToList();
+        }
+
+        /// <summary>The route a Move to `cell` would walk (path preview).</summary>
+        public List<GridPosition> RouteFor(Combatant actor, GridPosition cell) => _grid?.PlanRoute(actor, cell, SimpleLeft) ?? new List<GridPosition>();
 
         /// <summary>The grid of the encounter being fought (null between encounters).</summary>
         public CombatGrid Grid => _grid;

@@ -349,6 +349,23 @@ namespace BlueCrystal.Sim
         {
             if (actor != _actor) { _actor = actor; _issued = 0; }
             if (++_issued > 12) return PlayerCommand.Of(CommandKind.EndTurn);   // never loop on a refused command
+            var g = r.Grid; var here = g.GetPosition(actor);
+            var foes = r.Everyone.Where(c => c.IsAlive && !c.IsDowned && c.IsPlayerCharacter != actor.IsPlayerCharacter && g.IsOnGrid(c)).ToList();
+            if (foes.Count == 0) return PlayerCommand.Of(CommandKind.EndTurn);
+            int Near(GridPosition p) => foes.Min(f => g.GetPosition(f).DistanceTo(p));
+            if (actor.HasCondition("Prone") && r.MoveLeft) return PlayerCommand.Of(CommandKind.Stand);
+            if (r.MoveLeft && Near(here) > 1)
+            {
+                var opts = r.MoveOptions(actor);
+                // every third PC turn a Combat Maneuver instead, to exercise it
+                if ((r.Round + actor.Name.Length) % 3 == 0 && r.ManeuverOptions(actor).Count > 0)
+                    return new PlayerCommand { Kind = CommandKind.Maneuver, Cell = r.ManeuverOptions(actor).OrderBy(Near).First() };
+                if (opts.Count > 0)
+                {
+                    var best = opts.Keys.OrderBy(Near).ThenBy(c => opts[c]).First();
+                    if (Near(best) < Near(here)) return new PlayerCommand { Kind = CommandKind.Move, Cell = best };
+                }
+            }
             return PlayerCommand.Of(CommandKind.EndTurn);
         }
     }

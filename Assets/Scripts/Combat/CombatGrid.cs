@@ -500,7 +500,7 @@ namespace BlueCrystal.Combat
         /// return false to stop (the runner resolves Opportunity Attacks here).</param>
         public List<GridPosition> MoveToward(Combatant mover, GridPosition targetPos,
                                               int speed, int stopAtRange = 1,
-                                              System.Func<GridPosition, bool> beforeLeave = null)
+                                              System.Func<GridPosition, bool> beforeLeave = null, bool doors = true)
         {
             var path = new List<GridPosition>();
             if (!TryGetPosition(mover, out var current) || !IsInBounds(targetPos)) return path;   // (-1,-1): the target left the grid
@@ -509,7 +509,7 @@ namespace BlueCrystal.Combat
             if (Goal(current)) return path;
 
             int remaining = speed;
-            var route = Route(current, Goal, targetPos, mover);
+            var route = Route(current, Goal, targetPos, mover, doors);
             for (int i = 0; i < route.Count; i++)
             {
                 var next = route[i];
@@ -521,14 +521,14 @@ namespace BlueCrystal.Combat
                     int j = i, run = 0;
                     while (j < route.Count && (!CanEnd(mover, route[j]) || TerrainAt(route[j]) == Terrain.Door)) j++;
                     if (j >= route.Count) break;
-                    var prevCell = current; bool ok = true; int doors = 0;
+                    var prevCell = current; bool ok = true; int doorsInRun = 0;
                     for (int k = i; k <= j && ok; k++)
                     {
                         ok = CanPass(mover, prevCell, route[k]); run += MoveCost(route[k]); prevCell = route[k];
-                        if (TerrainAt(route[k]) == Terrain.Door) doors++;
+                        if (TerrainAt(route[k]) == Terrain.Door) doorsInRun++;
                     }
-                    if (!ok || run > remaining || doors > 1) break;
-                    if (doors == 1)
+                    if (!ok || run > remaining || doorsInRun > 1) break;
+                    if (doorsInRun == 1)
                     {
                         var door = route.Skip(i).Take(j - i + 1).First(c => TerrainAt(c) == Terrain.Door);
                         if (DoorOpener == null || !DoorOpener(mover, door)) break;   // no Simple Action left
@@ -574,9 +574,9 @@ namespace BlueCrystal.Combat
 
         /// <summary>The squares (start excluded) of the cheapest route from `from` to the cheapest goal square, or toward
         /// the target when no goal square can be reached (see MoveToward). Empty = stay.</summary>
-        List<GridPosition> Route(GridPosition from, System.Func<GridPosition, bool> goal, GridPosition target, Combatant mover)
+        List<GridPosition> Route(GridPosition from, System.Func<GridPosition, bool> goal, GridPosition target, Combatant mover, bool doors = true)
         {
-            var cost = Costs(from, out var prev, creaturesBlock: true, mover);
+            var cost = Costs(from, out var prev, creaturesBlock: true, mover, doors);
             GridPosition? best = null;
             for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
@@ -612,7 +612,7 @@ namespace BlueCrystal.Combat
 
         /// <summary>Cheapest movement cost from `from` to every square (int.MaxValue = unreachable); `creaturesBlock` false =
         /// terrain only. Bucket-queue Dijkstra: costs are small integers.</summary>
-        int[,] Costs(GridPosition from, out GridPosition[,] prev, bool creaturesBlock, Combatant mover = null)
+        int[,] Costs(GridPosition from, out GridPosition[,] prev, bool creaturesBlock, Combatant mover = null, bool doors = true)
         {
             var cost = new int[Width, Height];
             prev = new GridPosition[Width, Height];
@@ -629,6 +629,7 @@ namespace BlueCrystal.Combat
                     foreach (var n in p.Neighbours())
                     {
                         if (creaturesBlock ? !CanPass(mover, p, n) : !Map.CanStep(p, n)) continue;
+                        if (!doors && TerrainAt(n) == Terrain.Door) continue;   // no Simple Action left to open one
                         int nc = c + MoveCost(n);
                         if (nc >= cost[n.X, n.Y]) continue;
                         cost[n.X, n.Y] = nc; prev[n.X, n.Y] = p;
@@ -640,12 +641,16 @@ namespace BlueCrystal.Combat
             return cost;
         }
 
+        /// <summary>The route MoveToward would walk to stand on `dest` (start excluded; empty = none). For the player's path preview.</summary>
+        public List<GridPosition> PlanRoute(Combatant mover, GridPosition dest, bool doors = true)
+            => TryGetPosition(mover, out var from) && IsInBounds(dest) ? Route(from, c => c == dest, dest, mover, doors) : new List<GridPosition>();
+
         /// <summary>Squares a walker can reach this move with `speed` squares of movement (start included), with the cost.</summary>
-        public Dictionary<GridPosition, int> ReachableWithin(Combatant mover, int speed)
+        public Dictionary<GridPosition, int> ReachableWithin(Combatant mover, int speed, bool doors = true)
         {
             var result = new Dictionary<GridPosition, int>();
             if (!TryGetPosition(mover, out var from)) return result;
-            var cost = Costs(from, out _, creaturesBlock: true, mover);
+            var cost = Costs(from, out _, creaturesBlock: true, mover, doors);
             for (int x = 0; x < Width; x++)
             for (int y = 0; y < Height; y++)
                 if (cost[x, y] <= speed && CanEnd(mover, new GridPosition(x, y))) result[new GridPosition(x, y)] = cost[x, y];
