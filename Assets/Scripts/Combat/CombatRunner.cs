@@ -799,9 +799,11 @@ namespace BlueCrystal.Combat
                     // Standard Action spent as a second Move (VoL §5): close in, no attack this turn
                     turn.SpendStandard();
                     var path2 = _grid.MoveToward(actor, _grid.GetPosition(target), actor.EffectiveSpeed, reach, OAHook(actor));
+                    string why = path2.Count > 0 ? null : _grid.BlockedReason(actor, target);
+                    if (why != null) Count($"Blocked: {why} ({(actor.IsPlayerCharacter ? "by PCs" : "by monsters")})");
                     _log.LogStatus(path2.Count > 0
                         ? $"    {actor.Name} spends its Standard Action to move {path2.Count} more space(s) toward {target.Name}"
-                        : $"    {actor.Name} couldn't reach {target.Name} (blocked)");
+                        : $"    {actor.Name} couldn't reach {target.Name} (blocked: {why})");
                     ShowMove(actor, path2);
                     // Blocked: the Standard did nothing — a Wounded PC Defends instead of passing
                     if (path2.Count == 0 && WouldDefend(actor)) UseDefend(actor);

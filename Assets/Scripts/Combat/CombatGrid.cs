@@ -515,14 +515,25 @@ namespace BlueCrystal.Combat
                 var next = route[i];
                 if (!CanEnd(mover, next))
                 {
-                    // An ally's square (RULED 2026-12-29): pass through it, never stop in it. The run of allies' squares and
-                    // the free square after it is one hop: all of it affordable now, or the mover stays where it is.
+                    // An ally's square (RULED 2026-12-29): pass through it, never stop in it. The run of allies' squares (and
+                    // at most one closed door among them, opened on the way) and the free square after it is one hop: all of
+                    // it affordable now, or the mover stays where it is.
                     int j = i, run = 0;
-                    while (j < route.Count && !CanEnd(mover, route[j])) j++;
-                    if (j >= route.Count || TerrainAt(route[j]) == Terrain.Door) break;
-                    var prevCell = current; bool ok = true;
-                    for (int k = i; k <= j && ok; k++) { ok = CanPass(mover, prevCell, route[k]); run += MoveCost(route[k]); prevCell = route[k]; }
-                    if (!ok || run > remaining) break;
+                    while (j < route.Count && (!CanEnd(mover, route[j]) || TerrainAt(route[j]) == Terrain.Door)) j++;
+                    if (j >= route.Count) break;
+                    var prevCell = current; bool ok = true; int doors = 0;
+                    for (int k = i; k <= j && ok; k++)
+                    {
+                        ok = CanPass(mover, prevCell, route[k]); run += MoveCost(route[k]); prevCell = route[k];
+                        if (TerrainAt(route[k]) == Terrain.Door) doors++;
+                    }
+                    if (!ok || run > remaining || doors > 1) break;
+                    if (doors == 1)
+                    {
+                        var door = route.Skip(i).Take(j - i + 1).First(c => TerrainAt(c) == Terrain.Door);
+                        if (DoorOpener == null || !DoorOpener(mover, door)) break;   // no Simple Action left
+                        Map.Cells[door.X, door.Y] = Terrain.Open;
+                    }
                     var at = current; bool stopped = false;
                     for (int k = i; k <= j; k++)
                     {
@@ -791,6 +802,22 @@ namespace BlueCrystal.Combat
                 if (k < bestCost) { best = c; bestCost = k; }
             }
             return best ?? GetNearest(from, candidates);
+        }
+
+        /// <summary>Why `mover` can't get next to `target` (for the log, terrain pass 2b): "enemies in the way" when no free
+        /// square next to it can be reached at any cost (creatures that are not allies block), "closed door" when the cheapest
+        /// route's next step is a closed door, otherwise "too far".</summary>
+        public string BlockedReason(Combatant mover, Combatant target)
+        {
+            if (!TryGetPosition(mover, out var from) || !TryGetPosition(target, out var tp)) return "off the grid";
+            var cost = Costs(from, out var prev, creaturesBlock: true, mover);
+            GridPosition? best = null;
+            foreach (var n in tp.Neighbours().Where(n => CanEnd(mover, n) && cost[n.X, n.Y] != int.MaxValue))
+                if (best == null || cost[n.X, n.Y] < cost[best.Value.X, best.Value.Y]) best = n;
+            if (best == null) return "enemies in the way";
+            var p = best.Value;
+            while (p != from && prev[p.X, p.Y] != from) p = prev[p.X, p.Y];
+            return TerrainAt(p) == Terrain.Door ? "closed door" : "too far";
         }
 
         /// <summary>
